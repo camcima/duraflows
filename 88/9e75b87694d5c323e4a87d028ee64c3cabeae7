@@ -1,0 +1,40 @@
+references/api-reference.md
+  s_62bc3e687051b8::t_aa3f0132047e08 1313,1321
+docs/nestjs-integration.md
+  s_62bc3e687051b8::t_aa3f0132047e08 613-614,616-620
+  s_62bc3e687051b8::t_fefa760283af0e 472,615,623
+packages/duraflows-nestjs/src/controllers/durable-execution.response.ts
+  s_62bc3e687051b8::t_29dcc9a4dd158b 1-11,14-15
+  s_62bc3e687051b8::t_e4dbf0ee03b593 12-13
+docs/durable-execution.md
+  s_62bc3e687051b8::t_aa3f0132047e08 124-125
+packages/duraflows-nestjs/src/controllers/workflow-execution.controller.ts
+  s_62bc3e687051b8::t_29dcc9a4dd158b 18,27-30,32-34,38,41,50-51,55-56
+packages/duraflows-nestjs/tests/integration/workflow-durable.e2e.test.ts
+  s_62bc3e687051b8::t_63e49c5efb0f9e 15-16,19,21-24,41-45,85-87,89-91,99-124
+  s_62bc3e687051b8::t_ce47acdbcded21 125
+packages/duraflows-nestjs/README.md
+  s_62bc3e687051b8::t_aa3f0132047e08 199
+packages/duraflows-nestjs/src/index.ts
+  s_62bc3e687051b8::t_29dcc9a4dd158b 124
+packages/duraflows-nestjs/tests/unit/workflow-execution.controller.test.ts
+  s_62bc3e687051b8::t_e4dbf0ee03b593 70-71
+  s_62bc3e687051b8::t_0b659b10eca5d4 1-5,11-69,72-93,98-134
+  s_62bc3e687051b8::t_29dcc9a4dd158b 6-10,94-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "889e75b87694d5c323e4a87d028ee64c3cabeae7",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
