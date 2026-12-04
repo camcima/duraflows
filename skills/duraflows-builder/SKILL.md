@@ -257,10 +257,13 @@ For each command name referenced in the definition:
 **NestJS pattern:**
 
 ```ts
+import { Logger } from "@nestjs/common";
 import { WorkflowCommand } from "@duraflows/nestjs";
 
 @WorkflowCommand("chargePayment")
 export class ChargePaymentCommand implements WorkflowCommandInterface {
+  private readonly logger = new Logger(ChargePaymentCommand.name);
+
   constructor(private readonly gateway: PaymentGateway) {}
 
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
@@ -270,11 +273,14 @@ export class ChargePaymentCommand implements WorkflowCommandInterface {
       ctx.context.chargedAt = ctx.now.toISOString();
       return { ok: true, code: "CHARGED" };
     } catch (err) {
-      return { ok: false, code: "CHARGE_FAILED", message: String(err) };
+      this.logger.error("chargePayment failed", err); // raw error stays in server logs
+      return { ok: false, code: "CHARGE_FAILED", message: "Payment charge failed" };
     }
   }
 }
 ```
+
+Return a fixed `code` and a non-sensitive `message`; do not put `String(err)` or the raw error in `CommandResult`. Results are stored in history and the optional NestJS REST controllers return them verbatim. Log the raw error server-side instead.
 
 **Standalone pattern:**
 
