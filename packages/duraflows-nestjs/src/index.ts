@@ -121,6 +121,7 @@ export type { WorkflowObserver, StateEnterEvent, ObserverErrorHandler } from "@d
 export type { WorkflowGuard, WorkflowGuardRef, WorkflowGuardRegistry } from "@duraflows/core";
 
 export { WorkflowExecutionController } from "./controllers/workflow-execution.controller.js";
+export type { DurableExecutionResponse } from "./controllers/durable-execution.response.js";
 export type {
   EnqueueWorkflowEventInput,
   DurableWorkflowExecution,

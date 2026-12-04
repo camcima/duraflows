@@ -12,11 +12,16 @@ class Consumer {
 describe.each(["sync", "async"])("NestJS %s durable execution", (mode) => {
   let app: INestApplication,
     baseUrl: string,
-    fail = false;
+    fail = false,
+    gate: { entered: () => void; release: Promise<void> } | undefined;
   const persistence = createInMemoryPersistence({ durableExecution: true });
   class Command {
-    execute() {
+    async execute() {
       if (fail) throw new Error("offline");
+      if (gate) {
+        gate.entered();
+        await gate.release;
+      }
       return { ok: true };
     }
   }
@@ -33,7 +38,11 @@ describe.each(["sync", "async"])("NestJS %s durable execution", (mode) => {
     const created = await request("/workflows", { workflowName: "durable-http" });
     const accepted = await request(`/workflows/${created.body.uuid}/executions/go`, { idempotencyKey: "key" });
     expect(accepted.status).toBe(201);
-    return { instance: created.body.uuid as string, uuid: accepted.body.uuid as string };
+    return { instance: created.body.uuid as string, uuid: accepted.body.uuid as string, body: accepted.body };
+  }
+  function expectLeaseTokenOmitted(body: Record<string, unknown>) {
+    expect(body).not.toHaveProperty("leaseToken");
+    expect(body).toHaveProperty("leaseUntil");
   }
   beforeAll(async () => {
     const config = {
@@ -73,14 +82,45 @@ describe.each(["sync", "async"])("NestJS %s durable execution", (mode) => {
     const e = await enqueue();
     expect((await request("/workflows/executions/process", {})).body.parked).toEqual([e.uuid]);
     fail = false;
-    expect((await request(`/workflows/executions/${e.uuid}/retry`, {})).body.status).toBe("pending");
+    const retried = await request(`/workflows/executions/${e.uuid}/retry`, {});
+    expect(retried.body.status).toBe("pending");
+    expectLeaseTokenOmitted(retried.body);
     expect((await request(`/workflows/executions/${e.uuid}/retry`, {})).status).toBe(409);
-    expect((await request(`/workflows/executions/${e.uuid}/cancel`, {})).body.status).toBe("cancelled");
+    const cancelled = await request(`/workflows/executions/${e.uuid}/cancel`, {});
+    expect(cancelled.body.status).toBe("cancelled");
+    expectLeaseTokenOmitted(cancelled.body);
     expect((await request(`/workflows/executions/${e.uuid}/cancel`, {})).status).toBe(409);
     const missing = "00000000-0000-4000-8000-000000000000";
     expect((await request(`/workflows/executions/${missing}/retry`, {})).status).toBe(404);
     expect((await request(`/workflows/executions/${missing}/cancel`, {})).status).toBe(404);
     expect((await request(`/workflows/${e.instance}/executions/go`, {})).status).toBe(400);
     expect((await request("/workflows/executions/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+  });
+  it("omits leaseToken but keeps leaseUntil on execution responses, including a leased execution", async () => {
+    let entered!: () => void, release!: () => void;
+    const reached = new Promise<void>((resolve) => (entered = resolve));
+    gate = { entered, release: new Promise<void>((resolve) => (release = resolve)) };
+    try {
+      const e = await enqueue();
+      expectLeaseTokenOmitted(e.body);
+      const processing = request("/workflows/executions/process", {});
+      await reached;
+      const stored = await persistence.executionStore.findByUuid(e.uuid);
+      expect(stored?.status).toBe("running");
+      expect(stored?.leaseToken).toEqual(expect.any(String));
+      const leased = await request(`/workflows/executions/${e.uuid}`);
+      expect(leased.status).toBe(200);
+      expect(leased.body.status).toBe("running");
+      expectLeaseTokenOmitted(leased.body);
+      expect(leased.body.leaseUntil).toBe(stored?.leaseUntil);
+      expect(leased.body.definition).toEqual(stored?.definition);
+      gate = undefined;
+      release();
+      expect((await processing).body.completed).toEqual([e.uuid]);
+      expect(JSON.stringify((await request("/workflows/executions/process", {})).body)).not.toContain("leaseToken");
+    } finally {
+      gate = undefined;
+      release();
+    }
   });
 });

@@ -121,6 +121,8 @@ With controllers enabled, the routes are:
 | POST   | `/workflows/executions/:executionUuid/retry`             | Retry parked execution                                                                             |
 | POST   | `/workflows/executions/:executionUuid/cancel`            | Cancel eligible execution                                                                          |
 
+Enqueue, `GET`, retry and cancel respond with the execution record minus `leaseToken`, typed as `DurableExecutionResponse` (exported by `@duraflows/nestjs`). The lease token is an internal fencing value that no public API accepts, so it is never sent over HTTP. `leaseUntil` and every other field, including the definition and input snapshots, are returned unchanged; `leaseUntil` tells operators when a cancel that returned 409 for a live lease can succeed. `POST /workflows/executions/process` returns the batch summary of UUID lists described above. In-process callers (`runtime.getExecution()`, `WorkflowService`) still receive the full `DurableWorkflowExecution`, including `leaseToken`.
+
 Use the application's authentication and authorization for these routes, as with other optional duraflows controllers. Busy instances, lease conflicts, and retry/cancel of an execution whose status does not allow it (`DurableExecutionStateError`) map to HTTP 409; retry/cancel of an unknown execution (`DurableExecutionNotFoundError`) maps to 404, like `GET`.
 
 ## Custom persistence adapters
