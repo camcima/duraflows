@@ -427,26 +427,6 @@ describe("@WorkflowCommand discovery across provider shapes", () => {
     },
   );
 
-  it("resolves a useValue provider holding a decorated command instance", async () => {
-    const instance = new TokenShipCommand();
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        WorkflowModule.forRoot({
-          workflows: [tokenShipWorkflow],
-          persistence: createInMemoryPersistence(),
-          clock: fixedClock,
-        }),
-      ],
-      providers: [{ provide: "SHIP_VALUE", useValue: instance }],
-    }).compile();
-
-    const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.get("token-ship")).toBe(instance);
-
-    const result = await runShipTransition(moduleRef.get(WorkflowService));
-    expect(result.outcome).toBe("success");
-  });
-
   it("does not double-register a command exposed through a useExisting alias", async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [

@@ -77,7 +77,7 @@ Discovered commands are resolved by the provider's DI token, so a custom-token p
 providers: [{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }],
 ```
 
-A `useValue` provider holding an instance of a decorated class is discovered the same way. A `useExisting` alias is not counted as a second registration: the provider it points to is the one discovered. Each command name must still map to exactly one provider, so listing both `ChargePaymentCommand` and `{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }` (two separate instances) fails startup with a duplicate-name error. `useFactory` providers are not supported: Nest only knows a factory's class once the factory has run, which may be after discovery, so prefer `useClass`.
+A `useExisting` alias is not counted as a second registration: the provider it points to is the one discovered. Each command name must still map to exactly one provider, so listing both `ChargePaymentCommand` and `{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }` (two separate instances) fails startup with a duplicate-name error. `useFactory` and `useValue` providers are not supported: Nest only knows a factory's class once the factory has run, which may be after discovery, and whether a `useValue` instance is discovered depends on the NestJS major version, so prefer `useClass`.
 
 ### Mixed Mode
 
