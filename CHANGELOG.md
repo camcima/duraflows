@@ -1,5 +1,33 @@
 # Changelog
 
+## [8.1.0](https://github.com/camcima/duraflows/compare/v8.0.0...v8.1.0) (2026-12-04)
+
+Finishes the security and robustness review begun in 8.0.0: malformed or extreme definitions and settings now fail clearly at startup or construction, the startup check covers queued durable executions, and durable workers stop re-running commands whose results cannot be stored. There are no breaking API changes, but read the Notes. Definitions that hold a `Date` need a one-time step after upgrading.
+
+### Bug Fixes
+
+* **core:** bound durableExecution lease and retry delays ([21c17d0](https://github.com/camcima/duraflows/commit/21c17d0f2a56e2c611b4edf2b491f514177b74e6)), references [#153](https://github.com/camcima/duraflows/issues/153)
+* **core:** count queued durable executions in the startup executability check ([88d1eb4](https://github.com/camcima/duraflows/commit/88d1eb43e13ea17221fdad901a0f56b1d4594912))
+* **core:** deep-freeze already-frozen containers ([9030d19](https://github.com/camcima/duraflows/commit/9030d195e4297cd13f59408c6079e6500a39814d))
+* **core:** hash definitions in the JSON form the stores persist ([9016183](https://github.com/camcima/duraflows/commit/90161837c38b3e508926227c7a7ebda0b56a2aad))
+* **core:** park durable executions whose command result cannot be stored ([055e018](https://github.com/camcima/duraflows/commit/055e01814ca156fde7b0231aea1a91a4327abe6c))
+* **core:** validate malformed definitions and bound timeout durations ([a1d4949](https://github.com/camcima/duraflows/commit/a1d4949bdf7c02f405ec03fcb7ccab78066cad3b))
+* **nestjs:** answer 501 when durable execution is not configured ([777e21c](https://github.com/camcima/duraflows/commit/777e21c9e67997de265a161e8f04c19fcdd81e99))
+* **nestjs:** keep @Injectable scope options on @WorkflowCommand classes ([7578c2a](https://github.com/camcima/duraflows/commit/7578c2a625323228a5bf4c5155d2e156142d74a5))
+
+### Notes
+
+* **Definitions that hold a `Date` (or any value with `toJSON`) now hash by their JSON form**, the form the pg and kysely stores persist. Before, such a value hashed as `{}`, so an older stored version holding one could never be resolved again. After upgrading, rows stored for such a definition still carry the old hash and `initialize()` reports that its content changed. Either recompute the stored hashes with the exported `computeDefinitionHash` once every process runs 8.1, which is recommended and needs no version bump, or bump the definition's `version` during a rolling deploy. See [Definition versions](./docs/workflow-definitions.md#definition-versions). Ordinary JSON definitions hash exactly as before.
+* **The startup executability check covers queued durable executions.** A stored version is in use when unfinished (pending, running or parked) durable executions captured it, including for `versionPolicy: "latest"` workflows, where only their commands are checked. A deploy that unregisters a command such executions still need now fails `initialize()` under `onUnresolvable: "fail"` instead of parking those executions later. Execution stores gain the optional `countUnfinishedExecutionsUsingDefinition`; pg and kysely implement it, and custom stores without it keep the previous behaviour.
+* **Unstorable command results park immediately.** A durable command whose result or context PostgreSQL cannot store (a NUL character, an unpaired surrogate, or a non-JSON value such as a `BigInt`) parks the execution right away, with a diagnostic, instead of re-running the command up to `maxAttempts` times.
+* **Limits:** timeout durations, `timeoutRetry` delays and `durableExecution` lease and retry delays above `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years, newly exported) are rejected at validation or construction instead of producing an Invalid Date at runtime.
+* **Malformed definitions** (for example no `states` object, or a `null` state) are reported as `WorkflowDefinitionError` validation errors, including from stored snapshots in the startup check, instead of a raw `TypeError`. Some validator messages are reworded.
+* **NestJS:**
+  * `@WorkflowCommand` now keeps the options of an `@Injectable()` applied first, so a `TRANSIENT` or `REQUEST`-scoped command fails at startup as documented instead of silently becoming a singleton.
+  * `DurableExecutionNotSupportedError` and `IdempotencyNotSupportedError` now return **501 Not Implemented** with a fixed message, instead of a sanitized 500.
+  * The README labels the timeout and execution `process`, retry and cancel routes as operator routes.
+* **Docs, templates and CI:** quickstarts wire up a validator, the skill templates no longer write raw error text into command results, and CI actions are pinned to commit SHAs.
+
 ## [8.0.0](https://github.com/camcima/duraflows/compare/v7.4.1...v8.0.0) (2026-12-04)
 
 duraflows 8 ships every package as ESM only on Node.js 22.12+, which removes the dual-package hazard (two copies of a package loaded in one process). It also fixes a batch of issues from a security and robustness review: unstorable input and error text can no longer roll back transitions or abort sweeps, durable executions whose instance changed out of band now park instead of blocking the queue, and the NestJS adapter answers client errors with 404/409 instead of 500/400. See [Upgrading to 8.0.0](./docs/getting-started.md#upgrading-to-800-esm-only-packages).
