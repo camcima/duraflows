@@ -51,7 +51,7 @@ export class ChargePaymentCommand implements WorkflowCommandInterface {
 
 The decorator:
 
-- Applies `@Injectable()` automatically -- you do not need both decorators
+- Applies `@Injectable()` automatically -- you do not need both decorators. If the class already has its own `@Injectable(...)`, the decorator leaves it alone in either order, so its options (such as `scope`) are kept
 - Associates the class with the command name string used in workflow definitions
 - Is discovered at module initialization via NestJS `DiscoveryService`
 
@@ -79,6 +79,8 @@ providers: [{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }],
 ```
 
 A `useExisting` alias is not counted as a second registration: the provider it points to is the one discovered. Each command name must still map to exactly one provider, so listing both `ChargePaymentCommand` and `{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }` (two separate instances) fails startup with a duplicate-name error. `useFactory` and `useValue` providers are not supported: Nest only knows a factory's class once the factory has run, which may be after discovery, and whether a `useValue` instance is discovered depends on the NestJS major version, so prefer `useClass`.
+
+Commands must be singleton-scoped (the default). A command class marked `@Injectable({ scope: Scope.TRANSIENT })` or `Scope.REQUEST` still registers, but resolving it when a transition runs throws a `WorkflowError` saying that workflow command providers must be singleton-scoped. That holds whichever way round you stack `@WorkflowCommand` and `@Injectable`. In 8.0.0 and earlier, writing `@WorkflowCommand` above `@Injectable({ scope })` silently dropped the scope and turned the command into a singleton.
 
 ### Mixed Mode
 
@@ -472,6 +474,8 @@ export class TimeoutScheduler {
 
 When `enableControllers: true` is set, five controllers are registered. All controller inputs are validated with DTOs using `class-validator` and `ValidationPipe` (`transform: true`, `whitelist: true`).
 
+> **Security:** the controllers ship **without authentication**. They expose instance creation, arbitrary event triggering, full history reads, durable execution enqueue and inspection, and these administrative/operator routes: `POST /workflows/timeouts/process` and `POST /workflows/executions/process` (bulk processing), `POST /workflows/executions/:executionUuid/retry` and `POST /workflows/executions/:executionUuid/cancel`. Apply your own auth guards and rate limiting before enabling them in production, e.g. a global `APP_GUARD` or guards bound per controller. `triggerEvent` responses include each command's `CommandResult` verbatim, so command authors must not place sensitive data in `CommandResult.error` / `message` if the controllers are enabled.
+
 ### WorkflowInstanceController
 
 **Create a workflow instance:**
@@ -613,7 +617,7 @@ Response:
 
 ### WorkflowExecutionController
 
-Registered with the other controllers; its routes need a persistence provider with durable execution enabled. See [Durable command progress](durable-execution.md#nestjs) for the routes. Enqueue (`POST /workflows/:workflowInstanceUuid/executions/:eventName`), inspect (`GET /workflows/executions/:executionUuid`), retry and cancel return a `DurableExecutionResponse`: the stored `DurableWorkflowExecution` without `leaseToken`, the internal fencing token that no public API accepts. `leaseUntil` and all other fields are kept; while `leaseUntil` is in the future, cancel returns 409. `POST /workflows/executions/process` returns `ProcessPendingExecutionsResult` (UUID lists). `WorkflowService.getExecution()` and the other in-process methods still return the full record.
+Registered with the other controllers; its routes need a persistence provider with durable execution enabled. Without one, every route answers 501 Not Implemented (`DurableExecutionNotSupportedError`). The controller is not left out in that case because `forRootAsync` only learns the persistence provider after module definition, and a 501 says more than a 404. See [Durable command progress](durable-execution.md#nestjs) for the routes. Enqueue (`POST /workflows/:workflowInstanceUuid/executions/:eventName`), inspect (`GET /workflows/executions/:executionUuid`), retry and cancel return a `DurableExecutionResponse`: the stored `DurableWorkflowExecution` without `leaseToken`, the internal fencing token that no public API accepts. `leaseUntil` and all other fields are kept; while `leaseUntil` is in the future, cancel returns 409. `POST /workflows/executions/process` returns `ProcessPendingExecutionsResult` (UUID lists). `WorkflowService.getExecution()` and the other in-process methods still return the full record.
 
 ```ts
 import type { DurableExecutionResponse } from "@duraflows/nestjs";
@@ -634,6 +638,8 @@ All five controllers apply `@UseFilters(WorkflowExceptionFilter)`, which maps do
 | `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`   | 409 Conflict                                                                                                      |
 | `DurableExecutionStateError`                             | 409 Conflict (retry of a non-parked execution; cancel of a completed or actively leased one)                      |
 | `InvalidArgumentError`                                   | 400 Bad Request                                                                                                   |
+| `DurableExecutionNotSupportedError`                      | 501 Not Implemented (`Durable execution is not enabled on this server`; no execution store configured)            |
+| `IdempotencyNotSupportedError`                           | 501 Not Implemented (`Event idempotency is not enabled on this server`; keyed event, no idempotency store)        |
 | Any other `WorkflowError`                                | 500 Internal Server Error (sanitized message; original cause logged server-side)                                  |
 
 On the 500 path the filter logs the message and the stack's `<name>: <message>` head with control characters (CR, LF, other C0/C1 controls, U+2028/U+2029) escaped as `\uXXXX`, and caps the logged message at 2,000 characters, so error text that carries request data cannot forge log lines in a plain-text logger.
@@ -775,4 +781,4 @@ Configure persistence with `{ idempotency: true }` after applying optional migra
 }
 ```
 
-First execution and replay return the existing 201 result shape. Conflict and transaction-local reentry return 409; invalid identity fields, including null, return 400. Missing adapter capability returns a sanitized 500. Identity fields are body fields, not HTTP headers. See [Event idempotency](./event-idempotency.md) for fingerprint limits and outcome semantics.
+First execution and replay return the existing 201 result shape. Conflict and transaction-local reentry return 409; invalid identity fields, including null, return 400. A keyed request without a configured idempotency store returns 501 Not Implemented (a sanitized 500 up to 8.0.0). Identity fields are body fields, not HTTP headers. See [Event idempotency](./event-idempotency.md) for fingerprint limits and outcome semantics.

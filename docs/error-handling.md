@@ -576,14 +576,16 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
 | `DurableExecutionNotFoundError` | No execution has the given UUID (`executionUuid`); message `Durable execution not found`                                                               | 404         |
 | `DurableExecutionStateError`    | The execution's `status` does not allow the action: retrying one that is not parked, or cancelling one that is completed, cancelled or actively leased | 409         |
 
+Every durable execution operation (`enqueueEvent()`, `getExecution()`, `processPendingExecutions()`, `retryExecution()`, `cancelExecution()`) throws `DurableExecutionNotSupportedError`, a direct `WorkflowError` subclass, when the runtime has no `WorkflowExecutionStore`. `WorkflowExecutionController` is registered whenever `enableControllers` is set, so with a provider that lacks `durableExecution: true` its routes answer **501 Not Implemented** with the fixed message `Durable execution is not enabled on this server`. Releases up to 8.0.0 answered a sanitized 500.
+
 ## Idempotency errors
 
 All three new errors extend `WorkflowError`:
 
-| Error                          | Meaning                                                                                        | REST status   |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- | ------------- |
-| `IdempotencyConflictError`     | The instance's key was reused for a different event or fingerprint, including changed presence | 409           |
-| `IdempotencyInProgressError`   | Recursive use of the same key in its active transaction                                        | 409           |
-| `IdempotencyNotSupportedError` | A keyed call has no configured idempotency store                                               | Sanitized 500 |
+| Error                          | Meaning                                                                                        | REST status |
+| ------------------------------ | ---------------------------------------------------------------------------------------------- | ----------- |
+| `IdempotencyConflictError`     | The instance's key was reused for a different event or fingerprint, including changed presence | 409         |
+| `IdempotencyInProgressError`   | Recursive use of the same key in its active transaction                                        | 409         |
+| `IdempotencyNotSupportedError` | A keyed call has no configured idempotency store                                               | 501         |
 
-Invalid keys/fingerprints throw `InvalidArgumentError` (400), as do a NUL in `eventName` and `triggerMetadata` PostgreSQL cannot store -- before the key is reserved. A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
+The 501 for `IdempotencyNotSupportedError` carries the fixed message `Event idempotency is not enabled on this server` (a sanitized 500 up to 8.0.0). Invalid keys/fingerprints throw `InvalidArgumentError` (400), as do a NUL in `eventName` and `triggerMetadata` PostgreSQL cannot store -- before the key is reserved. A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
