@@ -90,6 +90,54 @@ describe("deepFreeze", () => {
     expect(() => map.set("x", 2)).toThrow(TypeError);
   });
 
+  it("deep-freezes the mutable children of an already-frozen container", () => {
+    const child = { v: 1 };
+    const list = [{ w: 1 }];
+    const outer = Object.freeze({ child, list: Object.freeze(list) });
+    expect(deepFreeze(outer)).toBe(outer);
+    expect(() => {
+      child.v = 2;
+    }).toThrow(TypeError);
+    expect(() => {
+      list[0].w = 2;
+    }).toThrow(TypeError);
+  });
+
+  it("handles a cycle through an already-frozen object", () => {
+    const inner: Record<string, unknown> = {};
+    const outer = Object.freeze({ inner });
+    inner.outer = outer;
+    expect(() => deepFreeze(outer)).not.toThrow();
+    expect(Object.isFrozen(inner)).toBe(true);
+  });
+
+  it("neutralizes every mutator even when the Map/Set carries an own mutator property", () => {
+    const map = new Map<string, number>([["k", 1]]);
+    // An own "set" used to be taken as proof the mutators were already replaced.
+    Object.defineProperty(map, "set", {
+      value: Map.prototype.set,
+      writable: true,
+      configurable: true,
+    });
+    const set = new Set<number>([1]);
+    Object.defineProperty(set, "add", { value: Set.prototype.add, writable: true, configurable: true });
+    deepFreeze({ map, set });
+    expect(() => map.set("x", 2)).toThrow(TypeError);
+    expect(() => map.delete("k")).toThrow(TypeError);
+    expect(() => map.clear()).toThrow(TypeError);
+    expect(() => set.add(2)).toThrow(TypeError);
+    expect(() => set.delete(1)).toThrow(TypeError);
+    expect(() => set.clear()).toThrow(TypeError);
+    expect(map.get("k")).toBe(1);
+    expect(set.has(1)).toBe(true);
+  });
+
+  it("refuses a Map whose own mutator cannot be replaced instead of leaving it mutable", () => {
+    const map = new Map<string, number>();
+    Object.defineProperty(map, "set", { value: Map.prototype.set, configurable: false });
+    expect(() => deepFreeze(map)).toThrow(TypeError);
+  });
+
   it("freezes entries of an externally pre-frozen Map without crashing (best effort)", () => {
     const entry = { v: 1 };
     const map = new Map([["k", entry]]);
