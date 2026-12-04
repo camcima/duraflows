@@ -157,7 +157,9 @@ module.exports = async function scenario({ common, core, duraflows }) {
     expectStatus("trigger again (filter 409)", (await call("POST", "/workflows/" + uuid + "/events/approve", {})).status, 409);
     expectStatus("history @Type coercion", (await call("GET", "/workflows/" + uuid + "/history?limit=5")).status, 200);
     expectStatus("history @Max", (await call("GET", "/workflows/" + uuid + "/history?limit=9999")).status, 400);
-    expectStatus("timeouts", (await call("POST", "/workflows/timeouts/process?limit=10")).status, 201);    const state = instances.get(uuid) && instances.get(uuid).currentState;
+    expectStatus("timeouts", (await call("POST", "/workflows/timeouts/process?limit=10")).status, 201);
+    // No durable execution store is configured, so the execution routes answer 501.
+    expectStatus("executions without a store", (await call("POST", "/workflows/executions/process")).status, 501);    const state = instances.get(uuid) && instances.get(uuid).currentState;
     if (state !== "approved") failures.push("final state: expected approved, got " + state);
 
     const keyedInstance = await call("POST", "/workflows", { workflowName: "smoke-order" });
