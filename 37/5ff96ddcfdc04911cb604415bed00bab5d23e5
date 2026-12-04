@@ -1,0 +1,53 @@
+packages/duraflows-kysely/src/kysely-transaction-runner.ts
+  s_62bc3e687051b8::t_22c609bb2ccda3 122-123
+README.md
+  s_62bc3e687051b8::t_bcfd32a1b5584c 14,64-65
+  s_62bc3e687051b8::t_8aaa89bd3dab49 66
+  s_62bc3e687051b8::t_79bb64a8d85b0d 67
+skills/duraflows-developer/SKILL.md
+  s_62bc3e687051b8::t_bcfd32a1b5584c 21
+.github/workflows/ci.yml
+  s_62bc3e687051b8::t_bcfd32a1b5584c 74-75
+docs/getting-started.md
+  s_62bc3e687051b8::t_8aaa89bd3dab49 392
+  s_62bc3e687051b8::t_3e17faa3887cf0 414
+  s_62bc3e687051b8::t_880f33a9f52069 5-6,25-28,389-391,393-413,415-428
+docs/nestjs-integration.md
+  s_62bc3e687051b8::t_bcfd32a1b5584c 23,25-26
+packages/duraflows-kysely/src/kysely-transaction-context.ts
+  s_62bc3e687051b8::t_22c609bb2ccda3 22-25
+scripts/smoke-nestjs-consumer.mjs
+  s_62bc3e687051b8::t_7b8ab8ec043bda 264
+  s_62bc3e687051b8::t_fe4f84c46b3a0e 6-7,9-18,171-189,194-199,206-208,214,229,249-250
+CONTRIBUTING.md
+  s_62bc3e687051b8::t_bcfd32a1b5584c 7,77
+packages/duraflows-nestjs/README.md
+  s_62bc3e687051b8::t_bcfd32a1b5584c 38-41,45
+  s_62bc3e687051b8::t_e4c5ea7a4304a5 46
+package.json
+  s_62bc3e687051b8::t_67ecf7642606c9 7-8
+packages/duraflows-core/package.json
+  s_62bc3e687051b8::t_a4c1cadc33adc8 17,33-34,37-38
+packages/duraflows-kysely/package.json
+  s_62bc3e687051b8::t_4a3a8d1cd8cade 18,34-35
+packages/duraflows-nestjs/package.json
+  s_62bc3e687051b8::t_ee84bd7e6c2d24 17,33-34
+packages/duraflows-pg/package.json
+  s_62bc3e687051b8::t_cc4032af272444 17,33-34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "375ff96ddcfdc04911cb604415bed00bab5d23e5",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
