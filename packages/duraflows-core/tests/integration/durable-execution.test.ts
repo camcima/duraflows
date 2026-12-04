@@ -438,6 +438,23 @@ describe("durable command execution", () => {
     ]);
   });
 
+  it("sanitizes and caps error text in the poll result", async () => {
+    const hostile = (label: string) => new Error(`${label}\u0000\ud800${"x".repeat(3000)}`);
+    const sanitized = (label: string) => `${label}\uFFFD\uFFFD${"x".repeat(2000 - label.length - 2)}`;
+    const e = await enqueue("note");
+    vi.spyOn(p.executionStore!, "findByUuid").mockRejectedValueOnce(hostile("read failed"));
+    expect((await runtime.processPendingExecutions()).failed).toEqual([
+      { uuid: e.uuid, error: sanitized("read failed") },
+    ]);
+    charge.mockRejectedValue(new Error("command failed"));
+    const update = vi.spyOn(p.executionStore!, "update");
+    const original = update.getMockImplementation()!;
+    update.mockImplementationOnce(original).mockRejectedValueOnce(hostile("retry save failed"));
+    expect((await runtime.processPendingExecutions()).failed).toEqual([
+      { uuid: e.uuid, error: sanitized("retry save failed") },
+    ]);
+  });
+
   it("retries malformed command results without storing a checkpoint", async () => {
     charge.mockReturnValue(undefined as never);
     const e = await enqueue("note");

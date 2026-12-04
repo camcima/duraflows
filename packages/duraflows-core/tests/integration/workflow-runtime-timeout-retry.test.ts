@@ -13,12 +13,14 @@ describe("processExpiredWorkflows retry scheduling and parking", () => {
   let persistence: ReturnType<typeof createInMemoryPersistence>;
   let runtime: WorkflowRuntime;
   let brokenFails: boolean;
+  let failure: unknown;
 
   const minutes = (n: number) => n * 60_000;
 
   beforeEach(() => {
     now = new Date("2026-01-01T00:00:00Z").getTime();
     brokenFails = true;
+    failure = new Error("js boom");
     persistence = createInMemoryPersistence();
     const definitionRegistry = new InMemoryDefinitionRegistry({
       validator: new WorkflowValidator(),
@@ -46,7 +48,7 @@ describe("processExpiredWorkflows retry scheduling and parking", () => {
     });
     commandRegistry.register("flaky", {
       execute: async () => {
-        if (brokenFails) throw new Error("js boom");
+        if (brokenFails) throw failure;
         return { ok: true };
       },
     });
@@ -248,6 +250,109 @@ describe("processExpiredWorkflows retry scheduling and parking", () => {
 
     expect(result.failed).toEqual([{ uuid: instance.uuid, error: "js boom" }]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("connection reset"));
+    warn.mockRestore();
+  });
+
+  const throwingMessage = new Error("hidden");
+  Object.defineProperty(throwingMessage, "message", {
+    get() {
+      throw new Error("message getter");
+    },
+  });
+  it.each([
+    ["a null-prototype object", Object.create(null) as unknown, "[object Object]"],
+    [
+      "a value whose toString throws",
+      {
+        toString() {
+          throw new Error("toString");
+        },
+      },
+      "[object Object]",
+    ],
+    [
+      "a value whose Symbol.toPrimitive throws",
+      {
+        [Symbol.toPrimitive]() {
+          throw new Error("toPrimitive");
+        },
+      },
+      "[object Object]",
+    ],
+    ["an Error whose message getter throws", throwingMessage, "unknown error"],
+  ])("keeps sweeping the batch when a command throws %s", async (_label, thrown, described) => {
+    failure = thrown;
+    const healthyBefore = await runtime.createInstance({ workflowName: "healthy" });
+    now += 1000;
+    const broken = await runtime.createInstance({ workflowName: "broken" });
+    now += 1000;
+    const healthyAfter = await runtime.createInstance({ workflowName: "healthy" });
+    now += minutes(5);
+
+    const result = await runtime.processExpiredWorkflows();
+
+    expect(result.processed).toBe(2);
+    expect(result.failed).toEqual([
+      { uuid: broken.uuid, error: described, attempts: 1, retryAt: new Date(now + minutes(1)) },
+    ]);
+    expect((await stored(healthyBefore.uuid)).currentState).toBe("done");
+    expect((await stored(healthyAfter.uuid)).currentState).toBe("done");
+    expect((await stored(broken.uuid)).timeoutRetry?.lastError).toBe(described);
+  });
+
+  it("keeps sweeping the batch when recording a failure throws a null-prototype object", async () => {
+    const broken = await runtime.createInstance({ workflowName: "broken" });
+    now += 1000;
+    const healthy = await runtime.createInstance({ workflowName: "healthy" });
+    now += minutes(5);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const originalUpdate = persistence.instanceStore.update.bind(persistence.instanceStore);
+    vi.spyOn(persistence.instanceStore, "update").mockImplementation(async (i) => {
+      if (i.timeoutRetry) throw Object.create(null);
+      return originalUpdate(i);
+    });
+
+    const result = await runtime.processExpiredWorkflows();
+
+    expect(result.failed).toEqual([{ uuid: broken.uuid, error: "js boom" }]);
+    expect((await stored(healthy.uuid)).currentState).toBe("done");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("[object Object]"));
+    warn.mockRestore();
+  });
+
+  it("reports the same sanitized, capped error text it persists", async () => {
+    failure = new Error(`bad\u0000\ud800${"x".repeat(3000)}`);
+    const instance = await runtime.createInstance({ workflowName: "broken" });
+    now += minutes(5);
+
+    const first = await runtime.processExpiredWorkflows();
+    now += minutes(1) + 1;
+    await runtime.processExpiredWorkflows();
+    now += minutes(2) + 1;
+    const third = await runtime.processExpiredWorkflows();
+
+    const lastError = (await stored(instance.uuid)).timeoutRetry!.lastError;
+    expect(lastError).toHaveLength(2000);
+    expect(lastError.startsWith("bad\uFFFD\uFFFDxxx")).toBe(true);
+    expect(first.failed[0].error).toBe(lastError);
+    expect(third.failed[0].error).toBe(lastError);
+    expect(third.parked).toEqual([{ uuid: instance.uuid, error: lastError }]);
+  });
+
+  it("sanitizes and caps the error text when the failure is not recorded", async () => {
+    failure = new Error(`bad\u0000${"x".repeat(3000)}`);
+    const instance = await runtime.createInstance({ workflowName: "broken" });
+    now += minutes(5);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const originalUpdate = persistence.instanceStore.update.bind(persistence.instanceStore);
+    vi.spyOn(persistence.instanceStore, "update").mockImplementation(async (i) => {
+      if (i.timeoutRetry) throw new Error("database unavailable");
+      return originalUpdate(i);
+    });
+
+    const result = await runtime.processExpiredWorkflows();
+
+    expect(result.failed).toEqual([{ uuid: instance.uuid, error: `bad\uFFFD${"x".repeat(1996)}` }]);
     warn.mockRestore();
   });
 

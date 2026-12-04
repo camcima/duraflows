@@ -358,7 +358,7 @@ export class DurableExecutionRunner {
           continue;
         }
         if (!claimed) {
-          result.failed.push({ uuid: candidate.uuid, error: describeThrown(error) });
+          result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(error)) });
           continue;
         }
         try {
@@ -378,7 +378,7 @@ export class DurableExecutionRunner {
           result[status === "parked" ? "parked" : "retrying"].push(claimed.uuid);
         } catch (failure) {
           if (failure instanceof ExecutionParkedError) result.parked.push(candidate.uuid);
-          else result.failed.push({ uuid: candidate.uuid, error: describeThrown(failure) });
+          else result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(failure)) });
         }
       }
     }
