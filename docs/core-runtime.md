@@ -316,6 +316,8 @@ interface ProcessExpiredWorkflowsResult {
 | `failed`         | `Array<{ uuid, error, attempts?, retryAt? }>` | Infrastructure failures: the instance's transaction rolled back. `attempts`/`retryAt` are set only when the failure was recorded (`retryAt: null` when it parked); absent when the instance changed since the scan, was no longer due, or recording failed |
 | `parked`         | `Array<{ uuid: string; error: string }>`      | Subset of `failed` parked by this sweep after reaching `timeoutRetry.maxAttempts`                                                                                                                                                                          |
 
+The `error` text in `failed` and `parked` is the same string recorded as `timeoutRetry.lastError`: NUL and unpaired UTF-16 surrogates are replaced with U+FFFD and it is capped at 2,000 UTF-16 code units without splitting a pair. It is derived from the thrown value without ever throwing itself (an `Error`'s `message`, otherwise its string form, falling back to `[object Object]` or `unknown error`), so a hostile thrown value cannot stop the sweep.
+
 **Example:**
 
 ```ts
