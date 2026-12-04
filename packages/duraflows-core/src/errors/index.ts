@@ -1,4 +1,5 @@
 import type { CommandResult, MigrateInstancesResult } from "../types/runtime.js";
+import type { DurableWorkflowExecution } from "../types/durable.js";
 
 /**
  * A thrown value as text: an `Error`'s `message`, otherwise `String(value)`,
@@ -42,6 +43,18 @@ export class InvalidArgumentError extends WorkflowError {
   constructor(message: string) {
     super(message);
     this.name = "InvalidArgumentError";
+  }
+}
+
+/**
+ * Thrown by `InMemoryDefinitionRegistry.get` for a name that was never
+ * registered. A `WorkflowDefinitionError` subclass, so existing handlers keep
+ * matching; the NestJS filter maps it to 404 because the name comes from the caller.
+ */
+export class WorkflowNotFoundError extends WorkflowDefinitionError {
+  constructor(workflowName: string) {
+    super(workflowName, "Workflow not found in registry");
+    this.name = "WorkflowNotFoundError";
   }
 }
 
@@ -167,6 +180,34 @@ export class DurableExecutionNotSupportedError extends WorkflowError {
   constructor() {
     super("Durable execution requires a configured WorkflowExecutionStore");
     this.name = "DurableExecutionNotSupportedError";
+  }
+}
+
+/**
+ * Thrown by `retryExecution`/`cancelExecution` for an unknown execution UUID.
+ * An `InvalidArgumentError` subclass for backward compatibility; the NestJS
+ * filter maps it to 404, matching `GET /workflows/executions/:uuid`.
+ */
+export class DurableExecutionNotFoundError extends InvalidArgumentError {
+  constructor(public readonly executionUuid: string) {
+    super("Durable execution not found");
+    this.name = "DurableExecutionNotFoundError";
+  }
+}
+
+/**
+ * Thrown by `retryExecution`/`cancelExecution` when the execution's status (or
+ * a live lease) does not allow the action. An `InvalidArgumentError` subclass
+ * for backward compatibility; the NestJS filter maps it to 409.
+ */
+export class DurableExecutionStateError extends InvalidArgumentError {
+  constructor(
+    public readonly executionUuid: string,
+    public readonly status: DurableWorkflowExecution["status"],
+    message: string,
+  ) {
+    super(message);
+    this.name = "DurableExecutionStateError";
   }
 }
 

@@ -34,6 +34,8 @@ import {
   ExecutionLeaseLostError,
   IdempotencyConflictError,
   InvalidArgumentError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
   InvalidEventError,
   WorkflowError,
   WorkflowInstanceBusyError,
@@ -367,13 +369,14 @@ export class DurableExecutionRunner {
 
   async control(uuid: string, action: "retry" | "cancel"): Promise<DurableWorkflowExecution> {
     const hint = await this.deps.store.findByUuid(uuid);
-    if (!hint) throw new InvalidArgumentError("Durable execution not found");
+    if (!hint) throw new DurableExecutionNotFoundError(uuid);
     return this.deps.transactionRunner.runInTransaction(async () => {
       await this.deps.instanceStore.lockByUuid(hint.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(uuid);
-      if (!current) throw new InvalidArgumentError("Durable execution not found");
+      if (!current) throw new DurableExecutionNotFoundError(uuid);
       if (action === "retry") {
-        if (current.status !== "parked") throw new InvalidArgumentError("Only parked executions can be retried");
+        if (current.status !== "parked")
+          throw new DurableExecutionStateError(uuid, current.status, "Only parked executions can be retried");
         current.status = "pending";
         current.attempts = 0;
         current.availableAt = this.deps.clock.now().toISOString();
@@ -383,7 +386,11 @@ export class DurableExecutionRunner {
           current.status === "cancelled" ||
           (current.leaseUntil !== null && new Date(current.leaseUntil) > this.deps.clock.now())
         )
-          throw new InvalidArgumentError("Cannot cancel a completed or actively leased execution");
+          throw new DurableExecutionStateError(
+            uuid,
+            current.status,
+            "Cannot cancel a completed or actively leased execution",
+          );
         current.status = "cancelled";
       }
       current.leaseToken = null;

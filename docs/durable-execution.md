@@ -119,7 +119,7 @@ With controllers enabled, the routes are:
 | POST   | `/workflows/executions/:executionUuid/retry`             | Retry parked execution                                                                             |
 | POST   | `/workflows/executions/:executionUuid/cancel`            | Cancel eligible execution                                                                          |
 
-Use the application's authentication and authorization for these routes, as with other optional duraflows controllers. Busy instances and lease conflicts map to HTTP 409.
+Use the application's authentication and authorization for these routes, as with other optional duraflows controllers. Busy instances, lease conflicts, and retry/cancel of an execution whose status does not allow it (`DurableExecutionStateError`) map to HTTP 409; retry/cancel of an unknown execution (`DurableExecutionNotFoundError`) maps to 404, like `GET`.
 
 ## Custom persistence adapters
 
