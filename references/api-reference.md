@@ -1020,14 +1020,21 @@ export class MyScheduler {
 
 ### REST Controllers (enableControllers: true)
 
-| Method | Path                                 | Description                            |
-| ------ | ------------------------------------ | -------------------------------------- |
-| `POST` | `/workflows`                         | Create instance                        |
-| `GET`  | `/workflows/:uuid`                   | Get instance                           |
-| `POST` | `/workflows/:uuid/events/:eventName` | Trigger event                          |
-| `GET`  | `/workflows/:uuid/events`            | List available events                  |
-| `GET`  | `/workflows/:uuid/history`           | Get history (query: `limit`, `offset`) |
-| `POST` | `/workflows/timeouts/process`        | Process expired (query: `limit`)       |
+| Method | Path                                          | Description                                                |
+| ------ | --------------------------------------------- | ---------------------------------------------------------- |
+| `POST` | `/workflows`                                  | Create instance                                            |
+| `GET`  | `/workflows/:uuid`                            | Get instance                                               |
+| `POST` | `/workflows/:uuid/events/:eventName`          | Trigger event                                              |
+| `GET`  | `/workflows/:uuid/events`                     | List available events                                      |
+| `GET`  | `/workflows/:uuid/history`                    | Get history (query: `limit`, `offset`)                     |
+| `POST` | `/workflows/timeouts/process`                 | Process expired (query: `limit`)                           |
+| `POST` | `/workflows/:uuid/executions/:eventName`      | Enqueue durable execution (body requires `idempotencyKey`) |
+| `GET`  | `/workflows/executions/:executionUuid`        | Get durable execution                                      |
+| `POST` | `/workflows/executions/process`               | Process pending executions (query: `limit`)                |
+| `POST` | `/workflows/executions/:executionUuid/retry`  | Retry a parked execution                                   |
+| `POST` | `/workflows/executions/:executionUuid/cancel` | Cancel an eligible execution                               |
+
+The controllers have no authentication; protect them with the host application's guards. `POST /workflows/timeouts/process`, `POST /workflows/executions/process`, retry and cancel are administrative/operator routes. The execution routes are registered with the others and answer 501 Not Implemented when no `WorkflowExecutionStore` is configured.
 
 ---
 
@@ -1320,7 +1327,7 @@ All five operations are exposed by `WorkflowService`. `WorkflowHandle.enqueueEve
 
 Provider factories accept `durableExecution?: boolean` (default false), separate from the runtime's policy object. pg exports `PgWorkflowExecutionStore` and `generateDurableExecutionMigrationSql`; `MigrationSqlOptions.includeDurableExecution?: boolean` enables the optional table in fresh-install SQL. Kysely exports `KyselyWorkflowExecutionStore`, `WorkflowExecutionsTable`, and `WorkflowDatabaseWithExecutions`. NestJS exports `WORKFLOW_EXECUTION_STORE`, `WorkflowExecutionController` and the `DurableExecutionResponse` type.
 
-`DurableExecutionNotSupportedError` reports a missing execution store; `WorkflowInstanceBusyError` reports an occupied instance; `ExecutionLeaseLostError` fences stale ownership. All extend `WorkflowError`. Invalid policy/input/operator actions use `InvalidArgumentError`; `retryExecution`/`cancelExecution` throw its subclasses `DurableExecutionNotFoundError` (unknown UUID, `executionUuid`) and `DurableExecutionStateError` (status does not allow the action, `executionUuid` + `status`). Conflicting request identities use `IdempotencyConflictError`. NestJS maps busy/lease conflicts and `DurableExecutionStateError` to 409, and `DurableExecutionNotFoundError` to 404. See [Durable command progress](../docs/durable-execution.md) for the full delivery guarantees and HTTP routes.
+`DurableExecutionNotSupportedError` reports a missing execution store; `WorkflowInstanceBusyError` reports an occupied instance; `ExecutionLeaseLostError` fences stale ownership. All extend `WorkflowError`. Invalid policy/input/operator actions use `InvalidArgumentError`; `retryExecution`/`cancelExecution` throw its subclasses `DurableExecutionNotFoundError` (unknown UUID, `executionUuid`) and `DurableExecutionStateError` (status does not allow the action, `executionUuid` + `status`). Conflicting request identities use `IdempotencyConflictError`. NestJS maps busy/lease conflicts and `DurableExecutionStateError` to 409, and `DurableExecutionNotFoundError` to 404. `DurableExecutionNotSupportedError` and `IdempotencyNotSupportedError` map to 501 Not Implemented with a fixed message (both were a sanitized 500 up to 8.0.0). See [Durable command progress](../docs/durable-execution.md) for the full delivery guarantees and HTTP routes.
 
 When `executionStore` is enabled, timeout scans call `WorkflowInstanceStore.findExpired(limit, now, { excludeActiveExecutions: true })`. Durable adapters must filter pending/running/parked executions before the batch limit; the optional third argument leaves legacy adapters compatible.
 

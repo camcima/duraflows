@@ -175,14 +175,17 @@ Add the class to any module's `providers`. Commands are resolved by DI token, so
 
 When `enableControllers: true` is set, the following endpoints are registered:
 
-> **Security:** the generated controllers ship **without authentication**. They expose instance creation, arbitrary event triggering, full history reads, and `POST /workflows/timeouts/process` (an administrative bulk operation). Apply your own auth guards and rate limiting before enabling them in production — e.g. a global `APP_GUARD`, or guards bound per controller. Note also that `triggerEvent` responses include each command's `CommandResult` verbatim, so command authors must not place sensitive data in `CommandResult.error` / `message` if the controllers are enabled.
+> **Security:** the generated controllers ship **without authentication**. They expose instance creation, arbitrary event triggering, full history reads, durable execution enqueue and inspection, and these administrative/operator routes: `POST /workflows/timeouts/process` and `POST /workflows/executions/process` (bulk processing), `POST /workflows/executions/:executionUuid/retry` and `POST /workflows/executions/:executionUuid/cancel`. Apply your own auth guards and rate limiting before enabling them in production — e.g. a global `APP_GUARD`, or guards bound per controller. Note also that `triggerEvent` responses include each command's `CommandResult` verbatim, so command authors must not place sensitive data in `CommandResult.error` / `message` if the controllers are enabled.
 
-| Controller                   | Endpoints                              |
-| ---------------------------- | -------------------------------------- |
-| `WorkflowInstanceController` | Create and retrieve workflow instances |
-| `WorkflowEventController`    | Trigger events on instances            |
-| `WorkflowQueryController`    | Query available events and history     |
-| `WorkflowTimeoutController`  | Process expired workflows              |
+| Controller                    | Endpoints                                                      |
+| ----------------------------- | -------------------------------------------------------------- |
+| `WorkflowInstanceController`  | Create and retrieve workflow instances                         |
+| `WorkflowEventController`     | Trigger events on instances                                    |
+| `WorkflowQueryController`     | Query available events and history                             |
+| `WorkflowTimeoutController`   | Process expired workflows                                      |
+| `WorkflowExecutionController` | Enqueue, inspect, process, retry and cancel durable executions |
+
+`WorkflowExecutionController` is registered with the others. Its routes need persistence with durable execution enabled; without it they answer 501 Not Implemented. A keyed event (`idempotencyKey`) without a configured idempotency store also answers 501.
 
 ## Documentation
 
