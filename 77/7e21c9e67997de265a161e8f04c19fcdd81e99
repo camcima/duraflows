@@ -1,0 +1,34 @@
+packages/duraflows-nestjs/tests/unit/workflow-exception.filter.test.ts
+  s_62bc3e687051b8::t_e31433cd0ba5b9 15-16
+  s_62bc3e687051b8::t_f793e38a1221aa 77-98
+docs/error-handling.md
+  s_62bc3e687051b8::t_4548a312357865 577-578
+  s_62bc3e687051b8::t_eb4793cf3e51fd 589
+  s_62bc3e687051b8::t_97f50d72c36b4a 583-587
+docs/event-idempotency.md
+  s_62bc3e687051b8::t_e399f543521247 107-109
+packages/duraflows-nestjs/src/filters/workflow-exception.filter.ts
+  s_62bc3e687051b8::t_2d073e333a1a83 43-49
+  s_62bc3e687051b8::t_0e1b0e949dca33 100-112
+  s_62bc3e687051b8::t_c77289d828c03e 15-16
+scripts/smoke-nestjs-consumer.mjs
+  s_62bc3e687051b8::t_5cb0a17f12e127 160-162
+packages/duraflows-nestjs/tests/integration/workflow-http.e2e.test.ts
+  s_62bc3e687051b8::t_1d6528b09923a2 291-338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "777e21c9e67997de265a161e8f04c19fcdd81e99",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
