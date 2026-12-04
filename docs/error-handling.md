@@ -442,8 +442,10 @@ class WarmCacheCommand implements WorkflowCommand {
       await cache.put(ctx.toState, ctx.context);
       return { ok: true };
     } catch (error) {
-      // Still return the error shape so history retains context:
-      return { ok: false, code: "CACHE_WARM_FAILED", message: String(error) };
+      // Still return the error shape so history retains context, but keep the raw
+      // error in server logs: history can be served by the NestJS REST controllers.
+      console.error("warmCache failed", error);
+      return { ok: false, code: "CACHE_WARM_FAILED", message: "Cache warm-up failed" };
     }
   }
 }

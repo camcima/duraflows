@@ -147,7 +147,7 @@ export class NotifyReviewersCommand implements WorkflowCommand {
       // });
 
       ctx.context.lastNotifiedAt = ctx.now.toISOString();
-      return { ok: true, code: "REVIEWERS_NOTIFIED" };
+      return { ok: true, code: "REVIEWERS_NOTIFIED", metadata: { reviewerCount: reviewers.length } };
     } catch (err) {
       console.error("notifyReviewers failed", { documentId, err });
       return { ok: false, code: "REVIEWER_NOTIFICATION_FAILED", message: "Reviewer notification failed" };

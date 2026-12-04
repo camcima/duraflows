@@ -1114,11 +1114,14 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
       const retryCount = (ctx.context.paymentRetries as number) ?? 0;
       ctx.context.paymentRetries = retryCount + 1;
 
+      // CommandResult is stored in history and the optional NestJS REST controllers
+      // return it verbatim: log the raw error server-side and return a fixed code
+      // and a non-sensitive message instead of err.message or the error object.
+      console.error("chargePayment failed", { customerId, err });
       return {
         ok: false,
         code: "PAYMENT_FAILED",
-        message: err instanceof Error ? err.message : String(err),
-        error: err,
+        message: "Payment charge failed",
       };
     }
   }

@@ -805,7 +805,7 @@ new InMemoryDefinitionRegistry(options?: {
 })
 ```
 
-- `register(definition: WorkflowDefinition)` -- validates + compiles eagerly
+- `register(definition: WorkflowDefinition)` -- checks for a duplicate name and a valid `version`/`versionPolicy`; validates with `validator` and compiles with `compiler` eagerly **only when those options are provided**. Without them an invalid definition is accepted here and fails later, at `createInstance`. Pass both, as in [Getting Started](../docs/getting-started.md).
 - `get(workflowName: string): WorkflowDefinition` -- throws `WorkflowDefinitionError` if not found
 - `has(workflowName: string): boolean`
 - `getAll(): WorkflowDefinition[]`
