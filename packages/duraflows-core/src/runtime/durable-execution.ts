@@ -27,6 +27,7 @@ import { WorkflowCompiler } from "../compilation/workflow-compiler.js";
 import { TimeoutResolver } from "../execution/timeout-resolver.js";
 import { deepFreeze } from "../util/deep-freeze.js";
 import { assertPositiveSafeInteger } from "../util/assert.js";
+import { assertIdempotencyIdentifier, assertJsonValue } from "../util/storable-input.js";
 import { buildStateEnterEvent } from "./state-enter-event.js";
 import { referencedNames } from "./definition-executability.js";
 import {
@@ -34,6 +35,8 @@ import {
   ExecutionLeaseLostError,
   IdempotencyConflictError,
   InvalidArgumentError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
   InvalidEventError,
   WorkflowError,
   WorkflowInstanceBusyError,
@@ -67,47 +70,28 @@ function subjectSnapshot(subject: unknown): unknown {
   return subject === undefined ? undefined : deepFreeze(snapshot(subject));
 }
 
-// Reject lossy inputs rather than silently dropping functions, undefined, Dates or class state.
-function assertJson(value: unknown, ancestors = new Set<object>()): void {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  )
-    return;
-  if (typeof value !== "object" || ancestors.has(value))
-    throw new InvalidArgumentError("Durable inputs must be JSON values");
-  const prototype: unknown = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && prototype !== null && Object.getPrototypeOf(prototype) !== null)
-    throw new InvalidArgumentError("Durable inputs must be plain JSON objects");
-  ancestors.add(value);
-  for (const item of Array.isArray(value) ? value : Object.values(value)) assertJson(item, ancestors);
-  ancestors.delete(value);
-}
-
 function identity(input: EnqueueWorkflowEventInput): void {
-  for (const value of [
-    input.idempotencyKey,
-    ...(input.idempotencyFingerprint === undefined ? [] : [input.idempotencyFingerprint]),
-  ]) {
-    if (
-      typeof value !== "string" ||
-      !value.trim() ||
-      value.includes("\0") ||
-      Buffer.byteLength(value) > 256 ||
-      Buffer.from(value).toString() !== value
-    ) {
-      throw new InvalidArgumentError(
-        "Durable keys/fingerprints must be nonblank valid Unicode strings of at most 256 UTF-8 bytes without NUL",
-      );
-    }
-  }
+  assertIdempotencyIdentifier(input.idempotencyKey, "idempotencyKey");
+  if (input.idempotencyFingerprint !== undefined)
+    assertIdempotencyIdentifier(input.idempotencyFingerprint, "idempotencyFingerprint");
 }
 
 function transitionUuid(uuid: string, hop: number): string {
   const hex = createHash("sha256").update(`${uuid}:${hop}`).digest("hex");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * Thrown after `owned()` has committed a drifted execution as `parked`: the
+ * instance changed outside this execution, so the worker must stop without
+ * further writes. It reaches a command only through `heartbeat()`.
+ */
+class ExecutionParkedError extends WorkflowError {}
+
+function driftDiagnostic(execution: DurableWorkflowExecution, instance: WorkflowInstance): string {
+  return sanitizeDiagnostic(
+    `Instance changed during durable execution (expected version ${execution.instanceVersion}, found ${instance.version})`,
+  );
 }
 
 class PendingCommand extends Error {
@@ -182,8 +166,10 @@ export class DurableExecutionRunner {
 
   async enqueue(input: EnqueueWorkflowEventInput): Promise<DurableWorkflowExecution> {
     identity(input);
-    assertJson(input.subject ?? null);
-    assertJson(input.triggerMetadata ?? {});
+    // Reject lossy inputs rather than silently dropping functions, undefined, Dates or class state,
+    // and strings jsonb cannot store, before anything is written.
+    assertJsonValue(input.subject ?? null, "subject");
+    assertJsonValue(input.triggerMetadata ?? {}, "triggerMetadata");
     input = snapshot(input);
     await this.deps.initialize();
     return this.deps.runWithObservers(async () => {
@@ -338,8 +324,12 @@ export class DurableExecutionRunner {
           result.skipped.push(candidate.uuid);
           continue;
         }
+        if (error instanceof ExecutionParkedError) {
+          result.parked.push(candidate.uuid);
+          continue;
+        }
         if (!claimed) {
-          result.failed.push({ uuid: candidate.uuid, error: describeThrown(error) });
+          result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(error)) });
           continue;
         }
         try {
@@ -358,7 +348,8 @@ export class DurableExecutionRunner {
           });
           result[status === "parked" ? "parked" : "retrying"].push(claimed.uuid);
         } catch (failure) {
-          result.failed.push({ uuid: candidate.uuid, error: describeThrown(failure) });
+          if (failure instanceof ExecutionParkedError) result.parked.push(candidate.uuid);
+          else result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(failure)) });
         }
       }
     }
@@ -367,13 +358,14 @@ export class DurableExecutionRunner {
 
   async control(uuid: string, action: "retry" | "cancel"): Promise<DurableWorkflowExecution> {
     const hint = await this.deps.store.findByUuid(uuid);
-    if (!hint) throw new InvalidArgumentError("Durable execution not found");
+    if (!hint) throw new DurableExecutionNotFoundError(uuid);
     return this.deps.transactionRunner.runInTransaction(async () => {
       await this.deps.instanceStore.lockByUuid(hint.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(uuid);
-      if (!current) throw new InvalidArgumentError("Durable execution not found");
+      if (!current) throw new DurableExecutionNotFoundError(uuid);
       if (action === "retry") {
-        if (current.status !== "parked") throw new InvalidArgumentError("Only parked executions can be retried");
+        if (current.status !== "parked")
+          throw new DurableExecutionStateError(uuid, current.status, "Only parked executions can be retried");
         current.status = "pending";
         current.attempts = 0;
         current.availableAt = this.deps.clock.now().toISOString();
@@ -383,7 +375,11 @@ export class DurableExecutionRunner {
           current.status === "cancelled" ||
           (current.leaseUntil !== null && new Date(current.leaseUntil) > this.deps.clock.now())
         )
-          throw new InvalidArgumentError("Cannot cancel a completed or actively leased execution");
+          throw new DurableExecutionStateError(
+            uuid,
+            current.status,
+            "Cannot cancel a completed or actively leased execution",
+          );
         current.status = "cancelled";
       }
       current.leaseToken = null;
@@ -407,19 +403,19 @@ export class DurableExecutionRunner {
       )
         return null;
       if (current.attempts >= current.policy.maxAttempts) {
-        current.status = "parked";
-        current.lastError = "Command lease expired at the attempt limit";
-        current.leaseToken = null;
-        current.leaseUntil = null;
-        await this.save(current);
+        await this.park(current, "Command lease expired at the attempt limit");
+        return current;
+      }
+      // Version drift (an out-of-band write) can never succeed on retry, so park it in this
+      // transaction instead of rolling back and leaving it at the front of every batch.
+      if (instance.version !== current.instanceVersion) {
+        await this.park(current, driftDiagnostic(current, instance));
         return current;
       }
       current.status = "running";
       current.leaseToken = randomUUID();
       current.leaseUntil = new Date(now.getTime() + current.policy.leaseDurationMs).toISOString();
       current.attempts++;
-      if (instance.version !== current.instanceVersion)
-        throw new WorkflowError("Instance changed during durable execution");
       await this.save(current);
       return current;
     });
@@ -429,7 +425,12 @@ export class DurableExecutionRunner {
     claim: DurableWorkflowExecution,
     work: (current: DurableWorkflowExecution, instance: WorkflowInstance, events: StateEnterEvent[]) => Promise<T>,
   ): Promise<T> {
-    return this.deps.runWithObservers(async (events) => {
+    // A heartbeat from a transactional command is nested in that command's checkpoint
+    // transaction, which the thrown error rolls back, so it cannot commit a park and fails
+    // closed instead. process() has already required ambient-transaction detection.
+    const nested = this.deps.transactionRunner.isTransactionActive!();
+    const drift = { parked: false, diagnostic: "" };
+    const value = await this.deps.runWithObservers(async (events): Promise<T | undefined> => {
       const instance = await this.deps.instanceStore.lockByUuid(claim.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(claim.uuid);
       if (
@@ -441,10 +442,27 @@ export class DurableExecutionRunner {
         new Date(current.leaseUntil) <= this.deps.clock.now()
       )
         throw new ExecutionLeaseLostError();
-      if (instance.version !== current.instanceVersion)
-        throw new WorkflowError("Instance changed during durable execution");
+      if (instance.version !== current.instanceVersion) {
+        // The lease still fences the row and the instance lock is held, so parking is safe;
+        // it must commit, so the stop signal is thrown only after the transaction.
+        drift.diagnostic = driftDiagnostic(current, instance);
+        if (nested) throw new WorkflowError(drift.diagnostic);
+        await this.park(current, drift.diagnostic);
+        drift.parked = true;
+        return undefined;
+      }
       return work(current, instance, events);
     });
+    if (drift.parked) throw new ExecutionParkedError(drift.diagnostic);
+    return value as T;
+  }
+
+  private async park(current: DurableWorkflowExecution, diagnostic: string): Promise<void> {
+    current.status = "parked";
+    current.lastError = diagnostic;
+    current.leaseToken = null;
+    current.leaseUntil = null;
+    await this.save(current);
   }
 
   private async invoke(claim: DurableWorkflowExecution, pending: PendingCommand): Promise<CommandResult> {

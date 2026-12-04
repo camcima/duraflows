@@ -119,6 +119,8 @@ async createInstance(input: CreateWorkflowInstanceInput): Promise<WorkflowInstan
 
 **Behavior:**
 
+First, `context`, `metadata` or `triggerMetadata` that PostgreSQL `jsonb` cannot store -- a NUL character or an unpaired UTF-16 surrogate in any key or string value at any depth, or a value `JSON.stringify` cannot serialize (a cycle, a BigInt) -- throws `InvalidArgumentError` before any write or `onEnter` command. See [Storable input](#storable-input). Then:
+
 1. Resolves the workflow definition from the registry (already validated and compiled at registration time)
 2. Seeds context from the initial state's defaults first, then merges `input.context` on top (user input wins)
 3. Computes timeout deadline for the initial state (if applicable)
@@ -159,6 +161,8 @@ async triggerEvent(input: TriggerWorkflowEventInput): Promise<WorkflowExecutionR
 | `triggerMetadata`      | `Record<string, unknown>` | No       | Optional metadata about who/what triggered the event |
 
 **Behavior:**
+
+First, before any store call, an invalid idempotency key or fingerprint, a NUL character in `eventName`, or `triggerMetadata` that PostgreSQL `jsonb` cannot store throws `InvalidArgumentError` -- so such input never reaches the idempotency reservation or a command. See [Storable input](#storable-input). Then:
 
 1. Runs inside `transactionRunner.runInTransaction()`
 2. Locks the instance via `instanceStore.lockByUuid()` (row-level lock)
@@ -217,6 +221,19 @@ console.log(result.toState); // "exported" or "export_failed"
 console.log(result.commandResults.length); // 2
 console.log(result.commandResults[0].ok); // true
 ```
+
+### Storable input
+
+Values the runtime persists must be storable by PostgreSQL, or the write fails -- and in `triggerEvent()` that write happens only after the commands' side effects ran, so the transaction would roll back with no state and no history left behind. The runtime therefore checks caller input at entry and throws `InvalidArgumentError` (400 in NestJS) before any store call:
+
+| Entry point                  | Field                                    | Rejected                                                                                                                                                            |
+| ---------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createInstance()`           | `context`, `metadata`, `triggerMetadata` | A NUL (`\u0000`) or an unpaired surrogate (`\uD800`-`\uDFFF`) in any key or string value at any depth, or a value `JSON.stringify` cannot serialize (cycle, BigInt) |
+| `triggerEvent()`             | `triggerMetadata`                        | Same as above                                                                                                                                                       |
+| `triggerEvent()`             | `eventName`                              | A NUL character (`text` columns reject it; an unpaired surrogate is stored as U+FFFD and is not rejected)                                                           |
+| `enqueueEvent()` _(durable)_ | `subject`, `triggerMetadata`             | A NUL or an unpaired surrogate, in addition to the existing plain-JSON rule (see [Durable command progress](durable-execution.md))                                  |
+
+The check runs on the `JSON.stringify` form the stores write, so `Date`s, `toJSON` and dropped members (`undefined`, functions) behave exactly as they do in the database. A valid surrogate pair (an emoji) is accepted. The message names the field (`triggerMetadata must not contain NUL characters or unpaired UTF-16 surrogates`, `eventName must not contain NUL characters`) and never echoes the value. `subject` is not persisted by `triggerEvent()` and is not checked there.
 
 ### Guard-rejected outcome
 
@@ -315,6 +332,8 @@ interface ProcessExpiredWorkflowsResult {
 | `businessFailed` | `Array<{ uuid: string; finalState: string }>` | Subset of `processed` whose event commands or on-enter chain failed and routed to an `errorState`                                                                                                                                                          |
 | `failed`         | `Array<{ uuid, error, attempts?, retryAt? }>` | Infrastructure failures: the instance's transaction rolled back. `attempts`/`retryAt` are set only when the failure was recorded (`retryAt: null` when it parked); absent when the instance changed since the scan, was no longer due, or recording failed |
 | `parked`         | `Array<{ uuid: string; error: string }>`      | Subset of `failed` parked by this sweep after reaching `timeoutRetry.maxAttempts`                                                                                                                                                                          |
+
+The `error` text in `failed` and `parked` is the same string recorded as `timeoutRetry.lastError`: NUL and unpaired UTF-16 surrogates are replaced with U+FFFD and it is capped at 2,000 UTF-16 code units without splitting a pair. It is derived from the thrown value without ever throwing itself (an `Error`'s `message`, otherwise its string form, falling back to `[object Object]` or `unknown error`), so a hostile thrown value cannot stop the sweep.
 
 **Example:**
 

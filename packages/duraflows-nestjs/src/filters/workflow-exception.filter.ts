@@ -9,7 +9,34 @@ import {
   IdempotencyInProgressError,
   WorkflowInstanceBusyError,
   ExecutionLeaseLostError,
+  WorkflowNotFoundError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
 } from "@duraflows/core";
+
+const MAX_LOGGED_LENGTH = 2000;
+
+/**
+ * Error text can carry caller input (and driver messages), so escape C0/C1
+ * controls and line/paragraph separators — a CR/LF must not start a forged log
+ * line in a plain-text logger — and bound the length of a single entry.
+ */
+function toLogText(text: string): string {
+  const escaped = text.replace(
+    // Matching control characters is the point of this expression.
+    // eslint-disable-next-line no-control-regex
+    /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+  return escaped.length > MAX_LOGGED_LENGTH ? `${escaped.slice(0, MAX_LOGGED_LENGTH)}…` : escaped;
+}
+
+/** The stack with its `<name>: <message>` head escaped like the message; frames are left as is. */
+function toLogStack(error: Error): string | undefined {
+  const { stack } = error;
+  const head = `${error.name}: ${error.message}`;
+  return stack?.startsWith(head) ? `${toLogText(head)}${stack.slice(head.length)}` : stack;
+}
 
 // `send()` (unlike `json()`) exists on both Express and Fastify replies, and
 // both serialize a plain object to JSON — keep this filter platform-agnostic.
@@ -30,7 +57,11 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
   catch(exception: WorkflowError, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<HttpResponseLike>();
 
-    if (exception instanceof WorkflowInstanceNotFoundError) {
+    if (
+      exception instanceof WorkflowInstanceNotFoundError ||
+      exception instanceof WorkflowNotFoundError ||
+      exception instanceof DurableExecutionNotFoundError
+    ) {
       response.status(HttpStatus.NOT_FOUND).send({
         statusCode: HttpStatus.NOT_FOUND,
         error: "Not Found",
@@ -46,7 +77,8 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
       exception instanceof IdempotencyConflictError ||
       exception instanceof WorkflowInstanceBusyError ||
       exception instanceof ExecutionLeaseLostError ||
-      exception instanceof IdempotencyInProgressError
+      exception instanceof IdempotencyInProgressError ||
+      exception instanceof DurableExecutionStateError
     ) {
       response.status(HttpStatus.CONFLICT).send({
         statusCode: HttpStatus.CONFLICT,
@@ -73,8 +105,8 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     // the wrapper alone hides the underlying failure from operators.
     const cause = exception.cause instanceof Error ? exception.cause : undefined;
     this.logger.error(
-      cause ? `${exception.message} (cause: ${cause.message})` : exception.message,
-      (cause ?? exception).stack,
+      toLogText(cause ? `${exception.message} (cause: ${cause.message})` : exception.message),
+      toLogStack(cause ?? exception),
     );
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).send({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,

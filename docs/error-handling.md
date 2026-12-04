@@ -10,7 +10,10 @@ The workflow runtime defines a hierarchy of error classes that represent differe
 classDiagram
     Error <|-- WorkflowError
     WorkflowError <|-- WorkflowDefinitionError
+    WorkflowDefinitionError <|-- WorkflowNotFoundError
     WorkflowError <|-- InvalidArgumentError
+    InvalidArgumentError <|-- DurableExecutionNotFoundError
+    InvalidArgumentError <|-- DurableExecutionStateError
     WorkflowError <|-- WorkflowInstanceNotFoundError
     WorkflowError <|-- InvalidEventError
     WorkflowError <|-- IncompatibleDefinitionError
@@ -74,7 +77,7 @@ class WorkflowDefinitionError extends WorkflowError {
 - Registering a duplicate workflow name via `InMemoryDefinitionRegistry.register()`
 - Validation failure during `register()` (e.g., invalid state references, missing target states, unknown command names, a `version` that isn't a positive safe integer)
 - Compilation failure during `register()` (e.g., non-existent target/error state in finita process)
-- Looking up a workflow that doesn't exist in the registry (via `get()`)
+- Looking up a workflow that doesn't exist in the registry (via `get()`) — thrown as the subclass `WorkflowNotFoundError`, so `instanceof WorkflowDefinitionError` still matches. In `@duraflows/nestjs`, `WorkflowExceptionFilter` maps `WorkflowNotFoundError` to **404 Not Found** (an unknown `workflowName` in a request is a client error), while every other `WorkflowDefinitionError` stays a sanitized 500
 - `initialize()` finding that a known `(workflowName, version)` pair's stored content hash differs from the registered definition's — i.e., the definition's content changed without its `version` being bumped. _(v7.2.0)_ The same check also runs when an instance is stamped with the registered version — inside `createInstance()`'s transaction, and when a legacy or `"latest"`-policy instance adopts the latest version in `triggerEvent()` or the timeout sweep — so `createInstance()` and `triggerEvent()` can throw it too, not only `initialize()`. The timeout sweep doesn't throw it: it catches it like any other per-instance failure (the instance lands in `failed` and goes through retry/parking), and a migration whose `toVersion` is the registered version reports it in that instance's `result.failed` entry
 - _(v7.2.0)_ `migrateInstances()` finding that the target version's stored snapshot differs from the copy the call loaded (`stored version <v> differs from the copy loaded earlier ...`) — reported per instance in `result.failed`, not thrown
 - `initialize()`'s startup executability check (`onUnresolvable: "fail"`, the default): a stored definition version that still has active instances references a command or guard that is not registered, or its snapshot is structurally invalid
@@ -112,7 +115,7 @@ try {
 
 ## InvalidArgumentError
 
-Thrown when a caller passes an invalid numeric argument to a public runtime API.
+Thrown when a caller passes an invalid argument to a public runtime API: an invalid number, an invalid option, or input PostgreSQL cannot store.
 
 ```ts
 class InvalidArgumentError extends WorkflowError {
@@ -127,6 +130,11 @@ class InvalidArgumentError extends WorkflowError {
 - `new WorkflowRuntime({ maxOnEnterDepth })` — `maxOnEnterDepth` must be a positive safe integer
 - `new WorkflowRuntime({ onUnresolvable })` — must be `"fail"` or `"warn"` when provided
 - `runtime.migrateInstances(input)` — its upfront validation (`fromVersion`/`toVersion`/`limit`, `states`/`excludeStates`, `cursor`, `stateMapping`); see [`migrateInstances()`](./core-runtime.md#migrateinstances)
+- `runtime.createInstance(input)` — `context`, `metadata` or `triggerMetadata` containing a NUL character or an unpaired UTF-16 surrogate in any key or string value, or not serializable by `JSON.stringify` (a cycle, a BigInt)
+- `runtime.triggerEvent(input)` — the same for `triggerMetadata`, a NUL character in `eventName`, or an invalid idempotency key/fingerprint; checked before the idempotency reservation and before any command runs, so no side effect happens
+- `runtime.enqueueEvent(input)` — `subject` or `triggerMetadata` that isn't plain JSON or contains a NUL or an unpaired surrogate, or an invalid idempotency key/fingerprint
+
+These storability checks exist because PostgreSQL rejects NUL in `text` and `jsonb` and an unpaired surrogate in `jsonb`; see [Storable input](./core-runtime.md#storable-input). Their messages name the field and never echo the rejected value, e.g. `triggerMetadata must not contain NUL characters or unpaired UTF-16 surrogates` or `eventName must not contain NUL characters`.
 
 Message shape: `"<name> must be a positive integer, got <value>"` for positive-only arguments (`limit`, `maxOnEnterDepth`), or `"<name> must be a non-negative integer, got <value>"` for `offset`. `onUnresolvable`'s message is `onUnresolvable must be "fail" or "warn", got <value>`.
 
@@ -141,7 +149,7 @@ try {
 }
 ```
 
-**How to fix:** Pass a positive safe integer (or a non-negative safe integer for `offset`). `NaN`, `Infinity`, non-integers, and out-of-range values are all rejected.
+**How to fix:** Pass a positive safe integer (or a non-negative safe integer for `offset`). `NaN`, `Infinity`, non-integers, and out-of-range values are all rejected. For a storability rejection, strip or replace NUL characters and unpaired surrogates (for example with U+FFFD) before passing the value in.
 
 ## WorkflowInstanceNotFoundError
 
@@ -415,6 +423,8 @@ When a best-effort command throws, the runtime catches the exception and builds 
 
 The `error` field is always a serializable shape — it is **not** the raw thrown value. This matters because `CommandResult` is JSON-serialized by persistence backends (pg, kysely). Raw `Error` objects persist poorly (`JSON.stringify(new Error(...))` returns `"{}"`), and non-`Error` throws (strings, BigInts, circular objects) can crash serialization entirely. The sanitized shape is safe across all persistence backends.
 
+Every string in this shape (`message`, `error.name`, `error.message`, `error.stack`) is sanitized the same way as durable-execution diagnostics: NUL and unpaired surrogates, which PostgreSQL `text`/`jsonb` reject, become `U+FFFD`, and each string is capped at 2,000 characters. Formatting a hostile thrown value (a throwing `message`/`name`/`stack` getter, a null-prototype object, a revoked `Proxy`) never escapes the catch: unreadable text becomes `"unknown error"` and an unreadable `name` becomes `"Error"`. Arbitrary error text therefore cannot roll back the transition that `bestEffort` is meant to protect.
+
 Note: the `error` field on the `CommandResult` interface has type `unknown` (for backward compatibility with user code that populates `error` directly from an `ok: false` return). The runtime-synthesized best-effort shape is always `{ name, message, stack? }` as described above.
 
 ### Intent
@@ -555,6 +565,15 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
 }
 ```
 
+## Durable execution control errors
+
+`retryExecution()` and `cancelExecution()` throw two `InvalidArgumentError` subclasses, so existing `instanceof InvalidArgumentError` handlers keep matching:
+
+| Error                           | Meaning                                                                                                                                                | REST status |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `DurableExecutionNotFoundError` | No execution has the given UUID (`executionUuid`); message `Durable execution not found`                                                               | 404         |
+| `DurableExecutionStateError`    | The execution's `status` does not allow the action: retrying one that is not parked, or cancelling one that is completed, cancelled or actively leased | 409         |
+
 ## Idempotency errors
 
 All three new errors extend `WorkflowError`:
@@ -565,4 +584,4 @@ All three new errors extend `WorkflowError`:
 | `IdempotencyInProgressError`   | Recursive use of the same key in its active transaction                                        | 409           |
 | `IdempotencyNotSupportedError` | A keyed call has no configured idempotency store                                               | Sanitized 500 |
 
-Invalid keys/fingerprints throw `InvalidArgumentError` (400). A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
+Invalid keys/fingerprints throw `InvalidArgumentError` (400), as do a NUL in `eventName` and `triggerMetadata` PostgreSQL cannot store -- before the key is reserved. A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
