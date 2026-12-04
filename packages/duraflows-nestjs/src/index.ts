@@ -95,6 +95,7 @@ export type {
 export {
   WorkflowError,
   WorkflowDefinitionError,
+  WorkflowNotFoundError,
   IdempotencyConflictError,
   IdempotencyInProgressError,
   IdempotencyNotSupportedError,
@@ -129,4 +130,10 @@ export type {
   ProcessPendingExecutionsInput,
   ProcessPendingExecutionsResult,
 } from "@duraflows/core";
-export { DurableExecutionNotSupportedError, WorkflowInstanceBusyError, ExecutionLeaseLostError } from "@duraflows/core";
+export {
+  DurableExecutionNotSupportedError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
+  WorkflowInstanceBusyError,
+  ExecutionLeaseLostError,
+} from "@duraflows/core";

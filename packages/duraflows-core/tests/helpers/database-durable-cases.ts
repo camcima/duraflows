@@ -834,6 +834,72 @@ export function runDatabaseDurableCases(
       await b.processPendingExecutions();
       expect(f.calls()).toEqual([2, 1]);
     });
+    it("parks executions whose instance version drifted so they stop occupying batch slots", async () => {
+      const f = fixture(false, "-drift");
+      const runtime = f.make();
+      const bump = async (uuid: string) => {
+        await f.p.transactionRunner.runInTransaction(async () => {
+          const row = (await f.p.instanceStore.lockByUuid(uuid))!;
+          row.version++;
+          await f.p.instanceStore.update(row);
+        });
+      };
+      const instance = await runtime.createInstance({ workflowName: f.name });
+      const drifted = await runtime.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "go",
+        idempotencyKey: "drift-claim",
+      });
+      await bump(instance.uuid);
+      f.advance(1);
+      const healthyInstance = await runtime.createInstance({ workflowName: f.name });
+      const healthy = await runtime.enqueueEvent({
+        workflowInstanceUuid: healthyInstance.uuid,
+        eventName: "go",
+        idempotencyKey: "drift-healthy",
+      });
+      const claimBatch = await runtime.processPendingExecutions({ limit: 1 });
+      expect(claimBatch).toMatchObject({ processed: 1, parked: [drifted.uuid], failed: [] });
+      const parked = (await runtime.getExecution(drifted.uuid))!;
+      expect(parked).toMatchObject({
+        status: "parked",
+        attempts: 0,
+        leaseToken: null,
+        leaseUntil: null,
+        availableAt: drifted.availableAt,
+        lastError: `Instance changed during durable execution (expected version ${instance.version}, found ${instance.version + 1})`,
+      });
+      expect(f.calls()).toEqual([0, 0]);
+      // The parked row is no longer due, so the next poll reaches the healthy execution.
+      expect((await f.p.executionStore!.findDue(10, f.now())).map((e) => e.uuid)).not.toContain(drifted.uuid);
+      expect((await runtime.processPendingExecutions({ limit: 1 })).progressed).toEqual([healthy.uuid]);
+      expect(await runtime.cancelExecution(drifted.uuid)).toMatchObject({ status: "cancelled" });
+
+      expect((await runtime.processPendingExecutions()).completed).toEqual([healthy.uuid]);
+
+      // Drift detected after a successful claim parks inside the fenced checkpoint transaction.
+      const late = await runtime.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "go",
+        idempotencyKey: "drift-checkpoint",
+      });
+      expect((await runtime.processPendingExecutions()).progressed).toEqual([late.uuid]);
+      f.second(async () => {
+        await bump(instance.uuid);
+        return { ok: true };
+      });
+      const afterClaim = await runtime.processPendingExecutions();
+      expect(afterClaim).toMatchObject({ processed: 1, parked: [late.uuid], failed: [] });
+      expect(await runtime.getExecution(late.uuid)).toMatchObject({
+        status: "parked",
+        attempts: 1,
+        leaseToken: null,
+        leaseUntil: null,
+        lastError: `Instance changed during durable execution (expected version ${instance.version + 1}, found ${instance.version + 2})`,
+      });
+      expect((await runtime.getExecution(late.uuid))!.journal).toHaveLength(1);
+      expect(await runtime.cancelExecution(late.uuid)).toMatchObject({ status: "cancelled" });
+    });
     it("commits short database commands with checkpoints and rolls back only the failing command", async () => {
       const f = fixture(true);
       const a = f.make();

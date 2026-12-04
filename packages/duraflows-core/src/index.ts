@@ -54,6 +54,7 @@ export type { AfterCommitCallback, TransactionScope } from "./transaction/scoped
 export {
   WorkflowError,
   WorkflowDefinitionError,
+  WorkflowNotFoundError,
   InvalidArgumentError,
   IdempotencyConflictError,
   IdempotencyInProgressError,
@@ -119,6 +120,8 @@ export type {
 } from "./types/durable.js";
 export {
   DurableExecutionNotSupportedError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
   WorkflowInstanceBusyError,
   ExecutionLeaseLostError,
 } from "./errors/index.js";
