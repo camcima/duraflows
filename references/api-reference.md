@@ -1310,7 +1310,7 @@ For validation, JSON result normalization, replay semantics, schema, HTTP exampl
 
 ## Durable execution API
 
-`WorkflowRuntimeOptions` and `WorkflowPersistenceProvider` accept optional `executionStore: WorkflowExecutionStore`. Runtime/NestJS configuration also accepts `durableExecution: DurableExecutionOptions` (`leaseDurationMs`, `initialDelayMs`, `maxDelayMs`, `maxAttempts`). Defaults are 30,000 / 1,000 / 3,600,000 ms and 10 attempts. All must be positive safe integers; maximum delay must be at least initial delay.
+`WorkflowRuntimeOptions` and `WorkflowPersistenceProvider` accept optional `executionStore: WorkflowExecutionStore`. Runtime/NestJS configuration also accepts `durableExecution: DurableExecutionOptions` (`leaseDurationMs`, `initialDelayMs`, `maxDelayMs`, `maxAttempts`). Defaults are 30,000 / 1,000 / 3,600,000 ms and 10 attempts. All must be positive safe integers; maximum delay must be at least initial delay. `leaseDurationMs`, `initialDelayMs` and `maxDelayMs` must not exceed `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years), so lease expiry and retry times stay valid `Date`s; a larger value throws `InvalidArgumentError` at construction.
 
 | Operation                                              | Return type                                 | Behavior                                                                                  |
 | ------------------------------------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------- |

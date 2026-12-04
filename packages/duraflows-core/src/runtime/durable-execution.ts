@@ -1,4 +1,5 @@
 import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
+import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from "../util/duration.js";
 import { extractErrorMessage } from "./error-message.js";
 import { createHash, randomUUID } from "node:crypto";
 import type { WorkflowDefinition, WorkflowCommandRef } from "../types/definition.js";
@@ -181,6 +182,14 @@ export class DurableExecutionRunner {
       ...deps.options,
     };
     for (const [key, value] of Object.entries(this.policy)) assertPositiveSafeInteger(value, key);
+    // Lease expiry and retry times are `now + value`; above MAX_TIMEOUT_MS that can leave the Date range,
+    // and toISOString() would throw while claiming or recording a failure.
+    for (const key of ["leaseDurationMs", "initialDelayMs", "maxDelayMs"] as const) {
+      if (this.policy[key] > MAX_TIMEOUT_MS)
+        throw new InvalidArgumentError(
+          `durableExecution.${key} must not exceed ${MAX_TIMEOUT_DESCRIPTION}, got ${this.policy[key]}`,
+        );
+    }
     if (this.policy.maxDelayMs < this.policy.initialDelayMs)
       throw new InvalidArgumentError("maxDelayMs must be at least initialDelayMs");
   }
