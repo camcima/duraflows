@@ -1,0 +1,26 @@
+packages/duraflows-core/tests/unit/command-executor.test.ts
+  s_62bc3e687051b8::t_7e56371f659b92 396-416
+  s_62bc3e687051b8::t_73f5c9ca42b6c3 309-395
+packages/duraflows-core/tests/helpers/database-idempotency-cases.ts
+  s_62bc3e687051b8::t_ac1969b45b44eb 168-207
+packages/duraflows-core/src/execution/command-executor.ts
+  s_62bc3e687051b8::t_519e5b4fbf4acd 5-6,8-14,16-37,71,76
+docs/error-handling.md
+  s_62bc3e687051b8::t_ca4db9c3bd329a 418-419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "51149b176939394b049185a04651206b4947d773",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
