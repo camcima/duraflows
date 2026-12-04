@@ -189,6 +189,23 @@ describe("DefinitionResolver.forInstance", () => {
     await expect(resolver.forInstance(instanceOf())).rejects.toThrow(/Workflow "order": stored version 1 is invalid: /);
   });
 
+  it.each([
+    ["lacks states", { name: "order", initialState: "new" }, "states must be an object"],
+    ["has a null state", { ...v1, states: { ...v1.states, review: null } }, "State definition must be an object"],
+  ])("throws WorkflowDefinitionError, not a TypeError, when the stored snapshot %s", async (_label, json, reason) => {
+    const { resolver, definitionStore } = await setup(v2);
+    const broken = json as unknown as WorkflowDefinition;
+    await definitionStore!.ensure({
+      workflowName: "order",
+      version: 1,
+      contentHash: "malformed",
+      definitionJson: broken,
+    });
+    const promise = resolver.forInstance(instanceOf());
+    await expect(promise).rejects.toBeInstanceOf(WorkflowDefinitionError);
+    await expect(promise).rejects.toThrow(`Workflow "order": stored version 1 is invalid: ${reason}`);
+  });
+
   describe('with versionPolicy "latest"', () => {
     const latestV2: WorkflowDefinition = { ...v2, versionPolicy: "latest" };
 

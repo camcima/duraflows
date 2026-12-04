@@ -57,6 +57,12 @@ export interface WorkflowGuardRef {
   metadata?: Record<string, unknown>;
 }
 
+/**
+ * A timeout's duration: the sum of the fields given. Each must be a positive
+ * finite number (fractions allowed), and the total at most `MAX_TIMEOUT_MS`
+ * (1e15 ms, about 31,700 years), so the computed deadline is always a valid
+ * `Date`.
+ */
 export interface WorkflowTimeoutDefinition {
   afterMinutes?: number;
   afterHours?: number;

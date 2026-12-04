@@ -351,3 +351,31 @@ describe("InMemoryDefinitionRegistry onValidationWarning", () => {
     expect(warnings).toEqual(["wf-with-orphan:states.orphan"]);
   });
 });
+
+describe("InMemoryDefinitionRegistry with malformed definitions", () => {
+  it.each([
+    [
+      "without states",
+      { name: "no-states", initialState: "a" },
+      'Workflow "no-states": Invalid definition: states must be an object',
+    ],
+    [
+      "with a null state",
+      { name: "null-state", initialState: "a", states: { a: null } },
+      'Workflow "null-state": Invalid definition: State definition must be an object',
+    ],
+    [
+      "with a non-object event",
+      { name: "bad-event", initialState: "a", states: { a: { events: { go: "b" } } } },
+      'Workflow "bad-event": Invalid definition: Event definition must be an object',
+    ],
+  ])("rejects a definition %s with WorkflowDefinitionError, not a TypeError", async (_label, definition, message) => {
+    const { WorkflowValidator } = await import("../../src/validation/workflow-validator.js");
+    const registry = new InMemoryDefinitionRegistry({ validator: new WorkflowValidator() });
+
+    const register = () => registry.register(definition as unknown as WorkflowDefinition);
+
+    expect(register).toThrow(WorkflowDefinitionError);
+    expect(register).toThrow(message);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { WorkflowValidator } from "../../src/validation/workflow-validator.js";
+import { MAX_TIMEOUT_MS, WorkflowValidator } from "../../src/validation/workflow-validator.js";
 import type { WorkflowDefinition } from "../../src/types/definition.js";
 
 function validDefinition(): WorkflowDefinition {
@@ -311,6 +311,150 @@ describe("WorkflowValidator", () => {
       );
     },
   );
+
+  describe("timeout duration limit", () => {
+    function withTimeout(timeout: Record<string, number>): WorkflowDefinition {
+      return {
+        name: "timeout-limit-wf",
+        initialState: "waiting",
+        states: { waiting: { events: { expire: { targetState: "expired", timeout } } }, expired: {} },
+      };
+    }
+
+    it.each([
+      ["afterDays: 1e11", { afterDays: 1e11 }],
+      ["afterMinutes above the limit", { afterMinutes: 1e15 / 60_000 + 1 }],
+      ["fields that only exceed the limit together", { afterDays: 1e15 / 86_400_000, afterMinutes: 1 }],
+    ])("rejects a total duration above MAX_TIMEOUT_MS: %s", (_label, timeout) => {
+      const result = validator.validate(withTimeout(timeout));
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContainEqual({
+        path: "states.waiting.events.expire.timeout",
+        message: `Timeout duration must not exceed ${MAX_TIMEOUT_MS} ms (about 31,700 years)`,
+      });
+    });
+
+    it("accepts a total duration exactly at the limit, and fractional values", () => {
+      expect(validator.validate(withTimeout({ afterDays: 1e15 / 86_400_000 })).valid).toBe(true);
+      expect(validator.validate(withTimeout({ afterHours: 0.5, afterDays: 1.25 })).valid).toBe(true);
+    });
+
+    it("exports the limit as 1e15 ms", () => {
+      expect(MAX_TIMEOUT_MS).toBe(1e15);
+    });
+  });
+
+  describe("malformed definitions", () => {
+    function malformed(overrides: Record<string, unknown>): WorkflowDefinition {
+      return { name: "malformed-wf", initialState: "a", ...overrides } as unknown as WorkflowDefinition;
+    }
+
+    it.each([
+      ["a non-object definition", null, "", "Workflow definition must be an object"],
+      ["missing states", malformed({}), "states", "states must be an object"],
+      ["null states", malformed({ states: null }), "states", "states must be an object"],
+      ["array states", malformed({ states: [{}] }), "states", "states must be an object"],
+      ["a string states", malformed({ states: "a" }), "states", "states must be an object"],
+      ["a null state", malformed({ states: { a: null } }), "states.a", "State definition must be an object"],
+      ["a number state", malformed({ states: { a: 5 } }), "states.a", "State definition must be an object"],
+      [
+        "a non-object events map",
+        malformed({ states: { a: { events: 5 } } }),
+        "states.a.events",
+        "events must be an object",
+      ],
+      [
+        "a null event",
+        malformed({ states: { a: { events: { go: null } } } }),
+        "states.a.events.go",
+        "Event definition must be an object",
+      ],
+      [
+        "a string event",
+        malformed({ states: { a: { events: { go: "b" } } } }),
+        "states.a.events.go",
+        "Event definition must be an object",
+      ],
+      [
+        "a non-object onEnter",
+        malformed({ states: { a: { onEnter: "b" } } }),
+        "states.a.onEnter",
+        "onEnter must be an object",
+      ],
+      [
+        "a non-array event commands list",
+        malformed({ states: { a: { events: { go: { commands: { name: "c" } } } } } }),
+        "states.a.events.go.commands",
+        "commands must be an array",
+      ],
+      [
+        "a null event command reference",
+        malformed({ states: { a: { events: { go: { commands: [null] } } } } }),
+        "states.a.events.go.commands[0]",
+        "Command reference must be an object",
+      ],
+      [
+        "a null onEnter command reference",
+        malformed({ states: { a: { onEnter: { commands: [null] } } } }),
+        "states.a.onEnter.commands[0]",
+        "Command reference must be an object",
+      ],
+      [
+        "a non-object timeout",
+        malformed({ states: { a: { events: { go: { targetState: "a", timeout: 5 } } } } }),
+        "states.a.events.go.timeout",
+        "Timeout must be an object",
+      ],
+      [
+        "a numeric name",
+        malformed({ name: 42, states: { a: {} } }),
+        "name",
+        "Workflow name must be a non-empty string",
+      ],
+      [
+        "a missing name",
+        malformed({ name: undefined, states: { a: {} } }),
+        "name",
+        "Workflow name must be a non-empty string",
+      ],
+    ])("reports %s as a validation error instead of throwing", (_label, definition, path, message) => {
+      const result = validator.validate(definition as WorkflowDefinition);
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContainEqual({ path, message });
+    });
+
+    it("validates the remaining states and reachability around a malformed state", () => {
+      const result = validator.validate(
+        malformed({
+          states: {
+            a: { events: { go: { targetState: "b" }, bad: null } },
+            b: null,
+            c: { onEnter: { targetState: "a" } },
+          },
+        }),
+      );
+
+      expect(result.errors).toEqual([
+        { path: "states.a.events.bad", message: "Event definition must be an object" },
+        { path: "states.b", message: "State definition must be an object" },
+      ]);
+      expect(result.warnings).toEqual([
+        { path: "states.c", message: 'State "c" is unreachable from initial state "a"' },
+      ]);
+    });
+
+    it("tolerates malformed onEnter and events while checking onEnter cycles", () => {
+      const result = validator.validate(
+        malformed({
+          states: { a: { onEnter: { targetState: "b" } }, b: { onEnter: null, events: { x: null } } },
+        }),
+      );
+
+      expect(result.errors).toEqual([{ path: "states.b.events.x", message: "Event definition must be an object" }]);
+    });
+  });
 
   it("returns an error when a command name is not in knownCommandNames", () => {
     const def: WorkflowDefinition = {
