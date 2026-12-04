@@ -1,5 +1,43 @@
 # Changelog
 
+## [8.0.0](https://github.com/camcima/duraflows/compare/v7.4.1...v8.0.0) (2026-12-04)
+
+duraflows 8 ships every package as ESM only on Node.js 22.12+, which removes the dual-package hazard (two copies of a package loaded in one process). It also fixes a batch of issues from a security and robustness review: unstorable input and error text can no longer roll back transitions or abort sweeps, durable executions whose instance changed out of band now park instead of blocking the queue, and the NestJS adapter answers client errors with 404/409 instead of 500/400. See [Upgrading to 8.0.0](./docs/getting-started.md#upgrading-to-800-esm-only-packages).
+
+### ⚠ BREAKING CHANGES
+
+* **ESM only, Node.js 22.12+.** The CommonJS build is gone, and `engines.node` is `>=22.12` (7.x allowed Node.js 20). CommonJS apps, including the default NestJS CLI setup, keep working through Node's `require(esm)`. TypeScript projects on `"module": "node16"`/`"node18"` must switch to `"nodenext"` or `"node20"`. Jest with the default CommonJS setup needs extra configuration; Vitest 4.1+ needs none. See [Upgrading to 8.0.0](./docs/getting-started.md#upgrading-to-800-esm-only-packages).
+* **nestjs:** the durable-execution routes no longer return `leaseToken`. `leaseUntil` and all other fields are unchanged, and the response type is exported as `DurableExecutionResponse`.
+
+### Features
+
+* drop Node.js 20 support ([#129](https://github.com/camcima/duraflows/issues/129)) ([a231854](https://github.com/camcima/duraflows/commit/a231854011104973847cba6b864f90d183f9c20b))
+* **nestjs:** map unknown workflows and execution control errors to 404/409 ([35a3367](https://github.com/camcima/duraflows/commit/35a3367713882fd7da2a67dcdd5cf5975cc09181))
+* **nestjs:** omit leaseToken from durable execution responses ([889e75b](https://github.com/camcima/duraflows/commit/889e75b87694d5c323e4a87d028ee64c3cabeae7))
+* ship ESM only and require Node.js 22.12 ([375ff96](https://github.com/camcima/duraflows/commit/375ff96ddcfdc04911cb604415bed00bab5d23e5))
+
+### Bug Fixes
+
+* **core:** keep Mermaid keyword state names from breaking diagrams ([ccdab02](https://github.com/camcima/duraflows/commit/ccdab020c29abdb7b37358af5bfba9d4b84c2c1c))
+* **core:** keep the timeout sweep running on hostile throws and bound batch result errors ([97d5825](https://github.com/camcima/duraflows/commit/97d5825a19892416815db490ea8b9b0ac5ef078b))
+* **core:** make conformance kits catch unscoped idempotency lookups and lock-free instance reads ([313fc38](https://github.com/camcima/duraflows/commit/313fc38846ca612b81e206540898f78148394ad7))
+* **core:** park durable executions whose instance version drifted ([0482f07](https://github.com/camcima/duraflows/commit/0482f07a6bb405bf234b8c4fd0b8d5efc123c6be))
+* **core:** reject event input PostgreSQL cannot store before commands run ([27f24a8](https://github.com/camcima/duraflows/commit/27f24a86abd29b6b20a47f27f71e02f8d59cbce0))
+* **core:** sanitize best-effort diagnostics on the non-durable path ([51149b1](https://github.com/camcima/duraflows/commit/51149b176939394b049185a04651206b4947d773))
+* **nestjs:** resolve discovered commands by provider token ([8a9a00b](https://github.com/camcima/duraflows/commit/8a9a00b6f715a5e26cd0a9063f04dfb79c501399))
+* **pg,kysely:** reject transaction timeouts above PostgreSQL's maximum ([b87d910](https://github.com/camcima/duraflows/commit/b87d910bb148deef2186ec9ccb00a93d0718393c))
+* **skills:** refund payment on saga cancel and harden template side effects ([bdddb4f](https://github.com/camcima/duraflows/commit/bdddb4f2fa44e002f0e4257fe74a5769975f392e))
+
+### Notes
+
+* **HTTP status changes (nestjs).** An unknown `workflowName` returns 404 (was 500). Retry or cancel of a missing durable execution returns 404 (was 400, while `GET` already returned 404). Retry of a non-parked execution, or cancel of a completed or actively leased one, returns 409 (was 400). Core gains `WorkflowNotFoundError`, `DurableExecutionNotFoundError` and `DurableExecutionStateError`. They subclass `WorkflowDefinitionError` / `InvalidArgumentError`, so existing `instanceof` checks still match, and messages are unchanged.
+* **Input PostgreSQL cannot store is rejected up front.** `triggerEvent`, `createInstance` and `enqueueEvent` throw `InvalidArgumentError` (400 in NestJS) for a NUL character or unpaired UTF-16 surrogate in persisted input, a NUL in `eventName`, or metadata `JSON.stringify` cannot serialize. Before, this failed late with a raw database error after commands had already run. In-memory stores now reject the same input. Some durable validation messages now name the field (e.g. `subject must be a JSON value`).
+* **Best-effort and batch diagnostics are sanitized.** A best-effort command's thrown text, the timeout sweep's `failed`/`parked` entries and the worker poll's `failed[].error` replace NUL and lone surrogates with U+FFFD and are capped at 2,000 characters. The best-effort `{ name, message, stack? }` shape is unchanged. A hostile thrown value no longer aborts the timeout sweep.
+* **Version-drifted durable executions park.** An execution whose instance row changed outside it is parked with `lastError` `Instance changed during durable execution (expected version N, found M)`, instead of failing on every poll at the front of the queue. `cancelExecution` recovers it.
+* **NestJS command discovery** resolves commands by DI token, so `{ provide: TOKEN, useClass: Command }` providers work at runtime. `useFactory` and `useValue` command providers are documented as unsupported.
+* **Custom adapters:** the instance-store conformance kit now asserts that `lockByUuid` and `findExpired` throw outside a transaction. The idempotency kit checks per-instance key scoping when `setup()` returns the new optional `secondInstance`.
+* **pg / kysely:** `lockTimeoutMs` and `statementTimeoutMs` above 2,147,483,647 ms are rejected at construction instead of failing every transaction.
+
 ## [7.4.1](https://github.com/camcima/duraflows/compare/v7.4.0...v7.4.1) (2026-10-05)
 
 ### Bug Fixes
