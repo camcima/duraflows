@@ -1,0 +1,58 @@
+skills/duraflows-persistence-adapter/SKILL.md
+  s_62bc3e687051b8::t_d414b34d8c8438 920
+  s_62bc3e687051b8::t_add1cdddbf7aaa 796
+  s_62bc3e687051b8::t_b50219ae7de4b4 782
+  s_62bc3e687051b8::t_c17d1e088f8b4f 778
+  s_62bc3e687051b8::t_9e8f606ab61492 10
+  s_62bc3e687051b8::t_6582db02f24ba2 848
+packages/duraflows-core/src/testing/instance-store-conformance.ts
+  s_62bc3e687051b8::t_13843ef8e3383d 80-94
+  s_62bc3e687051b8::t_7f764220d3314e 206-207
+packages/duraflows-core/tests/helpers/in-memory-persistence.ts
+  s_62bc3e687051b8::t_269e68220f17f0 60
+  s_62bc3e687051b8::t_7e32e55e73170d 43-49
+  s_62bc3e687051b8::t_aa13d774f3019b 90
+  s_62bc3e687051b8::t_1a9d10b5bbe821 271,273-274
+packages/duraflows-core/tests/integration/workflow-runtime-idempotency.test.ts
+  s_62bc3e687051b8::t_1fcd66ea77cb24 324-327
+references/api-reference.md
+  s_62bc3e687051b8::t_b6f32faeb21114 1175,1177
+  s_62bc3e687051b8::t_5ca259d2143663 1295
+packages/duraflows-core/tests/integration/conformance-kit-catches-broken-adapters.test.ts
+  s_62bc3e687051b8::t_da7e08e719ceda 48-83
+  s_62bc3e687051b8::t_36bd26a63273d8 130,133,136-137,143-146
+  s_62bc3e687051b8::t_1a9d10b5bbe821 89,135
+  s_62bc3e687051b8::t_d712bb28956c7e 8-13,15-20
+  s_62bc3e687051b8::t_9293caef5c0fe0 1-7,14,21-47,84-87,101-129,131-132,134,138-142,147-148
+  s_62bc3e687051b8::t_fa1563c90820f8 88,90-100
+docs/persistence.md
+  s_62bc3e687051b8::t_2f276afd3edf00 818-847
+  s_62bc3e687051b8::t_f0b2b6e874cee6 763,767
+packages/duraflows-core/tests/helpers/database-idempotency-cases.ts
+  s_62bc3e687051b8::t_c8fc19bca1e97f 53-63,67-68
+packages/duraflows-core/src/testing/index.ts
+  s_62bc3e687051b8::t_2a8e80d077a710 11-14
+docs/event-idempotency.md
+  s_62bc3e687051b8::t_af4c52c61e8960 134-135
+  s_62bc3e687051b8::t_01a8cf44a74587 132-133,136,139-143
+packages/duraflows-core/src/testing/idempotency-store-conformance.ts
+  s_62bc3e687051b8::t_fce58fee2db8be 4-9,11-25
+  s_62bc3e687051b8::t_662f659f5d2592 107-114
+  s_62bc3e687051b8::t_0fc2203675368c 96-106,115-134
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "313fc38846ca612b81e206540898f78148394ad7",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
