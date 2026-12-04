@@ -9,6 +9,7 @@ import {
   DurableExecutionNotFoundError,
   DurableExecutionStateError,
   InvalidArgumentError,
+  MAX_TIMEOUT_MS,
 } from "../../src/index.js";
 import type { WorkflowDefinition, WorkflowCommand, DurableExecutionOptions } from "../../src/index.js";
 import { createInMemoryPersistence, InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
@@ -331,6 +332,21 @@ describe("durable command execution", () => {
     expect(() => make({ maxDelayMs: 1, initialDelayMs: 2 })).toThrow();
     await expect(runtime.processPendingExecutions({ limit: 0 })).rejects.toThrow();
     expect(await runtime.getExecution("missing")).toBeNull();
+  });
+  it.each(["leaseDurationMs", "initialDelayMs", "maxDelayMs"] as const)(
+    "rejects durableExecution.%s above MAX_TIMEOUT_MS, which would make lease or retry times an Invalid Date",
+    (key) => {
+      const options = { initialDelayMs: 1, maxDelayMs: MAX_TIMEOUT_MS + 1, [key]: MAX_TIMEOUT_MS + 1 };
+      expect(() => make(options)).toThrow(InvalidArgumentError);
+      expect(() => make(options)).toThrow(
+        `durableExecution.${key} must not exceed 1000000000000000 ms (about 31,700 years), got ${MAX_TIMEOUT_MS + 1}`,
+      );
+    },
+  );
+  it("accepts durableExecution lease and delays exactly at MAX_TIMEOUT_MS", () => {
+    expect(() =>
+      make({ leaseDurationMs: MAX_TIMEOUT_MS, initialDelayMs: MAX_TIMEOUT_MS, maxDelayMs: MAX_TIMEOUT_MS }),
+    ).not.toThrow();
   });
   it("snapshots input before initialization yields and preserves JSON property names", async () => {
     const subject = { value: "before" };

@@ -26,6 +26,8 @@ const runtime = new WorkflowRuntime({
 });
 ```
 
+These are the defaults. Every value must be a positive safe integer, `maxDelayMs` must be at least `initialDelayMs`, and `leaseDurationMs`, `initialDelayMs` and `maxDelayMs` must not exceed `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years): lease expiry and retry times are `now + value`, and a larger value could leave the JavaScript `Date` range. Invalid values throw `InvalidArgumentError` when the runtime is constructed.
+
 Deploy the migration first, then upgrade and enable all runtimes before accepting queued events. Old workers, or workers without `executionStore`, cannot enforce the active-execution check. These are opt-in additions: existing applications and custom adapters do not need the new table or store to keep using synchronous events.
 
 ## Accept work and run workers
