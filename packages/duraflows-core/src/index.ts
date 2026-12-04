@@ -76,7 +76,7 @@ export type { WorkflowGuardRegistry } from "./registry/guard-registry.js";
 export { InMemoryGuardRegistry } from "./registry/guard-registry.js";
 
 // Validation
-export { WorkflowValidator } from "./validation/workflow-validator.js";
+export { WorkflowValidator, MAX_TIMEOUT_MS } from "./validation/workflow-validator.js";
 export type { ValidationResult, ValidationError, WorkflowValidationOptions } from "./validation/workflow-validator.js";
 
 // Compilation

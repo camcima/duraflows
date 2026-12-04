@@ -289,6 +289,102 @@ describe("startup executability check", () => {
     });
   });
 
+  describe("a malformed stored version (definition_json without states)", () => {
+    const malformedV1 = { name: "order", initialState: "new" } as unknown as WorkflowDefinition;
+
+    async function worldWithMalformedV1(instanceStates: string[], definitionJson = malformedV1) {
+      const persistence = createInMemoryPersistence();
+      const store = new InMemoryDefinitionStore();
+      await store.ensure({ workflowName: "order", version: 1, contentHash: "malformed", definitionJson });
+      const now = clock.now();
+      for (const [i, currentState] of instanceStates.entries()) {
+        await persistence.instanceStore.create({
+          uuid: `00000000-0000-4000-8000-00000000000${i + 1}`,
+          workflowName: "order",
+          currentState,
+          version: 1,
+          definitionVersion: 1,
+          expiresAt: null,
+          timeoutRetry: null,
+          lastTransitionAt: now,
+          context: {},
+          metadata: {},
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      return { persistence, store };
+    }
+
+    it('fails initialize() with a WorkflowDefinitionError under onUnresolvable: "fail"', async () => {
+      const { persistence, store } = await worldWithMalformedV1(["new"]);
+      const runtimeV2 = makeRuntime(v2, persistence, store, {
+        commands: ["charge"],
+        guards: [],
+        onUnresolvable: "fail",
+      });
+      const promise = runtimeV2.initialize();
+      await expect(promise).rejects.toBeInstanceOf(WorkflowDefinitionError);
+      await expect(promise).rejects.toThrow(
+        'Workflow "order": version 1 (1 active instance) is invalid: states must be an object. ',
+      );
+    });
+
+    it('only warns under onUnresolvable: "warn", and mutating calls keep working', async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { persistence, store } = await worldWithMalformedV1(["new"]);
+      const runtimeV2 = makeRuntime(v2, persistence, store, {
+        commands: ["charge"],
+        guards: [],
+        onUnresolvable: "warn",
+      });
+      await expect(runtimeV2.initialize()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        '[duraflows] Workflow "order": version 1 (1 active instance) is invalid: states must be an object',
+      );
+      const created = await runtimeV2.createInstance({ workflowName: "order" });
+      expect(created.definitionVersion).toBe(2);
+    });
+
+    it("counts every instance of the version as active, since none can be proven terminal", async () => {
+      const { persistence, store } = await worldWithMalformedV1(["new", "paid"]);
+      const runtimeV2 = makeRuntime(v2, persistence, store, { commands: ["charge"], guards: [] });
+      await expect(runtimeV2.initialize()).rejects.toThrow("version 1 (2 active instances) is invalid");
+      const versions = await runtimeV2.listDefinitionVersions("order");
+      expect(versions.map((v) => [v.version, v.activeInstances])).toEqual([
+        [1, 2],
+        [2, 0],
+      ]);
+    });
+
+    it("ignores a retired malformed version with no instances", async () => {
+      const { persistence, store } = await worldWithMalformedV1([]);
+      const runtimeV2 = makeRuntime(v2, persistence, store, {
+        commands: ["charge"],
+        guards: [],
+        onUnresolvable: "fail",
+      });
+      await expect(runtimeV2.initialize()).resolves.toBeUndefined();
+      await expect(runtimeV2.createInstance({ workflowName: "order" })).resolves.toMatchObject({
+        definitionVersion: 2,
+      });
+    });
+
+    it("excludes instances resting in a well-formed terminal state of an otherwise malformed version", async () => {
+      // A null state is not provably terminal, so its instance counts; "paid" is terminal.
+      const partlyMalformed = {
+        name: "order",
+        initialState: "new",
+        states: { new: null, paid: {} },
+      } as unknown as WorkflowDefinition;
+      const { persistence, store } = await worldWithMalformedV1(["new", "paid"], partlyMalformed);
+      const runtimeV2 = makeRuntime(v2, persistence, store, { commands: ["charge"], guards: [] });
+      await expect(runtimeV2.initialize()).rejects.toThrow(
+        "version 1 (1 active instance) is invalid: State definition must be an object",
+      );
+    });
+  });
+
   it("names only the commands when every guard is registered", async () => {
     const { persistence, store } = await worldWithActiveV1();
     const runtimeV2 = makeRuntime(v2, persistence, store, { commands: ["charge"], guards: ["isVip"] });

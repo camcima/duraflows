@@ -6,27 +6,51 @@ import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
 import type { WorkflowGuardRegistry } from "../registry/guard-registry.js";
 import { WorkflowValidator } from "../validation/workflow-validator.js";
 
+/** A plain object: not `null`, not an array, not a primitive. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The well-formed `[name, state]` entries; a stored snapshot is untrusted JSON. */
+function stateEntries(definition: WorkflowDefinition): [string, Record<string, unknown>][] {
+  const states: unknown = definition.states;
+  if (!isRecord(states)) return [];
+  return Object.entries(states).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]));
+}
+
+/** The command names of a command-reference list, skipping anything malformed. */
+function commandNames(commands: unknown): string[] {
+  if (!Array.isArray(commands)) return [];
+  return commands.flatMap((ref: unknown) => (isRecord(ref) && typeof ref.name === "string" ? [ref.name] : []));
+}
+
 /**
  * States an instance never leaves: no events. An onEnter runs only on entry,
  * inside the transition that entered the state, so an instance resting in an
  * event-less state never executes its definition again and is not "active".
+ * Total over malformed stored snapshots: a state that is not an object is
+ * never terminal, so instances resting in it still count as active.
  */
 export function terminalStates(definition: WorkflowDefinition): string[] {
-  return Object.entries(definition.states)
-    .filter(([, state]) => Object.keys(state.events ?? {}).length === 0)
+  return stateEntries(definition)
+    .filter(([, state]) => Object.keys(isRecord(state.events) ? state.events : {}).length === 0)
     .map(([name]) => name);
 }
 
-/** Every command and guard name the definition references, each once, in definition order. */
+/**
+ * Every command and guard name the definition references, each once, in
+ * definition order. Malformed parts of a stored snapshot are skipped.
+ */
 export function referencedNames(definition: WorkflowDefinition): { commands: string[]; guards: string[] } {
   const commands = new Set<string>();
   const guards = new Set<string>();
-  for (const state of Object.values(definition.states)) {
-    for (const event of Object.values(state.events ?? {})) {
-      if (event.guard) guards.add(event.guard.name);
-      for (const command of event.commands ?? []) commands.add(command.name);
+  for (const [, state] of stateEntries(definition)) {
+    for (const event of Object.values(isRecord(state.events) ? state.events : {})) {
+      if (!isRecord(event)) continue;
+      if (isRecord(event.guard) && typeof event.guard.name === "string") guards.add(event.guard.name);
+      for (const name of commandNames(event.commands)) commands.add(name);
     }
-    for (const command of state.onEnter?.commands ?? []) commands.add(command.name);
+    for (const name of commandNames(isRecord(state.onEnter) ? state.onEnter.commands : undefined)) commands.add(name);
   }
   return { commands: [...commands], guards: [...guards] };
 }
@@ -113,6 +137,9 @@ export async function findUnresolvableVersions(deps: {
     const latest = registered.versionPolicy === "latest";
     if (latest && !countUnfinished) continue;
     for (const stored of await deps.definitionStore.listVersions(registered.name)) {
+      // Validate first: a stored row is untrusted JSON, and the validator turns
+      // any malformation into errors that take the fail/warn path below.
+      const validation = validator.validate(stored.definitionJson);
       const users = latest
         ? await countUnfinished!({ workflowName: stored.workflowName, definitionVersion: stored.version })
         : await countInstancesUsingVersion(deps, stored);
@@ -120,7 +147,6 @@ export async function findUnresolvableVersions(deps: {
       const refs = referencedNames(stored.definitionJson);
       const commands = refs.commands.filter((name) => !deps.commandRegistry.has(name));
       const guards = latest ? [] : refs.guards.filter((name) => !deps.guardRegistry?.has(name));
-      const validation = validator.validate(stored.definitionJson);
       const reasons: string[] = [];
       if (commands.length > 0 || guards.length > 0) {
         const missing = [

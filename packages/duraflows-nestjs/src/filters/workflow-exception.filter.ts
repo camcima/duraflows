@@ -12,6 +12,8 @@ import {
   WorkflowNotFoundError,
   DurableExecutionNotFoundError,
   DurableExecutionStateError,
+  DurableExecutionNotSupportedError,
+  IdempotencyNotSupportedError,
 } from "@duraflows/core";
 
 const MAX_LOGGED_LENGTH = 2000;
@@ -36,6 +38,13 @@ function toLogStack(error: Error): string | undefined {
   const { stack } = error;
   const head = `${error.name}: ${error.message}`;
   return stack?.startsWith(head) ? `${toLogText(head)}${stack.slice(head.length)}` : stack;
+}
+
+/** The optional feature an error reports as unconfigured, if any. */
+function notEnabledFeature(exception: WorkflowError): string | undefined {
+  if (exception instanceof DurableExecutionNotSupportedError) return "Durable execution";
+  if (exception instanceof IdempotencyNotSupportedError) return "Event idempotency";
+  return undefined;
 }
 
 // `send()` (unlike `json()`) exists on both Express and Fastify replies, and
@@ -84,6 +93,19 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
         statusCode: HttpStatus.CONFLICT,
         error: "Conflict",
         message: exception.message,
+      });
+      return;
+    }
+
+    // An optional capability the host did not configure: a deployment choice,
+    // not a server fault, so answer 501 with a fixed message (the core message
+    // names internal store types) and do not log it as an error.
+    const unsupportedFeature = notEnabledFeature(exception);
+    if (unsupportedFeature !== undefined) {
+      response.status(HttpStatus.NOT_IMPLEMENTED).send({
+        statusCode: HttpStatus.NOT_IMPLEMENTED,
+        error: "Not Implemented",
+        message: `${unsupportedFeature} is not enabled on this server`,
       });
       return;
     }

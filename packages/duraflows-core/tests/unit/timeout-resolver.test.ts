@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { TimeoutResolver } from "../../src/execution/timeout-resolver.js";
 import type { WorkflowDefinition } from "../../src/types/definition.js";
+import { WorkflowError } from "../../src/errors/index.js";
 
 const NOW = new Date("2026-01-01T00:00:00Z");
 
@@ -119,6 +120,28 @@ describe("TimeoutResolver", () => {
       });
 
       expect(resolver.computeDeadline(def, "waiting", NOW)).toBeNull();
+    });
+
+    it("throws a WorkflowError instead of returning an Invalid Date for an out-of-range deadline", () => {
+      // Validation rejects this duration; an unvalidated definition must still never persist an Invalid Date.
+      const def = makeDefinition({
+        waiting: { events: { expire: { targetState: "expired", timeout: { afterDays: 1e11 } } } },
+      });
+
+      const compute = () => resolver.computeDeadline(def, "waiting", NOW);
+      expect(compute).toThrow(WorkflowError);
+      expect(compute).toThrow(
+        'Timeout deadline of state "waiting" is out of range: now (2026-01-01T00:00:00.000Z) + 8640000000000000000 ms ' +
+          "is not a valid Date",
+      );
+    });
+
+    it("throws when a valid duration overflows a clock near the end of the Date range", () => {
+      const def = makeDefinition({
+        waiting: { events: { expire: { targetState: "expired", timeout: { afterDays: 2 } } } },
+      });
+
+      expect(() => resolver.computeDeadline(def, "waiting", new Date(8.64e15 - 1))).toThrow(WorkflowError);
     });
   });
 

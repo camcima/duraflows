@@ -267,8 +267,14 @@ export class ChargePaymentCommand implements WorkflowCommandInterface {
   constructor(private readonly gateway: PaymentGateway) {}
 
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
+    // Durable execution supplies a key that is stable across retries and worker
+    // crashes; otherwise derive a stable one from the business ID (add an attempt
+    // number if a deliberate retry must charge again). The gateway must honor it so
+    // a retried charge returns the first result instead of charging twice.
+    const idempotencyKey = ctx.durable?.idempotencyKey ?? `${String(ctx.metadata.orderId)}:charge-payment`;
+
     try {
-      const result = await this.gateway.charge(/* ... */);
+      const result = await this.gateway.charge({ /* amount, currency, ... */ idempotencyKey });
       ctx.context.chargeId = result.id;
       ctx.context.chargedAt = ctx.now.toISOString();
       return { ok: true, code: "CHARGED" };

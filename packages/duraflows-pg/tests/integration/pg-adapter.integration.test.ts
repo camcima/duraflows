@@ -525,7 +525,7 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === "1") {
       for (const uuid of approved) {
         expect((await runtimeV2.getInstance(uuid))!.definitionVersion).toBe(1);
       }
-    });
+    }, 30_000);
   });
 
   describe("pg definition snapshots and caller-owned transactions", () => {

@@ -169,20 +169,23 @@ export class SendToWarehouseCommand implements IWorkflowCommand {
 }
 ```
 
-Add the class to any module's `providers`. Commands are resolved by DI token, so a custom-token provider such as `{ provide: "SEND_TO_WAREHOUSE", useClass: SendToWarehouseCommand }` works as well. `useFactory` providers are not supported; see [NestJS integration](https://github.com/camcima/duraflows/blob/main/docs/nestjs-integration.md#workflowcommand-decorator).
+Add the class to any module's `providers`. Commands are resolved by DI token, so a custom-token provider such as `{ provide: "SEND_TO_WAREHOUSE", useClass: SendToWarehouseCommand }` works as well. `useFactory` providers are not supported. Commands must be singleton-scoped: an explicit `@Injectable({ scope: Scope.TRANSIENT })` (or `REQUEST`) is kept in either decorator order, and resolving such a command throws a `WorkflowError`. See [NestJS integration](https://github.com/camcima/duraflows/blob/main/docs/nestjs-integration.md#workflowcommand-decorator).
 
 ## REST Controllers
 
 When `enableControllers: true` is set, the following endpoints are registered:
 
-> **Security:** the generated controllers ship **without authentication**. They expose instance creation, arbitrary event triggering, full history reads, and `POST /workflows/timeouts/process` (an administrative bulk operation). Apply your own auth guards and rate limiting before enabling them in production — e.g. a global `APP_GUARD`, or guards bound per controller. Note also that `triggerEvent` responses include each command's `CommandResult` verbatim, so command authors must not place sensitive data in `CommandResult.error` / `message` if the controllers are enabled.
+> **Security:** the generated controllers ship **without authentication**. They expose instance creation, arbitrary event triggering, full history reads, durable execution enqueue and inspection, and these administrative/operator routes: `POST /workflows/timeouts/process` and `POST /workflows/executions/process` (bulk processing), `POST /workflows/executions/:executionUuid/retry` and `POST /workflows/executions/:executionUuid/cancel`. Apply your own auth guards and rate limiting before enabling them in production — e.g. a global `APP_GUARD`, or guards bound per controller. Note also that `triggerEvent` responses include each command's `CommandResult` verbatim, so command authors must not place sensitive data in `CommandResult.error` / `message` if the controllers are enabled.
 
-| Controller                   | Endpoints                              |
-| ---------------------------- | -------------------------------------- |
-| `WorkflowInstanceController` | Create and retrieve workflow instances |
-| `WorkflowEventController`    | Trigger events on instances            |
-| `WorkflowQueryController`    | Query available events and history     |
-| `WorkflowTimeoutController`  | Process expired workflows              |
+| Controller                    | Endpoints                                                      |
+| ----------------------------- | -------------------------------------------------------------- |
+| `WorkflowInstanceController`  | Create and retrieve workflow instances                         |
+| `WorkflowEventController`     | Trigger events on instances                                    |
+| `WorkflowQueryController`     | Query available events and history                             |
+| `WorkflowTimeoutController`   | Process expired workflows                                      |
+| `WorkflowExecutionController` | Enqueue, inspect, process, retry and cancel durable executions |
+
+`WorkflowExecutionController` is registered with the others. Its routes need persistence with durable execution enabled; without it they answer 501 Not Implemented. A keyed event (`idempotencyKey`) without a configured idempotency store also answers 501.
 
 ## Documentation
 

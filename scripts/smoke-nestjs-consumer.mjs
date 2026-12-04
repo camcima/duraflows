@@ -132,6 +132,18 @@ module.exports = async function scenario({ common, core, duraflows }) {
     if (actual !== expected) failures.push(label + ": expected " + expected + ", got " + actual);
   };
 
+  // @WorkflowCommand applied after @Injectable({ scope }) (written above it)
+  // must keep the scope, so the registry's singleton-scope guard can fire.
+  class ScopedCommand {
+    async execute() { return { ok: true }; }
+  }
+  common.Injectable({ scope: common.Scope.TRANSIENT })(ScopedCommand);
+  WorkflowCommand("smoke-scoped")(ScopedCommand);
+  const scopeOptions = Reflect.getMetadata("scope:options", ScopedCommand);
+  if (!scopeOptions || scopeOptions.scope !== common.Scope.TRANSIENT) {
+    failures.push("@WorkflowCommand dropped the @Injectable scope: " + JSON.stringify(scopeOptions));
+  }
+
   try {
     const created = await call("POST", "/workflows", { workflowName: "smoke-order" });
     expectStatus("create", created.status, 201);
@@ -146,7 +158,8 @@ module.exports = async function scenario({ common, core, duraflows }) {
     expectStatus("history @Type coercion", (await call("GET", "/workflows/" + uuid + "/history?limit=5")).status, 200);
     expectStatus("history @Max", (await call("GET", "/workflows/" + uuid + "/history?limit=9999")).status, 400);
     expectStatus("timeouts", (await call("POST", "/workflows/timeouts/process?limit=10")).status, 201);
-    const state = instances.get(uuid) && instances.get(uuid).currentState;
+    // No durable execution store is configured, so the execution routes answer 501.
+    expectStatus("executions without a store", (await call("POST", "/workflows/executions/process")).status, 501);    const state = instances.get(uuid) && instances.get(uuid).currentState;
     if (state !== "approved") failures.push("final state: expected approved, got " + state);
 
     const keyedInstance = await call("POST", "/workflows", { workflowName: "smoke-order" });

@@ -288,4 +288,52 @@ describe("WorkflowModule REST controllers over HTTP (platform-express)", () => {
       expect(result.status).toBe(400);
     });
   });
+
+  // The persistence above has no execution store, yet enableControllers still
+  // registers WorkflowExecutionController (forRootAsync cannot know the store
+  // at module-definition time). Its routes must say so, not fail with a 500.
+  describe("durable execution routes without an execution store", () => {
+    const notImplemented = {
+      statusCode: 501,
+      error: "Not Implemented",
+      message: "Durable execution is not enabled on this server",
+    };
+
+    it.each([
+      ["POST", "/workflows/executions/process?limit=10"],
+      ["GET", `/workflows/executions/${MISSING_UUID}`],
+      ["POST", `/workflows/executions/${MISSING_UUID}/retry`],
+      ["POST", `/workflows/executions/${MISSING_UUID}/cancel`],
+    ] as const)("answers 501 Not Implemented for %s %s", async (method, path) => {
+      const result = await call(method, path);
+
+      expect(result.status).toBe(501);
+      expect(result.body).toEqual(notImplemented);
+    });
+
+    it("answers 501 Not Implemented for an enqueue", async () => {
+      const uuid = await createInstance();
+
+      const result = await call("POST", `/workflows/${uuid}/executions/approve`, { idempotencyKey: "enqueue:1" });
+
+      expect(result.status).toBe(501);
+      expect(result.body).toEqual(notImplemented);
+    });
+  });
+
+  describe("keyed events without an idempotency store", () => {
+    it("answers 501 Not Implemented and leaves the instance unchanged", async () => {
+      const uuid = await createInstance();
+
+      const result = await call("POST", `/workflows/${uuid}/events/approve`, { idempotencyKey: "approve:1" });
+
+      expect(result.status).toBe(501);
+      expect(result.body).toEqual({
+        statusCode: 501,
+        error: "Not Implemented",
+        message: "Event idempotency is not enabled on this server",
+      });
+      expect((await call("GET", `/workflows/${uuid}`)).body).toMatchObject({ currentState: "pending" });
+    });
+  });
 });

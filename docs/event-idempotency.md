@@ -104,8 +104,9 @@ An HTTP call uses the optional fields in the JSON body:
 ```
 
 Send it to `POST /workflows/:workflowInstanceUuid/events/:eventName`. First execution and replay use the existing
-201 response and result shape. Conflict/reentry errors map to 409, invalid fields to 400, and missing capability
-to a sanitized 500. An `Idempotency-Key` header is not supported; put the key in the body.
+201 response and result shape. Conflict/reentry errors map to 409, invalid fields to 400, and a keyed request
+without a configured idempotency store to 501 Not Implemented ("Event idempotency is not enabled on this
+server"; a sanitized 500 in 8.0.0 and earlier). An `Idempotency-Key` header is not supported; put the key in the body.
 
 ## Custom adapters
 

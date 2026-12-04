@@ -1292,5 +1292,45 @@ export function runDatabaseDurableCases(
       // The stamped nonterminal instance still requires v2.
       expect(await count()).toEqual([0, 1]);
     });
+
+    it("resolves an older stored version whose definition carried a Date (hash of the JSON form)", async () => {
+      const f = fixture(false, "-date-metadata");
+      const definitionAt = (version: number) => ({
+        name: f.name,
+        version,
+        initialState: "new",
+        states: {
+          new: {
+            metadata: { effectiveFrom: new Date("2026-01-01T00:00:00.000Z") },
+            events: { go: { targetState: "done", commands: [{ name: "first" }, { name: "second" }] } },
+          },
+          done: {},
+        },
+      });
+      f.replaceDefinition(definitionAt(1));
+      const v1 = f.make();
+      await v1.initialize();
+      const instance = await v1.createInstance({ workflowName: f.name });
+      // The pinned instance stays on v1, which enqueueing now has to read back from the store,
+      // where the Date is an ISO string; its recomputed hash must match the one stored at registration.
+      f.replaceDefinition(definitionAt(2));
+      const v2 = f.make();
+      await v2.initialize();
+      const e = await v2.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "go",
+        idempotencyKey: "date-metadata",
+      });
+      const batch = await v2.processPendingExecutions();
+      expect(batch.failed).toEqual([]);
+      expect([...batch.progressed, ...batch.completed]).toContain(e.uuid);
+      if (!batch.completed.includes(e.uuid)) {
+        expect((await v2.processPendingExecutions()).completed).toContain(e.uuid);
+      }
+      expect(f.calls()).toEqual([1, 1]);
+      const done = (await v2.getInstance(instance.uuid))!;
+      expect(done.currentState).toBe("done");
+      expect(done.definitionVersion).toBe(1);
+    });
   });
 }

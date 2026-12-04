@@ -114,6 +114,10 @@ export const enrichmentPipelineWorkflow: WorkflowDefinition = {
 // 2. Example Command Implementations
 // ---------------------------------------------------------------------------
 
+// CommandResult is stored in history and returned verbatim by the optional NestJS
+// REST controllers, so results carry a fixed code and a non-sensitive message. Log
+// the raw error server-side instead (swap console.error for your logger).
+
 export class EnrichFromSourceACommand implements WorkflowCommand {
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const recordId = ctx.metadata.recordId as string;
@@ -124,7 +128,8 @@ export class EnrichFromSourceACommand implements WorkflowCommand {
       ctx.context.sourceAEnrichedAt = ctx.now.toISOString();
       return { ok: true, code: "SOURCE_A_ENRICHED" };
     } catch (err) {
-      return { ok: false, code: "SOURCE_A_FAILED", message: String(err) };
+      console.error("enrichFromSourceA failed", { recordId, err });
+      return { ok: false, code: "SOURCE_A_FAILED", message: "Source A enrichment failed" };
     }
   }
 }
@@ -139,7 +144,8 @@ export class EnrichFromSourceBCommand implements WorkflowCommand {
       ctx.context.sourceBEnrichedAt = ctx.now.toISOString();
       return { ok: true, code: "SOURCE_B_ENRICHED" };
     } catch (err) {
-      return { ok: false, code: "SOURCE_B_FAILED", message: String(err) };
+      console.error("enrichFromSourceB failed", { recordId, err });
+      return { ok: false, code: "SOURCE_B_FAILED", message: "Source B enrichment failed" };
     }
   }
 }

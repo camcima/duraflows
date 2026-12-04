@@ -53,7 +53,7 @@ const workflow: WorkflowDefinition = {
 
 ### Definition Versions (v5.0.0)
 
-Every `WorkflowDefinition` carries an explicit `version` -- a positive safe integer, defaulting to `1` when omitted. Bump it whenever the definition's **content** changes. The canonical content hash used to detect drift deliberately **excludes** `version` itself: relabeling a version without changing anything else never trips the guard, but changing content without bumping the version does.
+Every `WorkflowDefinition` carries an explicit `version` -- a positive safe integer, defaulting to `1` when omitted. Bump it whenever the definition's **content** changes. The canonical content hash used to detect drift deliberately **excludes** `version` itself: relabeling a version without changing anything else never trips the guard, but changing content without bumping the version does. The hash covers the definition's JSON form, which is what the stores persist, so a value with `toJSON` counts as what it serializes to (a `Date` counts as its ISO string). Keep definitions plain JSON anyway: no `Date`, `Map`, class instance or function in `context` defaults or `metadata`.
 
 At startup -- or lazily, on the first `createInstance`/`triggerEvent`/`processExpiredWorkflows`/`rearmTimeout` call if `initialize()` was never invoked -- `WorkflowRuntime.initialize()` snapshots every registered definition into the `workflow_definitions` table (via the optional `definitionStore`) and compares content hashes against what's already stored. If a previously-registered `(workflowName, version)` now has different content, it throws `WorkflowDefinitionError` instead of silently running drifted logic. `initialize()` is idempotent: concurrent and repeated calls share one sync, and a failed sync is not cached, so the next call retries. Separately, every write that stamps an instance with a new version (`createInstance`, adopting the latest version, a migration) writes that version's snapshot in the same transaction, so an instance row can never commit without its snapshot -- even when your own transaction rolled back the sync.
 
@@ -284,13 +284,16 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
       ctx.context.chargedAt = ctx.now.toISOString(); // use ctx.now, NOT Date.now()
       return { ok: true, code: "CHARGED" };
     } catch (err) {
-      return { ok: false, code: "PAYMENT_FAILED", message: String(err) };
+      console.error("chargePayment failed", { customerId, err }); // raw error stays in server logs
+      return { ok: false, code: "PAYMENT_FAILED", message: "Payment charge failed" };
     }
   }
 }
 ```
 
 **CommandResult fields:** `ok` (boolean), `code?` (machine-readable), `message?` (human-readable), `metadata?` (additional data), `error?` (error details)
+
+Results are stored in history, and the optional NestJS REST controllers return them verbatim. Return a fixed `code` and a non-sensitive `message`; never put `String(err)` or the raw error in `message` or `error`. Log the raw error server-side.
 
 ### Context vs Metadata
 
@@ -383,7 +386,8 @@ class SendNotificationCommand implements WorkflowCommand {
       await this.mailer.send(/* ... */);
       return { ok: true, code: "NOTIFICATION_SENT" };
     } catch (err) {
-      return { ok: false, code: "MAIL_DOWN", message: String(err) };
+      console.error("sendNotification failed", err); // raw error stays in server logs
+      return { ok: false, code: "MAIL_DOWN", message: "Notification email failed" };
     }
   }
 }
@@ -568,12 +572,19 @@ import {
   InMemoryDefinitionRegistry,
   InMemoryCommandRegistry,
   InMemoryGuardRegistry, // v1.1.0
+  WorkflowValidator,
+  WorkflowCompiler,
 } from "@duraflows/core";
 import { pgWorkflowProviders } from "@duraflows/pg";
 
 const persistence = pgWorkflowProviders(pool);
-const definitionRegistry = new InMemoryDefinitionRegistry();
-definitionRegistry.register(orderWorkflow);
+// Pass a validator and compiler: without them register() accepts an invalid
+// definition and it only fails later, at createInstance.
+const definitionRegistry = new InMemoryDefinitionRegistry({
+  validator: new WorkflowValidator(),
+  compiler: new WorkflowCompiler(),
+});
+definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
 commandRegistry.register("chargePayment", new ChargePaymentCommand(gateway));

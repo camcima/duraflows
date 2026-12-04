@@ -69,6 +69,48 @@ event or context key, typically from `JSON.parse` -- hashes differently from
 version bump, so bump its `version` when upgrading. Ordinary definitions hash
 exactly as before.
 
+Definitions are JSON. The definition stores persist them with
+`JSON.stringify`, so use only strings, numbers, booleans, `null`, arrays and
+plain objects anywhere in a definition, including state `context` defaults and
+`metadata`. Write an ISO string, not a `Date`. _(v8.0.1)_ The content hash
+covers that JSON form. A value with `toJSON` counts as what it serializes to
+(a `Date` counts as its ISO string), so a snapshot read back from the store
+hashes the same as the registered definition. Before 8.0.1 a `Date` hashed as
+`{}`. As a result, an older version holding one could not be resolved from
+the store again: every attempt failed with "stored version N differs from the
+copy loaded earlier", retry or not. Ordinary JSON definitions hash exactly as
+before.
+
+Upgrading a definition that holds a `Date` (or another value with `toJSON`):
+its stored rows still carry the old hash, so `initialize()` reports that its
+content changed. Recompute the stored hashes with the exported
+`computeDefinitionHash` once the new release is deployed. Then no version bump
+is needed, and instances pinned to older Date-bearing versions resolve again:
+
+```ts
+import { computeDefinitionHash, type WorkflowDefinition } from "@duraflows/core";
+
+const { rows } = await pool.query(
+  "SELECT workflow_name, version, content_hash, definition_json FROM workflow_definitions",
+);
+for (const row of rows) {
+  const contentHash = computeDefinitionHash(row.definition_json as WorkflowDefinition);
+  if (contentHash !== row.content_hash) {
+    await pool.query("UPDATE workflow_definitions SET content_hash = $1 WHERE workflow_name = $2 AND version = $3", [
+      contentHash,
+      row.workflow_name,
+      row.version,
+    ]);
+  }
+}
+```
+
+Processes still running an older release compute the old hash. Once a row is
+rehashed, those processes fail on that version. In a rolling deploy, bump the
+`version` of each Date-bearing definition instead (and preferably replace the
+`Date` with its ISO string). Rehash the older rows once no process runs the
+old release.
+
 Instances record the definition version that governs them
 (`WorkflowInstance.definitionVersion`), and every history row records the
 version that governed that transition.
@@ -827,7 +869,15 @@ The minimum granularity is minutes. Timeout processing depends on an external sc
 **Rules:**
 
 - At least one field must be defined.
-- All defined fields must be positive numbers.
+- All defined fields must be positive finite numbers. Fractions are allowed
+  (`{ afterHours: 0.5 }`).
+- The total duration must not exceed `MAX_TIMEOUT_MS` (exported from
+  `@duraflows/core`): 1e15 ms, about 31,700 years. The deadline is
+  `now + duration`, and a JavaScript `Date` only reaches 8.64e15 ms from the
+  epoch, so a longer duration would produce an Invalid Date that PostgreSQL
+  rejects on every write arming the timeout. As a last line of defense, the
+  runtime throws a `WorkflowError` rather than persist an out-of-range deadline
+  from a definition that skipped validation.
 - At most **one event per state** may define a timeout.
 
 ### Examples
@@ -950,16 +1000,24 @@ class MyCommand implements WorkflowCommand<Order> {
 
 The `WorkflowValidator` checks:
 
-1. `name` must be non-empty
-2. `states` must contain at least one entry
+1. `name` must be a non-empty string
+2. `states` must be an object with at least one entry
 3. `initialState` must exist in `states`
 4. Every `targetState` and `errorState` must reference valid state names (in events and `onEnter`)
-5. Events must define at least `targetState`
+5. Events must define at least one of `targetState`, `errorState` or `commands`
 6. At most one event per state may define a `timeout`
-7. Timeout duration fields must be positive numbers
+7. Timeout duration fields must be positive finite numbers, and their total at most `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years)
 8. At least one timeout duration field must be defined
 9. All command names referenced in events and `onEnter` must exist in the set of known commands (when `knownCommandNames` validation option is provided)
 10. No cycles in the `onEnter` graph (static DFS-based cycle detection)
+11. The shape is well-formed: the definition, each state, `onEnter`, `events`, each event, each command reference and each `timeout` must be objects, and `commands` must be an array
+
+The validator never throws: any input -- including malformed JSON read back
+from a definition store, such as a row without `states` -- produces
+validation errors. A malformed stored snapshot is therefore reported like any
+other invalid one: by the [startup executability check](./core-runtime.md#startup-executability-check)
+(which `onUnresolvable: "warn"` downgrades to a warning) and, when an instance
+pinned to it executes, as `WorkflowDefinitionError: stored version N is invalid: ...`.
 
 Validation runs automatically at **registration time** when calling `InMemoryDefinitionRegistry.register()` (if a `WorkflowValidator` was provided as a constructor dependency). Invalid definitions fail at startup, not at runtime.
 

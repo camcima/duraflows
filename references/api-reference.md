@@ -17,6 +17,9 @@
 **Functions:**
 `toMermaidDiagram(definition, options?)` — renders a Mermaid flowchart for a `WorkflowDefinition` (added v0.3.0).
 
+**Constants:**
+`MAX_TIMEOUT_MS` — `1e15` (about 31,700 years): the largest total timeout duration validation accepts, and the largest `timeoutRetry` delay. Keeps every computed deadline a valid `Date`.
+
 **Subpath export — `@duraflows/core/testing`:**
 `runInstanceStoreConformance(label, harness)` — shared conformance suite. Adapter authors run this against their `WorkflowInstanceStore` to verify the persistence contract (locking, optimistic concurrency, expiration). Siblings: `runDefinitionStoreConformance` for a `WorkflowDefinitionStore` and `runTransactionRunnerConformance` for a `WorkflowTransactionRunner` (see [Adapter Conformance](#adapter-conformance-duraflowscoretesting-v100)).
 
@@ -127,7 +130,7 @@ interface WorkflowTimeoutDefinition {
 }
 ```
 
-All fields are **additive**. At least one must be defined. All must be positive. At most one timeout event per state.
+All fields are **additive**. At least one must be defined. All must be positive finite numbers (fractions allowed). The total must not exceed `MAX_TIMEOUT_MS` (exported constant, 1e15 ms, about 31,700 years), so `now + duration` is always a valid `Date`. At most one timeout event per state. `TimeoutResolver.computeDeadline` throws `WorkflowError` instead of returning an Invalid Date for a definition that skipped validation.
 
 ---
 
@@ -445,6 +448,7 @@ Optional on `WorkflowPersistenceProvider` -- an adapter that omits it still comp
 
 - `ensure(record)` -- insert-if-absent, **never overwrites** an existing `(workflowName, version)` row; must be atomic under concurrent callers (`INSERT ... ON CONFLICT (workflow_name, version) DO NOTHING` + re-select in both bundled adapters). Called by `initialize()`'s sync and (v7.2.0) inside every transaction that stamps an instance with a definition version -- `createInstance()`, a legacy or `"latest"`-policy instance adopting the latest version, and each migrated instance -- so keep it cheap (a no-op insert plus a primary-key read) and run it on the active transaction's connection, like the instance and history stores, so the snapshot commits or rolls back with the instance row.
 - `findByNameAndVersion(workflowName, version)` -- fetch a snapshot; `null` if that pair was never synced. Not required to be transactional.
+- `contentHash` comes from `computeDefinitionHash(definition)` (exported from `@duraflows/core`). It is SHA-256 over the definition's canonical JSON form: keys sorted, `undefined` dropped, `version` and `versionPolicy` excluded. **(v8.0.1)** The hash covers what `JSON.stringify` produces, so a value with `toJSON` counts as its serialized form, and a `Date` counts as its ISO string. A `definitionJson` read back from the store therefore hashes the same as the registered definition. Persist `definitionJson` in its JSON form, as both bundled adapters do. Definitions should be plain JSON in the first place. Before 8.0.1 a `Date` hashed as `{}`, so its stored rows carry that old hash; recompute them with `computeDefinitionHash` on upgrade (see [Definition versions](../docs/workflow-definitions.md#definition-versions)). Ordinary JSON definitions hash exactly as before.
 - `listVersions(workflowName)` _(v7.0.0)_ -- every stored snapshot of `workflowName`, ordered by `version` ascending; `[]` when none exist. Not required to be transactional. Backs the startup executability check and `listDefinitionVersions()`.
 
 ### WorkflowHistoryStore
@@ -511,7 +515,7 @@ new WorkflowRuntime(options: WorkflowRuntimeOptions)
 | `observers`          | `readonly WorkflowObserver[]` | v1.0.0: lifecycle observers fired post-commit on every state entry                                                                                                                                                                                                                                                                                                           |
 | `onObserverError`    | `ObserverErrorHandler`        | v1.0.0: handler invoked when an observer throws (default logs via `console.warn`)                                                                                                                                                                                                                                                                                            |
 | `guardRegistry`      | `WorkflowGuardRegistry`       | v1.1.0: registry of guard implementations; required when any definition uses `guard`                                                                                                                                                                                                                                                                                         |
-| `timeoutRetry`       | `WorkflowTimeoutRetryOptions` | v6.0.0: `{ initialDelayMs?: 60000, maxDelayMs?: 3600000, maxAttempts?: 10 }`. Backoff before retry n is `min(maxDelayMs, initialDelayMs * 2^(n-1))`; parked at `maxAttempts` consecutive failures. Each must be a positive safe integer and `initialDelayMs <= maxDelayMs`, or the constructor throws `InvalidArgumentError`.                                                |
+| `timeoutRetry`       | `WorkflowTimeoutRetryOptions` | v6.0.0: `{ initialDelayMs?: 60000, maxDelayMs?: 3600000, maxAttempts?: 10 }`. Backoff before retry n is `min(maxDelayMs, initialDelayMs * 2^(n-1))`; parked at `maxAttempts` consecutive failures. Each must be a positive safe integer and `initialDelayMs <= maxDelayMs <= MAX_TIMEOUT_MS` (1e15 ms), or the constructor throws `InvalidArgumentError`.                    |
 | `definitionStore`    | `WorkflowDefinitionStore`     | v5.0.0: optional store for definition snapshots. Present -- `initialize()` syncs definitions, enforces the version-bump guard, and (v7.0.0) activates pinning and the startup executability check. Absent -- versioning is inert.                                                                                                                                            |
 | `onUnresolvable`     | `"fail" \| "warn"`            | v7.0.0: default `"fail"`. What `initialize()` does when a stored definition version with active instances references an unregistered command/guard or is structurally invalid: `"fail"` throws `WorkflowDefinitionError`; `"warn"` logs via `console.warn` and continues. Only runs with a `definitionStore`. Any other value throws `InvalidArgumentError` at construction. |
 
@@ -601,7 +605,7 @@ Returned by `runtime.listDefinitionVersions(workflowName)`, ordered by `version`
 
 ### Startup executability check
 
-Runs at the end of `initialize()`, after the definition sync, only with a `definitionStore` configured. For each registered workflow, for each stored version with active (non-terminal) instances, counted as `listDefinitionVersions()` counts them (with an `executionStore`, also instances owning a pending/running/parked execution captured under the version), every referenced command and guard must be registered and the snapshot must pass `WorkflowValidator`'s structure check (e.g. a 6.x snapshot with a `$`-prefixed event name fails it); for a workflow whose registered definition has `versionPolicy: "latest"`, only versions captured by unfinished durable executions are checked, and only their commands (recovery never evaluates guards), reported as e.g. `version 2 (1 unfinished durable execution) references unregistered commands [x]` -- without an `executionStore` or its optional `countUnfinishedExecutionsUsingDefinition`, such workflows are skipped; without a `guardRegistry`, every guard reference counts as missing. On failure: `onUnresolvable: "fail"` (default) throws `WorkflowDefinitionError` naming the first offending workflow, message listing all; `"warn"` logs via `console.warn` and continues. Without an explicit `initialize()` at boot the check runs lazily, and a failure fails every `createInstance()`/`triggerEvent()`/`processExpiredWorkflows()`/`rearmTimeout()` call, for every workflow, until fixed. Legacy (`null`-version) instances are never counted (they resolve the in-code definition). Workflows removed from code entirely aren't covered.
+Runs at the end of `initialize()`, after the definition sync, only with a `definitionStore` configured. For each registered workflow, for each stored version with active (non-terminal) instances, counted as `listDefinitionVersions()` counts them (with an `executionStore`, also instances owning a pending/running/parked execution captured under the version), every referenced command and guard must be registered and the snapshot must pass `WorkflowValidator`'s structure check (e.g. a 6.x snapshot with a `$`-prefixed event name fails it, and so does a malformed `definition_json` row such as one without `states` -- validated before anything else reads it, so it takes the same fail/warn path instead of throwing a `TypeError`; a malformed state is never counted as terminal, and a malformed version with no users is skipped); for a workflow whose registered definition has `versionPolicy: "latest"`, only versions captured by unfinished durable executions are checked, and only their commands (recovery never evaluates guards), reported as e.g. `version 2 (1 unfinished durable execution) references unregistered commands [x]` -- without an `executionStore` or its optional `countUnfinishedExecutionsUsingDefinition`, such workflows are skipped; without a `guardRegistry`, every guard reference counts as missing. On failure: `onUnresolvable: "fail"` (default) throws `WorkflowDefinitionError` naming the first offending workflow, message listing all; `"warn"` logs via `console.warn` and continues. Without an explicit `initialize()` at boot the check runs lazily, and a failure fails every `createInstance()`/`triggerEvent()`/`processExpiredWorkflows()`/`rearmTimeout()` call, for every workflow, until fixed. Legacy (`null`-version) instances are never counted (they resolve the in-code definition). Workflows removed from code entirely aren't covered.
 
 ---
 
@@ -805,7 +809,7 @@ new InMemoryDefinitionRegistry(options?: {
 })
 ```
 
-- `register(definition: WorkflowDefinition)` -- validates + compiles eagerly
+- `register(definition: WorkflowDefinition)` -- checks for a duplicate name and a valid `version`/`versionPolicy`; validates with `validator` and compiles with `compiler` eagerly **only when those options are provided**. Without them an invalid definition is accepted here and fails later, at `createInstance`. Pass both, as in [Getting Started](../docs/getting-started.md).
 - `get(workflowName: string): WorkflowDefinition` -- throws `WorkflowDefinitionError` if not found
 - `has(workflowName: string): boolean`
 - `getAll(): WorkflowDefinition[]`
@@ -831,23 +835,24 @@ const result = validator.validate(definition, options?);
 
 **Options:** `{ knownCommandNames?: Set<string>; knownGuardNames?: Set<string> }`
 
-**Returns:** `{ valid: boolean; errors: Array<{ path: string; message: string }> }`
+**Returns:** `{ valid: boolean; errors: Array<{ path: string; message: string }>; warnings?: Array<{ path: string; message: string }> }`. Never throws: malformed input of any shape (including JSON read back from a definition store) yields errors.
 
 **Validation rules:**
 
-1. `name` must be non-empty
-2. `states` must contain at least one entry
+1. `name` must be a non-empty string
+2. `states` must be an object (`states must be an object`) with at least one entry
 3. `initialState` must exist in `states`
 4. Every `targetState` and `errorState` must reference valid state names
 5. Events must define at least one of `targetState`, `errorState`, or `commands` (v1.0.0 — `targetState` alone no longer required, enabling command-only and failure-only events)
 6. At most one event per state may define a `timeout`
-7. Timeout duration fields must be positive numbers
+7. Timeout duration fields must be positive finite numbers, and their total at most `MAX_TIMEOUT_MS` (1e15 ms): `Timeout duration must not exceed 1000000000000000 ms (about 31,700 years)`
 8. At least one timeout duration field must be defined
 9. All command names must exist in `knownCommandNames` (if provided)
 10. No cycles in the `onEnter` graph (DFS-based detection)
 11. Definitions are **deep-cloned and deep-frozen** at registration (v1.0.0) — caller mutations to the source object after `register()` cannot corrupt the registered definition
 12. **(v1.1.0)** All `guard.name` refs must exist in `knownGuardNames` (if provided). When using a custom `WorkflowGuardRegistry` (which can't be enumerated), pass `undefined` for `knownGuardNames` and let unresolved refs surface at first use as `WorkflowError`.
 13. **(v7.0.0)** Event names starting with `"$"` are rejected: `'Event names starting with "$" are reserved'`, reported at path `states.<state>.events.<name>`. Reserved for future system-generated events (e.g. `$migrated`).
+14. The shape must be well-formed: the definition, each state (`State definition must be an object`), `onEnter`, `events`, each event (`Event definition must be an object`), each command reference and each `timeout` must be objects, and `commands` must be an array.
 
 ---
 
@@ -957,7 +962,7 @@ export class MyCommand implements WorkflowCommandInterface {
 }
 ```
 
-Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed. Resolved by the provider's DI token, so `{ provide: "MY_CMD", useClass: MyCommand }` works; `useExisting` aliases are not double-counted; `useFactory` providers are not supported.
+Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed. Resolved by the provider's DI token, so `{ provide: "MY_CMD", useClass: MyCommand }` works; `useExisting` aliases are not double-counted; `useFactory` providers are not supported. Applies `@Injectable()` only when the class has no `@Injectable` of its own, so an explicit `@Injectable({ scope })` keeps its options in either decorator order. Commands must be singleton-scoped: resolving a TRANSIENT or REQUEST-scoped one throws `WorkflowError` (in 8.0.0 and earlier, `@WorkflowCommand` written above `@Injectable({ scope })` silently made it a singleton).
 
 ### WorkflowService
 
@@ -1020,14 +1025,21 @@ export class MyScheduler {
 
 ### REST Controllers (enableControllers: true)
 
-| Method | Path                                 | Description                            |
-| ------ | ------------------------------------ | -------------------------------------- |
-| `POST` | `/workflows`                         | Create instance                        |
-| `GET`  | `/workflows/:uuid`                   | Get instance                           |
-| `POST` | `/workflows/:uuid/events/:eventName` | Trigger event                          |
-| `GET`  | `/workflows/:uuid/events`            | List available events                  |
-| `GET`  | `/workflows/:uuid/history`           | Get history (query: `limit`, `offset`) |
-| `POST` | `/workflows/timeouts/process`        | Process expired (query: `limit`)       |
+| Method | Path                                          | Description                                                |
+| ------ | --------------------------------------------- | ---------------------------------------------------------- |
+| `POST` | `/workflows`                                  | Create instance                                            |
+| `GET`  | `/workflows/:uuid`                            | Get instance                                               |
+| `POST` | `/workflows/:uuid/events/:eventName`          | Trigger event                                              |
+| `GET`  | `/workflows/:uuid/events`                     | List available events                                      |
+| `GET`  | `/workflows/:uuid/history`                    | Get history (query: `limit`, `offset`)                     |
+| `POST` | `/workflows/timeouts/process`                 | Process expired (query: `limit`)                           |
+| `POST` | `/workflows/:uuid/executions/:eventName`      | Enqueue durable execution (body requires `idempotencyKey`) |
+| `GET`  | `/workflows/executions/:executionUuid`        | Get durable execution                                      |
+| `POST` | `/workflows/executions/process`               | Process pending executions (query: `limit`)                |
+| `POST` | `/workflows/executions/:executionUuid/retry`  | Retry a parked execution                                   |
+| `POST` | `/workflows/executions/:executionUuid/cancel` | Cancel an eligible execution                               |
+
+The controllers have no authentication; protect them with the host application's guards. `POST /workflows/timeouts/process`, `POST /workflows/executions/process`, retry and cancel are administrative/operator routes. The execution routes are registered with the others and answer 501 Not Implemented when no `WorkflowExecutionStore` is configured.
 
 ---
 
@@ -1200,7 +1212,7 @@ class WorkflowError extends Error {
 }
 ```
 
-Thrown for: optimistic lock failure, command not in registry, `listDefinitionVersions`/`migrateInstances` without a `definitionStore`, (v7.1.0) `migrateInstances` called without `instanceUuids` when the instance store has no `findInstanceUuids`, and (pg and kysely adapters, in a transaction they own -- the runner's or `transaction()`) a COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (`COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed`; nothing was persisted and no observers fire). A missing instance throws the subclass `WorkflowInstanceNotFoundError`.
+Thrown for: optimistic lock failure, command not in registry, a timeout deadline outside the `Date` range (only reachable for a definition that skipped validation), `listDefinitionVersions`/`migrateInstances` without a `definitionStore`, (v7.1.0) `migrateInstances` called without `instanceUuids` when the instance store has no `findInstanceUuids`, and (pg and kysely adapters, in a transaction they own -- the runner's or `transaction()`) a COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (`COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed`; nothing was persisted and no observers fire). A missing instance throws the subclass `WorkflowInstanceNotFoundError`.
 
 ### WorkflowDefinitionError
 
@@ -1220,7 +1232,7 @@ class InvalidArgumentError extends WorkflowError {
 }
 ```
 
-Thrown when: a caller passes an invalid numeric argument — `processExpiredWorkflows`'s `limit`, `findParkedTimeouts`'s `limit`, `getHistory`'s `limit`/`offset`, `migrateInstances`'s `fromVersion`/`toVersion`/`limit` (v7.1.0), or the `WorkflowRuntime` constructor's `maxOnEnterDepth` or `timeoutRetry` options — that isn't a positive (or, for `offset`, non-negative) safe integer. Also thrown when: the `WorkflowRuntime` constructor's `onUnresolvable` (v7.0.0) is provided and isn't `"fail"` or `"warn"`; (v7.1.0) `migrateInstances`'s `fromVersion` equals `toVersion`, or its `stateMapping` names a state that isn't an own state of `toVersion`, or one that has an `onEnter` there; (v7.2.0) `migrateInstances`'s `states` is empty, not an array, or has a non-string entry, its `excludeStates` is not an array or has a non-string entry, or its `cursor` is not a string, is an empty string, or is combined with `instanceUuids` -- all upfront, before any instance is touched. Also thrown, before any store call, for input PostgreSQL cannot store: `createInstance`'s `context`/`metadata`/`triggerMetadata`, `triggerEvent`'s `triggerMetadata` and `enqueueEvent`'s `subject`/`triggerMetadata` containing a NUL or an unpaired UTF-16 surrogate in any key or string value (or, for the non-durable calls, not `JSON.stringify`-serializable), and a NUL in `triggerEvent`'s `eventName`. The message names the field and never echoes the value. `migrateInstances`'s `transformContext` returning something other than a plain object (v7.2.0) uses this same class internally, but never reaches the caller as a thrown error: it's caught per instance and surfaces as that instance's `result.failed[].error` message instead (`transformContext must return a plain object`).
+Thrown when: a caller passes an invalid numeric argument — `processExpiredWorkflows`'s `limit`, `findParkedTimeouts`'s `limit`, `getHistory`'s `limit`/`offset`, `migrateInstances`'s `fromVersion`/`toVersion`/`limit` (v7.1.0), or the `WorkflowRuntime` constructor's `maxOnEnterDepth` or `timeoutRetry` options — that isn't a positive (or, for `offset`, non-negative) safe integer. A `timeoutRetry` delay above `MAX_TIMEOUT_MS` (1e15 ms) is rejected too (`timeoutRetry.maxDelayMs must not exceed 1000000000000000 ms (about 31,700 years), got <value>`). Also thrown when: the `WorkflowRuntime` constructor's `onUnresolvable` (v7.0.0) is provided and isn't `"fail"` or `"warn"`; (v7.1.0) `migrateInstances`'s `fromVersion` equals `toVersion`, or its `stateMapping` names a state that isn't an own state of `toVersion`, or one that has an `onEnter` there; (v7.2.0) `migrateInstances`'s `states` is empty, not an array, or has a non-string entry, its `excludeStates` is not an array or has a non-string entry, or its `cursor` is not a string, is an empty string, or is combined with `instanceUuids` -- all upfront, before any instance is touched. Also thrown, before any store call, for input PostgreSQL cannot store: `createInstance`'s `context`/`metadata`/`triggerMetadata`, `triggerEvent`'s `triggerMetadata` and `enqueueEvent`'s `subject`/`triggerMetadata` containing a NUL or an unpaired UTF-16 surrogate in any key or string value (or, for the non-durable calls, not `JSON.stringify`-serializable), and a NUL in `triggerEvent`'s `eventName`. The message names the field and never echoes the value. `migrateInstances`'s `transformContext` returning something other than a plain object (v7.2.0) uses this same class internally, but never reaches the caller as a thrown error: it's caught per instance and surfaces as that instance's `result.failed[].error` message instead (`transformContext must return a plain object`).
 
 ### InvalidEventError
 
@@ -1324,7 +1336,7 @@ A queued command whose result, or the context it leaves, cannot be checkpointed 
 
 Provider factories accept `durableExecution?: boolean` (default false), separate from the runtime's policy object. pg exports `PgWorkflowExecutionStore` and `generateDurableExecutionMigrationSql`; `MigrationSqlOptions.includeDurableExecution?: boolean` enables the optional table in fresh-install SQL. Kysely exports `KyselyWorkflowExecutionStore`, `WorkflowExecutionsTable`, and `WorkflowDatabaseWithExecutions`. NestJS exports `WORKFLOW_EXECUTION_STORE`, `WorkflowExecutionController` and the `DurableExecutionResponse` type.
 
-`DurableExecutionNotSupportedError` reports a missing execution store; `WorkflowInstanceBusyError` reports an occupied instance; `ExecutionLeaseLostError` fences stale ownership. All extend `WorkflowError`. Invalid policy/input/operator actions use `InvalidArgumentError`; `retryExecution`/`cancelExecution` throw its subclasses `DurableExecutionNotFoundError` (unknown UUID, `executionUuid`) and `DurableExecutionStateError` (status does not allow the action, `executionUuid` + `status`). Conflicting request identities use `IdempotencyConflictError`. NestJS maps busy/lease conflicts and `DurableExecutionStateError` to 409, and `DurableExecutionNotFoundError` to 404. See [Durable command progress](../docs/durable-execution.md) for the full delivery guarantees and HTTP routes.
+`DurableExecutionNotSupportedError` reports a missing execution store; `WorkflowInstanceBusyError` reports an occupied instance; `ExecutionLeaseLostError` fences stale ownership. All extend `WorkflowError`. Invalid policy/input/operator actions use `InvalidArgumentError`; `retryExecution`/`cancelExecution` throw its subclasses `DurableExecutionNotFoundError` (unknown UUID, `executionUuid`) and `DurableExecutionStateError` (status does not allow the action, `executionUuid` + `status`). Conflicting request identities use `IdempotencyConflictError`. NestJS maps busy/lease conflicts and `DurableExecutionStateError` to 409, and `DurableExecutionNotFoundError` to 404. `DurableExecutionNotSupportedError` and `IdempotencyNotSupportedError` map to 501 Not Implemented with a fixed message (both were a sanitized 500 up to 8.0.0). See [Durable command progress](../docs/durable-execution.md) for the full delivery guarantees and HTTP routes.
 
 When `executionStore` is enabled, timeout scans call `WorkflowInstanceStore.findExpired(limit, now, { excludeActiveExecutions: true })`. Durable adapters must filter pending/running/parked executions before the batch limit; the optional third argument leaves legacy adapters compatible.
 

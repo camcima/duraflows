@@ -1151,6 +1151,8 @@ import {
   InMemoryDefinitionRegistry,
   InMemoryCommandRegistry,
   WorkflowRuntime,
+  WorkflowValidator,
+  WorkflowCompiler,
 } from "@duraflows/core";
 import type { WorkflowDefinition } from "@duraflows/core";
 
@@ -1164,7 +1166,10 @@ it("throws WorkflowDefinitionError when content changed without a version bump",
   };
 
   const makeRuntime = (definition: WorkflowDefinition) => {
-    const definitionRegistry = new InMemoryDefinitionRegistry();
+    const definitionRegistry = new InMemoryDefinitionRegistry({
+      validator: new WorkflowValidator(),
+      compiler: new WorkflowCompiler(),
+    });
     definitionRegistry.register(definition);
     return new WorkflowRuntime({
       definitionRegistry,

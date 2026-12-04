@@ -208,7 +208,10 @@ class SendOrderToWarehouseCommand implements WorkflowCommand {
 
       return { ok: true, code: "SHIPPED" };
     } catch (err) {
-      return { ok: false, code: "WH_ERROR", message: String(err) };
+      // CommandResult is stored in history and can be served over REST: keep the
+      // raw error in server logs and return a fixed code and a safe message.
+      console.error("sendOrderToWarehouse failed", { orderId, err });
+      return { ok: false, code: "WH_ERROR", message: "Warehouse shipment failed" };
     }
   }
 }
@@ -281,15 +284,26 @@ export class OrderService {
 ### Use Without NestJS
 
 ```ts
-import { WorkflowRuntime, InMemoryDefinitionRegistry, InMemoryCommandRegistry } from "@duraflows/core";
+import {
+  WorkflowRuntime,
+  InMemoryDefinitionRegistry,
+  InMemoryCommandRegistry,
+  WorkflowValidator,
+  WorkflowCompiler,
+} from "@duraflows/core";
 import { pgWorkflowProviders } from "@duraflows/pg";
 import { Pool } from "pg";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = pgWorkflowProviders(pool);
 
-const definitionRegistry = new InMemoryDefinitionRegistry();
-definitionRegistry.register(orderWorkflow);
+// Without a validator and compiler, register() accepts an invalid definition
+// and the error only surfaces later, at createInstance.
+const definitionRegistry = new InMemoryDefinitionRegistry({
+  validator: new WorkflowValidator(),
+  compiler: new WorkflowCompiler(),
+});
+definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
 commandRegistry.register("sendOrderToWarehouse", new SendOrderToWarehouseCommand());

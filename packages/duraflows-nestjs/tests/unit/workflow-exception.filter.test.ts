@@ -12,6 +12,8 @@ import {
   WorkflowNotFoundError,
   DurableExecutionNotFoundError,
   DurableExecutionStateError,
+  DurableExecutionNotSupportedError,
+  IdempotencyNotSupportedError,
 } from "@duraflows/core";
 import { WorkflowExceptionFilter } from "../../src/filters/workflow-exception.filter.js";
 // Imported statically: a dynamic import of the whole entry point can exceed the 5s test timeout
@@ -70,6 +72,28 @@ describe("WorkflowExceptionFilter", () => {
     new WorkflowExceptionFilter().catch(error, host);
     expect(status).toHaveBeenCalledWith(409);
     expect(send).toHaveBeenCalledWith({ statusCode: 409, error: "Conflict", message: error.message });
+  });
+
+  // A missing optional capability is a deployment choice, not a server fault:
+  // answer 501 with a fixed message rather than an opaque, logged 500.
+  it.each([
+    ["DurableExecutionNotSupportedError", () => new DurableExecutionNotSupportedError(), "Durable execution"],
+    ["IdempotencyNotSupportedError", () => new IdempotencyNotSupportedError(), "Event idempotency"],
+  ] as const)("maps %s to 501 Not Implemented without logging", (_name, makeError, feature) => {
+    const { host, status, send } = mockHost();
+    const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    try {
+      new WorkflowExceptionFilter().catch(makeError(), host);
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(status).toHaveBeenCalledWith(501);
+    expect(send).toHaveBeenCalledWith({
+      statusCode: 501,
+      error: "Not Implemented",
+      message: `${feature} is not enabled on this server`,
+    });
   });
 
   it("maps InvalidEventError to 409", () => {
