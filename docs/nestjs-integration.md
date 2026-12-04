@@ -469,7 +469,7 @@ export class TimeoutScheduler {
 
 ## REST Controllers
 
-When `enableControllers: true` is set, four controllers are registered. All controller inputs are validated with DTOs using `class-validator` and `ValidationPipe` (`transform: true`, `whitelist: true`).
+When `enableControllers: true` is set, five controllers are registered. All controller inputs are validated with DTOs using `class-validator` and `ValidationPipe` (`transform: true`, `whitelist: true`).
 
 ### WorkflowInstanceController
 
@@ -610,9 +610,17 @@ Response:
 }
 ```
 
+### WorkflowExecutionController
+
+Registered with the other controllers; its routes need a persistence provider with durable execution enabled. See [Durable command progress](durable-execution.md#nestjs) for the routes. Enqueue (`POST /workflows/:workflowInstanceUuid/executions/:eventName`), inspect (`GET /workflows/executions/:executionUuid`), retry and cancel return a `DurableExecutionResponse`: the stored `DurableWorkflowExecution` without `leaseToken`, the internal fencing token that no public API accepts. `leaseUntil` and all other fields are kept; while `leaseUntil` is in the future, cancel returns 409. `POST /workflows/executions/process` returns `ProcessPendingExecutionsResult` (UUID lists). `WorkflowService.getExecution()` and the other in-process methods still return the full record.
+
+```ts
+import type { DurableExecutionResponse } from "@duraflows/nestjs";
+```
+
 ### Error Responses
 
-All four controllers apply `@UseFilters(WorkflowExceptionFilter)`, which maps domain errors thrown by the runtime to HTTP status codes instead of leaking a generic 500:
+All five controllers apply `@UseFilters(WorkflowExceptionFilter)`, which maps domain errors thrown by the runtime to HTTP status codes instead of leaking a generic 500:
 
 | Error class                                              | HTTP status                                                                                                       |
 | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
