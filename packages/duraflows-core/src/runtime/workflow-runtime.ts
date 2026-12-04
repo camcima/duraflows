@@ -63,6 +63,7 @@ import type { WorkflowObserver, StateEnterEvent, ObserverErrorHandler } from "..
 import { ObserverRegistry } from "./observer-registry.js";
 import { computeDefinitionHash } from "../util/definition-hash.js";
 import { assertNonNegativeSafeInteger, assertPositiveSafeInteger } from "../util/assert.js";
+import { assertIdempotencyIdentifier, assertStorableJson, assertStorableText } from "../util/storable-input.js";
 import { TimeoutRetryPolicy } from "./timeout-retry-policy.js";
 import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
 import { DefinitionResolver } from "./definition-resolver.js";
@@ -364,6 +365,11 @@ export class WorkflowRuntime {
   }
 
   async createInstance(input: CreateWorkflowInstanceInput): Promise<WorkflowInstance> {
+    // Persisted to jsonb (context and metadata on the instance row, triggerMetadata on onEnter
+    // history); reject what PostgreSQL cannot store before any write or onEnter command.
+    for (const field of ["context", "metadata", "triggerMetadata"] as const) {
+      assertStorableJson(input[field] ?? {}, field);
+    }
     await this.initialize();
     const { definition } = this.definitionResolver.forNewInstance(input.workflowName);
 
@@ -480,6 +486,10 @@ export class WorkflowRuntime {
     // Keep a keyed request's identity stable across awaits and command calls.
     if (input.idempotencyKey !== undefined) input = { ...input };
     this.validateIdempotency(input);
+    // Both are persisted (eventName to text columns, triggerMetadata to jsonb history) only after
+    // the idempotency reservation and the commands; reject what PostgreSQL cannot store up front.
+    assertStorableText(input.eventName, "eventName");
+    assertStorableJson(input.triggerMetadata ?? {}, "triggerMetadata");
     await this.initialize();
 
     return this.runWithObservers(async (eventsToFire) => {
@@ -617,19 +627,7 @@ export class WorkflowRuntime {
 
   private validateIdempotency(input: TriggerWorkflowEventInput): void {
     for (const field of ["idempotencyKey", "idempotencyFingerprint"] as const) {
-      const value = input[field];
-      if (value === undefined) continue;
-      if (
-        typeof value !== "string" ||
-        !value.trim() ||
-        value.includes("\0") ||
-        Buffer.byteLength(value, "utf8") > 256 ||
-        Buffer.from(value, "utf8").toString("utf8") !== value
-      ) {
-        throw new InvalidArgumentError(
-          `${field} must be a nonblank valid Unicode string of at most 256 UTF-8 bytes without NUL`,
-        );
-      }
+      if (input[field] !== undefined) assertIdempotencyIdentifier(input[field], field);
     }
     if (input.idempotencyFingerprint !== undefined && input.idempotencyKey === undefined) {
       throw new InvalidArgumentError("idempotencyFingerprint requires idempotencyKey");

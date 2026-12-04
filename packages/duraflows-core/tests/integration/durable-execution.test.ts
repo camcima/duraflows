@@ -255,7 +255,7 @@ describe("durable command execution", () => {
     async (subject) => {
       await expect(
         runtime.enqueueEvent({ workflowInstanceUuid: uuid, eventName: "note", idempotencyKey: "key", subject }),
-      ).rejects.toThrow("Durable inputs");
+      ).rejects.toThrow(/^subject must (be a JSON value|contain only plain JSON objects)$/);
     },
   );
 
@@ -387,7 +387,7 @@ describe("durable command execution", () => {
 
   it("validates identity, missing instances, invalid events and operator actions", async () => {
     for (const key of ["", " ", "é".repeat(129), "\0", "\ud800"])
-      await expect(enqueue("note", key)).rejects.toThrow("Durable keys");
+      await expect(enqueue("note", key)).rejects.toThrow("idempotencyKey must be a nonblank valid Unicode string");
     await expect(enqueue("missing")).rejects.toThrow("not available");
     await expect(
       runtime.enqueueEvent({ workflowInstanceUuid: "missing", eventName: "note", idempotencyKey: "key" }),

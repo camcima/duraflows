@@ -4,6 +4,7 @@ import {
   InMemoryDefinitionRegistry,
   InMemoryCommandRegistry,
   IdempotencyInProgressError,
+  InvalidArgumentError,
 } from "../../src/index.js";
 import type { WorkflowPersistenceProvider, CommandResult } from "../../src/index.js";
 import { runIdempotencyStoreConformance } from "../../src/testing/index.js";
@@ -163,6 +164,52 @@ export function runDatabaseIdempotencyCases(label: string, providers: () => Work
         expect(first.commandResults[0].metadata!.at).toBe("2026-10-03T00:00:00.000Z");
       }
       expect(work).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // PostgreSQL rejects NUL in text and jsonb, and a lone surrogate in jsonb. Input it cannot store
+  // must be refused before the idempotency reservation and before any command's side effects.
+  describe(`${label} input PostgreSQL cannot store`, () => {
+    it.each([
+      ["a NUL", { note: "a\u0000b" }],
+      ["a lone surrogate key", { ["\ud800"]: 1 }],
+    ])("rejects triggerMetadata with %s before a command runs", async (_label, triggerMetadata) => {
+      const { p, runtime, work, observe } = build();
+      const uuid = (await runtime.createInstance({ workflowName: "database-idempotency" })).uuid;
+      observe.mockClear();
+      const input = { workflowInstanceUuid: uuid, eventName: "submit", idempotencyKey: "unstorable" };
+      for (const keyed of [input, { ...input, idempotencyKey: undefined }]) {
+        await expect(runtime.triggerEvent({ ...keyed, triggerMetadata })).rejects.toBeInstanceOf(InvalidArgumentError);
+      }
+      expect(work).not.toHaveBeenCalled();
+      expect(observe).not.toHaveBeenCalled();
+      expect(await runtime.getHistory(uuid)).toHaveLength(0);
+      expect((await runtime.getInstance(uuid))!.currentState).toBe("new");
+      await p.transactionRunner.runInTransaction(async () => {
+        expect(await p.idempotencyStore!.find(uuid, input.idempotencyKey)).toBeNull();
+      });
+      // The key stays usable for a corrected request.
+      expect((await runtime.triggerEvent({ ...input, triggerMetadata: { note: "ab" } })).outcome).toBe("success");
+      expect(work).toHaveBeenCalledOnce();
+    });
+
+    it("rejects a NUL in a keyed eventName with InvalidArgumentError, not a database error", async () => {
+      const { runtime, work } = build();
+      const uuid = (await runtime.createInstance({ workflowName: "database-idempotency" })).uuid;
+      await expect(
+        runtime.triggerEvent({ workflowInstanceUuid: uuid, eventName: "sub\u0000mit", idempotencyKey: "nul-event" }),
+      ).rejects.toBeInstanceOf(InvalidArgumentError);
+      expect(work).not.toHaveBeenCalled();
+    });
+
+    it("rejects unstorable createInstance context and metadata before writing", async () => {
+      const { runtime } = build();
+      await expect(
+        runtime.createInstance({ workflowName: "database-idempotency", context: { note: "a\u0000b" } }),
+      ).rejects.toBeInstanceOf(InvalidArgumentError);
+      await expect(
+        runtime.createInstance({ workflowName: "database-idempotency", metadata: { note: "\udfff" } }),
+      ).rejects.toBeInstanceOf(InvalidArgumentError);
     });
   });
 

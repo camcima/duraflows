@@ -27,6 +27,7 @@ import { WorkflowCompiler } from "../compilation/workflow-compiler.js";
 import { TimeoutResolver } from "../execution/timeout-resolver.js";
 import { deepFreeze } from "../util/deep-freeze.js";
 import { assertPositiveSafeInteger } from "../util/assert.js";
+import { assertIdempotencyIdentifier, assertJsonValue } from "../util/storable-input.js";
 import { buildStateEnterEvent } from "./state-enter-event.js";
 import { referencedNames } from "./definition-executability.js";
 import {
@@ -69,42 +70,10 @@ function subjectSnapshot(subject: unknown): unknown {
   return subject === undefined ? undefined : deepFreeze(snapshot(subject));
 }
 
-// Reject lossy inputs rather than silently dropping functions, undefined, Dates or class state.
-function assertJson(value: unknown, ancestors = new Set<object>()): void {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  )
-    return;
-  if (typeof value !== "object" || ancestors.has(value))
-    throw new InvalidArgumentError("Durable inputs must be JSON values");
-  const prototype: unknown = Object.getPrototypeOf(value);
-  if (!Array.isArray(value) && prototype !== null && Object.getPrototypeOf(prototype) !== null)
-    throw new InvalidArgumentError("Durable inputs must be plain JSON objects");
-  ancestors.add(value);
-  for (const item of Array.isArray(value) ? value : Object.values(value)) assertJson(item, ancestors);
-  ancestors.delete(value);
-}
-
 function identity(input: EnqueueWorkflowEventInput): void {
-  for (const value of [
-    input.idempotencyKey,
-    ...(input.idempotencyFingerprint === undefined ? [] : [input.idempotencyFingerprint]),
-  ]) {
-    if (
-      typeof value !== "string" ||
-      !value.trim() ||
-      value.includes("\0") ||
-      Buffer.byteLength(value) > 256 ||
-      Buffer.from(value).toString() !== value
-    ) {
-      throw new InvalidArgumentError(
-        "Durable keys/fingerprints must be nonblank valid Unicode strings of at most 256 UTF-8 bytes without NUL",
-      );
-    }
-  }
+  assertIdempotencyIdentifier(input.idempotencyKey, "idempotencyKey");
+  if (input.idempotencyFingerprint !== undefined)
+    assertIdempotencyIdentifier(input.idempotencyFingerprint, "idempotencyFingerprint");
 }
 
 function transitionUuid(uuid: string, hop: number): string {
@@ -197,8 +166,10 @@ export class DurableExecutionRunner {
 
   async enqueue(input: EnqueueWorkflowEventInput): Promise<DurableWorkflowExecution> {
     identity(input);
-    assertJson(input.subject ?? null);
-    assertJson(input.triggerMetadata ?? {});
+    // Reject lossy inputs rather than silently dropping functions, undefined, Dates or class state,
+    // and strings jsonb cannot store, before anything is written.
+    assertJsonValue(input.subject ?? null, "subject");
+    assertJsonValue(input.triggerMetadata ?? {}, "triggerMetadata");
     input = snapshot(input);
     await this.deps.initialize();
     return this.deps.runWithObservers(async () => {
