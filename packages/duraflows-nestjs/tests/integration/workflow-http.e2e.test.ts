@@ -159,14 +159,14 @@ describe("WorkflowModule REST controllers over HTTP (platform-express)", () => {
       );
     });
 
-    it("maps an unmapped WorkflowError to a sanitized 500", async () => {
+    it("maps an unknown workflow name to 404 Not Found", async () => {
       const result = await call("POST", "/workflows", { workflowName: "does-not-exist" });
 
-      expect(result.status).toBe(500);
+      expect(result.status).toBe(404);
       expect(result.body).toEqual({
-        statusCode: 500,
-        error: "Internal Server Error",
-        message: "Internal server error",
+        statusCode: 404,
+        error: "Not Found",
+        message: 'Workflow "does-not-exist": Workflow not found in registry',
       });
     });
   });

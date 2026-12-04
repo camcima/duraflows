@@ -10,7 +10,10 @@ The workflow runtime defines a hierarchy of error classes that represent differe
 classDiagram
     Error <|-- WorkflowError
     WorkflowError <|-- WorkflowDefinitionError
+    WorkflowDefinitionError <|-- WorkflowNotFoundError
     WorkflowError <|-- InvalidArgumentError
+    InvalidArgumentError <|-- DurableExecutionNotFoundError
+    InvalidArgumentError <|-- DurableExecutionStateError
     WorkflowError <|-- WorkflowInstanceNotFoundError
     WorkflowError <|-- InvalidEventError
     WorkflowError <|-- IncompatibleDefinitionError
@@ -74,7 +77,7 @@ class WorkflowDefinitionError extends WorkflowError {
 - Registering a duplicate workflow name via `InMemoryDefinitionRegistry.register()`
 - Validation failure during `register()` (e.g., invalid state references, missing target states, unknown command names, a `version` that isn't a positive safe integer)
 - Compilation failure during `register()` (e.g., non-existent target/error state in finita process)
-- Looking up a workflow that doesn't exist in the registry (via `get()`)
+- Looking up a workflow that doesn't exist in the registry (via `get()`) — thrown as the subclass `WorkflowNotFoundError`, so `instanceof WorkflowDefinitionError` still matches. In `@duraflows/nestjs`, `WorkflowExceptionFilter` maps `WorkflowNotFoundError` to **404 Not Found** (an unknown `workflowName` in a request is a client error), while every other `WorkflowDefinitionError` stays a sanitized 500
 - `initialize()` finding that a known `(workflowName, version)` pair's stored content hash differs from the registered definition's — i.e., the definition's content changed without its `version` being bumped. _(v7.2.0)_ The same check also runs when an instance is stamped with the registered version — inside `createInstance()`'s transaction, and when a legacy or `"latest"`-policy instance adopts the latest version in `triggerEvent()` or the timeout sweep — so `createInstance()` and `triggerEvent()` can throw it too, not only `initialize()`. The timeout sweep doesn't throw it: it catches it like any other per-instance failure (the instance lands in `failed` and goes through retry/parking), and a migration whose `toVersion` is the registered version reports it in that instance's `result.failed` entry
 - _(v7.2.0)_ `migrateInstances()` finding that the target version's stored snapshot differs from the copy the call loaded (`stored version <v> differs from the copy loaded earlier ...`) — reported per instance in `result.failed`, not thrown
 - `initialize()`'s startup executability check (`onUnresolvable: "fail"`, the default): a stored definition version that still has active instances references a command or guard that is not registered, or its snapshot is structurally invalid
@@ -556,6 +559,15 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
   }
 }
 ```
+
+## Durable execution control errors
+
+`retryExecution()` and `cancelExecution()` throw two `InvalidArgumentError` subclasses, so existing `instanceof InvalidArgumentError` handlers keep matching:
+
+| Error                           | Meaning                                                                                                                                                | REST status |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `DurableExecutionNotFoundError` | No execution has the given UUID (`executionUuid`); message `Durable execution not found`                                                               | 404         |
+| `DurableExecutionStateError`    | The execution's `status` does not allow the action: retrying one that is not parked, or cancelling one that is completed, cancelled or actively leased | 409         |
 
 ## Idempotency errors
 

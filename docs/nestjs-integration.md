@@ -606,13 +606,20 @@ Response:
 
 All four controllers apply `@UseFilters(WorkflowExceptionFilter)`, which maps domain errors thrown by the runtime to HTTP status codes instead of leaking a generic 500:
 
-| Error class                     | HTTP status                                                                                                       |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `WorkflowInstanceNotFoundError` | 404 Not Found                                                                                                     |
-| `InvalidEventError`             | 409 Conflict                                                                                                      |
-| `IncompatibleDefinitionError`   | 409 Conflict (same as `InvalidEventError` -- both mean the instance's state doesn't fit the governing definition) |
-| `InvalidArgumentError`          | 400 Bad Request                                                                                                   |
-| Any other `WorkflowError`       | 500 Internal Server Error (sanitized message; original cause logged server-side)                                  |
+| Error class                                              | HTTP status                                                                                                       |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `WorkflowInstanceNotFoundError`                          | 404 Not Found                                                                                                     |
+| `WorkflowNotFoundError`                                  | 404 Not Found (unknown `workflowName`)                                                                            |
+| `DurableExecutionNotFoundError`                          | 404 Not Found (retry/cancel of an unknown execution, matching `GET`)                                              |
+| `InvalidEventError`                                      | 409 Conflict                                                                                                      |
+| `IncompatibleDefinitionError`                            | 409 Conflict (same as `InvalidEventError` -- both mean the instance's state doesn't fit the governing definition) |
+| `IdempotencyConflictError`, `IdempotencyInProgressError` | 409 Conflict                                                                                                      |
+| `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`   | 409 Conflict                                                                                                      |
+| `DurableExecutionStateError`                             | 409 Conflict (retry of a non-parked execution; cancel of a completed or actively leased one)                      |
+| `InvalidArgumentError`                                   | 400 Bad Request                                                                                                   |
+| Any other `WorkflowError`                                | 500 Internal Server Error (sanitized message; original cause logged server-side)                                  |
+
+On the 500 path the filter logs the message and the stack's `<name>: <message>` head with control characters (CR, LF, other C0/C1 controls, U+2028/U+2029) escaped as `\uXXXX`, and caps the logged message at 2,000 characters, so error text that carries request data cannot forge log lines in a plain-text logger.
 
 ## Injection Tokens
 

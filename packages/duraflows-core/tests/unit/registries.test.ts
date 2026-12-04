@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { WorkflowDefinition, CommandResult, WorkflowExecutionContext, WorkflowGuard } from "../../src/index.js";
-import { WorkflowError, WorkflowDefinitionError } from "../../src/errors/index.js";
+import { WorkflowError, WorkflowDefinitionError, WorkflowNotFoundError } from "../../src/errors/index.js";
 import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
 import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
 import { InMemoryGuardRegistry } from "../../src/registry/guard-registry.js";
@@ -117,6 +117,23 @@ describe("InMemoryDefinitionRegistry", () => {
     const registry = new InMemoryDefinitionRegistry();
     registry.register(minimalDefinition);
     expect(registry.get("test-wf")).toEqual(minimalDefinition);
+  });
+
+  it("get() of an unregistered name throws WorkflowNotFoundError, a WorkflowDefinitionError", () => {
+    const registry = new InMemoryDefinitionRegistry();
+    let thrown: unknown;
+    try {
+      registry.get("missing");
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(WorkflowNotFoundError);
+    expect(thrown).toBeInstanceOf(WorkflowDefinitionError);
+    expect(thrown).toMatchObject({
+      name: "WorkflowNotFoundError",
+      workflowName: "missing",
+      message: 'Workflow "missing": Workflow not found in registry',
+    });
   });
 
   it("has() returns true for registered definition", () => {

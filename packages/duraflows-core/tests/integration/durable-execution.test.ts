@@ -6,6 +6,9 @@ import {
   WorkflowInstanceBusyError,
   IdempotencyConflictError,
   DurableExecutionNotSupportedError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
+  InvalidArgumentError,
 } from "../../src/index.js";
 import type { WorkflowDefinition, WorkflowCommand, DurableExecutionOptions } from "../../src/index.js";
 import { createInMemoryPersistence, InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
@@ -389,14 +392,26 @@ describe("durable command execution", () => {
     await expect(
       runtime.enqueueEvent({ workflowInstanceUuid: "missing", eventName: "note", idempotencyKey: "key" }),
     ).rejects.toThrow("not found");
-    await expect(runtime.retryExecution("missing")).rejects.toThrow("not found");
+    // Subclasses of InvalidArgumentError, so hosts that already catch it keep working.
+    for (const control of [runtime.retryExecution, runtime.cancelExecution]) {
+      const missing = control.call(runtime, "missing");
+      await expect(missing).rejects.toThrow(DurableExecutionNotFoundError);
+      await expect(missing).rejects.toThrow(InvalidArgumentError);
+      await expect(missing).rejects.toMatchObject({ executionUuid: "missing", message: "Durable execution not found" });
+    }
     const e = await enqueue("note");
-    await expect(runtime.retryExecution(e.uuid)).rejects.toThrow("Only parked");
+    const notParked = runtime.retryExecution(e.uuid);
+    await expect(notParked).rejects.toThrow(DurableExecutionStateError);
+    await expect(notParked).rejects.toThrow(InvalidArgumentError);
+    await expect(notParked).rejects.toMatchObject({ executionUuid: e.uuid, status: "pending" });
+    await expect(notParked).rejects.toThrow("Only parked");
     charge.mockImplementation(async () => {
+      await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow(DurableExecutionStateError);
       await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow("actively leased");
       return { ok: true };
     });
     await runtime.processPendingExecutions();
+    await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow(DurableExecutionStateError);
     await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow("completed");
   });
 
