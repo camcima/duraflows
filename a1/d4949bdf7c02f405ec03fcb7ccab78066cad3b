@@ -1,0 +1,69 @@
+packages/duraflows-core/tests/integration/workflow-runtime-executability.test.ts
+  s_62bc3e687051b8::t_15971c2e306141 215,218
+  s_62bc3e687051b8::t_26dd4c45f3485d 212-214,216-217,219-240,246-255,261-281,287-293,295-299,302-307
+  s_62bc3e687051b8::t_de114ea11b7dfc 294,300-301
+  s_62bc3e687051b8::t_6f0fabf39ef4a7 241-245,256-260,282-286
+packages/duraflows-core/tests/unit/timeout-retry-policy.test.ts
+  s_62bc3e687051b8::t_1281871395075a 82,88,90-93,95-97,99-109
+  s_62bc3e687051b8::t_8804593ffb404f 89,94,98
+  s_62bc3e687051b8::t_6f0fabf39ef4a7 83-87
+packages/duraflows-core/src/index.ts
+  s_62bc3e687051b8::t_9f71b8d4115e5c 79
+packages/duraflows-core/src/execution/timeout-resolver.ts
+  s_62bc3e687051b8::t_6a06a8d07ec213 2-3,10,13-22
+packages/duraflows-core/tests/unit/timeout-resolver.test.ts
+  s_62bc3e687051b8::t_3a164e14605431 4
+  s_62bc3e687051b8::t_e81883dcaed1b7 124-145
+packages/duraflows-core/tests/unit/workflow-validator.test.ts
+  s_62bc3e687051b8::t_5b9761ea13b00c 2,315-408,421-457
+  s_62bc3e687051b8::t_6f0fabf39ef4a7 409-420
+  s_62bc3e687051b8::t_50da42577578ba 458
+packages/duraflows-core/tests/unit/registries.test.ts
+  s_62bc3e687051b8::t_c2d2e84d66c80a 354-381
+references/api-reference.md
+  s_62bc3e687051b8::t_4a69de70f49387 133,607,837,841-842,847,854,1207,1227
+  s_62bc3e687051b8::t_5b468d0abb60db 20-22
+  s_62bc3e687051b8::t_d298e52ec821c6 517
+packages/duraflows-core/tests/unit/definition-executability.test.ts
+  s_62bc3e687051b8::t_5c09fb793a9813 30-49,53-61
+  s_62bc3e687051b8::t_6f0fabf39ef4a7 50-52
+docs/workflow-definitions.md
+  s_62bc3e687051b8::t_b90e2e82852f7d 830-838,961-962,965,967,971-978
+docs/error-handling.md
+  s_62bc3e687051b8::t_bcce2506e9d2d0 46,79,84-85,133,141
+packages/duraflows-core/src/types/definition.ts
+  s_62bc3e687051b8::t_9f71b8d4115e5c 60-65
+packages/duraflows-core/src/runtime/timeout-retry-policy.ts
+  s_62bc3e687051b8::t_8804593ffb404f 4,10-11,25-26,54-62
+  s_62bc3e687051b8::t_6311aa99e544c1 63-64
+packages/duraflows-core/src/util/duration.ts
+  s_62bc3e687051b8::t_29e9ed479aa20e 1-21
+packages/duraflows-core/src/validation/workflow-validator.ts
+  s_62bc3e687051b8::t_230d6274543acd 1-9,36-45,51-61,77-82,85-89,91,94,98,101,105,108-112,118-119,127-132,156,176,191-196,199,218-249,253-254,256-257,301-302,325-328
+docs/core-runtime.md
+  s_62bc3e687051b8::t_bcce2506e9d2d0 88-89,368
+  s_62bc3e687051b8::t_badf00b3a1de5e 32
+  s_62bc3e687051b8::t_6ebaa1339c40ad 369
+packages/duraflows-core/tests/unit/definition-resolver.test.ts
+  s_62bc3e687051b8::t_fb4c32f0c1f028 192-208
+packages/duraflows-core/src/types/runtime.ts
+  s_62bc3e687051b8::t_9f71b8d4115e5c 52-55,57-61
+packages/duraflows-core/src/runtime/definition-executability.ts
+  s_62bc3e687051b8::t_a08c1dfaa29021 8-25,30-31,34-35,39-42,46-50,52,103-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a1d4949bdf7c02f405ec03fcb7ccab78066cad3b",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
