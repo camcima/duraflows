@@ -957,7 +957,7 @@ export class MyCommand implements WorkflowCommandInterface {
 }
 ```
 
-Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed. Resolved by the provider's DI token, so `{ provide: "MY_CMD", useClass: MyCommand }` works; `useExisting` aliases are not double-counted; `useFactory` providers are not supported.
+Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed. Resolved by the provider's DI token, so `{ provide: "MY_CMD", useClass: MyCommand }` works; `useExisting` aliases are not double-counted; `useFactory` providers are not supported. Applies `@Injectable()` only when the class has no `@Injectable` of its own, so an explicit `@Injectable({ scope })` keeps its options in either decorator order. Commands must be singleton-scoped: resolving a TRANSIENT or REQUEST-scoped one throws `WorkflowError` (in 8.0.0 and earlier, `@WorkflowCommand` written above `@Injectable({ scope })` silently made it a singleton).
 
 ### WorkflowService
 

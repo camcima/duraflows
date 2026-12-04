@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { describe, it, expect } from "vitest";
 import { Test } from "@nestjs/testing";
-import { Injectable } from "@nestjs/common";
+import { Injectable, Scope } from "@nestjs/common";
 import {
   WorkflowModule,
   WorkflowCommand,
@@ -362,6 +362,66 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
 
     const registry = moduleRef.get<DefinitionRegistryType>(WORKFLOW_DEFINITION_REGISTRY);
     expect(registry.has("decorated-wf")).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Combining @WorkflowCommand with an explicit @Injectable({ scope })
+// ---------------------------------------------------------------------------
+
+// Class decorators run bottom-up: here `@Injectable` runs first and
+// `@WorkflowCommand` second.
+@WorkflowCommand("scoped-above")
+@Injectable({ scope: Scope.TRANSIENT })
+class CommandAboveInjectable implements WorkflowCommandInterface {
+  async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
+    return { ok: true };
+  }
+}
+
+@Injectable({ scope: Scope.TRANSIENT })
+@WorkflowCommand("scoped-below")
+class CommandBelowInjectable implements WorkflowCommandInterface {
+  async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
+    return { ok: true };
+  }
+}
+
+describe("@WorkflowCommand combined with @Injectable({ scope })", () => {
+  it.each([
+    ["@WorkflowCommand above @Injectable", "scoped-above", CommandAboveInjectable],
+    ["@WorkflowCommand below @Injectable", "scoped-below", CommandBelowInjectable],
+  ] as const)("keeps the TRANSIENT scope so the registry rejects the command (%s)", async (_label, name, cls) => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [WorkflowModule.forRoot({ workflows: [], persistence: stubPersistence, clock: fixedClock })],
+      providers: [cls],
+    }).compile();
+
+    const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
+    expect(registry.has(name)).toBe(true);
+    // Scoped commands are unsupported: the loud singleton-scope error, never a
+    // silently shared instance.
+    expect(() => registry.get(name)).toThrow(WorkflowError);
+    expect(() => registry.get(name)).toThrow(/must be singleton-scoped/);
+  });
+
+  it("still resolves a plain @WorkflowCommand class as a singleton", async () => {
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        WorkflowModule.forRoot({
+          workflows: [workflowWithDecoratedCommands],
+          persistence: stubPersistence,
+          clock: fixedClock,
+        }),
+      ],
+      providers: [DecoratedApproveCommand],
+    }).compile();
+
+    const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
+    const first = registry.get("decorated-approve");
+    expect(first).toBeInstanceOf(DecoratedApproveCommand);
+    expect(registry.get("decorated-approve")).toBe(first);
+    expect(moduleRef.get(DecoratedApproveCommand)).toBe(first);
   });
 });
 

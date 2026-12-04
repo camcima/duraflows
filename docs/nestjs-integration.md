@@ -51,7 +51,7 @@ export class ChargePaymentCommand implements WorkflowCommandInterface {
 
 The decorator:
 
-- Applies `@Injectable()` automatically -- you do not need both decorators
+- Applies `@Injectable()` automatically -- you do not need both decorators. If the class already has its own `@Injectable(...)`, the decorator leaves it alone in either order, so its options (such as `scope`) are kept
 - Associates the class with the command name string used in workflow definitions
 - Is discovered at module initialization via NestJS `DiscoveryService`
 
@@ -79,6 +79,8 @@ providers: [{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }],
 ```
 
 A `useExisting` alias is not counted as a second registration: the provider it points to is the one discovered. Each command name must still map to exactly one provider, so listing both `ChargePaymentCommand` and `{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }` (two separate instances) fails startup with a duplicate-name error. `useFactory` and `useValue` providers are not supported: Nest only knows a factory's class once the factory has run, which may be after discovery, and whether a `useValue` instance is discovered depends on the NestJS major version, so prefer `useClass`.
+
+Commands must be singleton-scoped (the default). A command class marked `@Injectable({ scope: Scope.TRANSIENT })` or `Scope.REQUEST` still registers, but resolving it when a transition runs throws a `WorkflowError` saying that workflow command providers must be singleton-scoped. That holds whichever way round you stack `@WorkflowCommand` and `@Injectable`. In 8.0.0 and earlier, writing `@WorkflowCommand` above `@Injectable({ scope })` silently dropped the scope and turned the command into a singleton.
 
 ### Mixed Mode
 
