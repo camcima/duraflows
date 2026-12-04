@@ -11,7 +11,7 @@
 [![npm version](https://img.shields.io/npm/v/@duraflows/core)](https://www.npmjs.com/package/@duraflows/core)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%2B-blue.svg)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-22%2B-green.svg)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-green.svg)](https://nodejs.org/)
 [![CodeQL](https://github.com/camcima/duraflows/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/camcima/duraflows/actions/workflows/codeql.yml)
 
 </div>
@@ -60,6 +60,10 @@ pnpm add @duraflows/kysely kysely pg  # kysely query builder (pg = your Postgres
 # NestJS integration (if using NestJS)
 pnpm add @duraflows/nestjs
 ```
+
+The packages are ESM-only and need Node.js 22.12+. CommonJS apps, including the default NestJS setup, `require()` them through Node's `require(esm)`.
+
+**Upgrading to 8.0.0:** the CommonJS build is gone, and `engines.node` is now `>=22.12` (7.x allowed Node.js 20). The API is unchanged. Read [Upgrading to 8.0.0](docs/getting-started.md#upgrading-to-800-esm-only-packages) for CommonJS apps, TypeScript `module` settings and Jest.
 
 ## Quick Example
 

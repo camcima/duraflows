@@ -4,7 +4,7 @@ Thanks for your interest in contributing! This guide covers everything you need 
 
 ## Prerequisites
 
-- Node.js 22+
+- Node.js 22.12+
 - pnpm 9.15+ (the repo pins `pnpm@9.15.0` via the `packageManager` field; Corepack will fetch it automatically)
 - Docker (optional — only needed to run the adapter integration tests locally; set `DATABASE_URL` to point at a PostgreSQL 13+ instance and run `pnpm vitest run packages/duraflows-pg/tests/integration packages/duraflows-kysely/tests/integration`. Without `DATABASE_URL` these suites are skipped.)
 
@@ -74,7 +74,7 @@ pnpm test
 
 ### NestJS versions
 
-`@duraflows/nestjs` supports NestJS 11 and 12. The lockfile tracks NestJS 12; CI's `nestjs-compat` job also re-resolves NestJS 11 and runs the package tests plus a smoke test of the packed `dist` (CommonJS and ESM). If you change `packages/duraflows-nestjs`, check NestJS 11 locally too, without committing the resulting `package.json`/lockfile changes:
+`@duraflows/nestjs` supports NestJS 11 and 12. The lockfile tracks NestJS 12; CI's `nestjs-compat` job also re-resolves NestJS 11 and runs the package tests plus a smoke test of the packed `dist`, loaded through both `require()` (Node's `require(esm)`) and `import`. If you change `packages/duraflows-nestjs`, check NestJS 11 locally too, without committing the resulting `package.json`/lockfile changes:
 
 ```bash
 pnpm --filter @duraflows/nestjs add -D "@nestjs/common@^11" "@nestjs/core@^11" "@nestjs/testing@^11" "@nestjs/platform-express@^11"

@@ -19,10 +19,10 @@ export const kyselyTransactionScopes = new ScopedTransactionContext<Kysely<Workf
  * Runs one fixed SQL statement (a savepoint command) on `trx`.
  *
  * `Transaction` has no savepoint API in kysely 0.29 (only `ControlledTransaction`
- * does), and this package imports kysely for types only, since kysely is
- * ESM-only and a runtime import would break the CommonJS build. So the
- * statement is handed to `executeQuery` as a compiled query built by hand,
- * shaped exactly like `CompiledQuery.raw(sql)`. `sql` is always an internally
+ * does), and this package imports kysely for types only, building every query
+ * through the caller's own Kysely instance. So the statement is handed to
+ * `executeQuery` as a compiled query built by hand, shaped exactly like
+ * `CompiledQuery.raw(sql)`. `sql` is always an internally
  * generated `SAVEPOINT` / `RELEASE` / `ROLLBACK TO` statement, never user input.
  */
 function executeRawStatement(trx: WorkflowTransaction, sql: string): Promise<unknown> {
