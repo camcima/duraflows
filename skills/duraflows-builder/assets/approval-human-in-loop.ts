@@ -17,6 +17,11 @@
  * - Timeout escalation auto-triggers after 48 hours of inactivity
  * - triggerMetadata tracks who performed each action (stored in history)
  * - Context accumulates revision history
+ * - Notifications are `bestEffort: true`: a failed notification is recorded as
+ *   `{ ok: false }` in history without blocking the human decision it accompanies
+ * - CommandResult is stored in history and returned verbatim by the optional NestJS
+ *   REST controllers, so failures carry a fixed code and a non-sensitive message; the
+ *   raw error is logged server-side (swap console.error for your logger)
  */
 
 import type { WorkflowDefinition, WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
@@ -126,7 +131,11 @@ export const approvalWorkflow: WorkflowDefinition = {
 // 2. Example Command Implementations
 // ---------------------------------------------------------------------------
 
+// Notification failure shouldn't block the workflow: bestEffort records the
+// { ok: false } result in history and lets the transition continue.
 export class NotifyReviewersCommand implements WorkflowCommand {
+  readonly bestEffort = true;
+
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const documentId = ctx.metadata.documentId as string;
     const reviewers = ctx.context.reviewers as string[];
@@ -140,8 +149,8 @@ export class NotifyReviewersCommand implements WorkflowCommand {
       ctx.context.lastNotifiedAt = ctx.now.toISOString();
       return { ok: true, code: "REVIEWERS_NOTIFIED" };
     } catch (err) {
-      // Notification failure shouldn't block the workflow
-      return { ok: true, code: "NOTIFICATION_SKIPPED", message: String(err) };
+      console.error("notifyReviewers failed", { documentId, err });
+      return { ok: false, code: "REVIEWER_NOTIFICATION_FAILED", message: "Reviewer notification failed" };
     }
   }
 }
@@ -182,6 +191,8 @@ export class IncrementRevisionCommand implements WorkflowCommand {
 }
 
 export class NotifyEscalationCommand implements WorkflowCommand {
+  readonly bestEffort = true;
+
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const documentId = ctx.metadata.documentId as string;
 
@@ -195,7 +206,8 @@ export class NotifyEscalationCommand implements WorkflowCommand {
       ctx.context.escalatedAt = ctx.now.toISOString();
       return { ok: true, code: "ESCALATION_NOTIFIED" };
     } catch (err) {
-      return { ok: true, code: "ESCALATION_NOTIFICATION_SKIPPED", message: String(err) };
+      console.error("notifyEscalation failed", { documentId, err });
+      return { ok: false, code: "ESCALATION_NOTIFICATION_FAILED", message: "Escalation notification failed" };
     }
   }
 }
@@ -209,7 +221,8 @@ export class PublishDocumentCommand implements WorkflowCommand {
       ctx.context.publishedAt = ctx.now.toISOString();
       return { ok: true, code: "PUBLISHED" };
     } catch (err) {
-      return { ok: false, code: "PUBLISH_FAILED", message: String(err) };
+      console.error("publishDocument failed", { documentId, err });
+      return { ok: false, code: "PUBLISH_FAILED", message: "Document publishing failed" };
     }
   }
 }
