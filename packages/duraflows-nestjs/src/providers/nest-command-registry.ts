@@ -1,5 +1,5 @@
 import type { ModuleRef } from "@nestjs/core";
-import type { Type } from "@nestjs/common";
+import type { InjectionToken, Type } from "@nestjs/common";
 import type { WorkflowCommandRegistry, WorkflowCommand } from "@duraflows/core";
 import { WorkflowError } from "@duraflows/core";
 
@@ -8,28 +8,41 @@ export interface WorkflowCommandRegistration {
   useClass: Type<WorkflowCommand>;
 }
 
+/**
+ * Binds a command name to an existing provider by its DI token. This is what
+ * `@WorkflowCommand` discovery produces: the token is the class for a plain
+ * `providers: [Cmd]` entry, but the custom token (e.g. `"SHIP_CMD"`) for
+ * `{ provide: "SHIP_CMD", useClass: Cmd }`, which the class cannot resolve.
+ */
+export interface WorkflowCommandTokenRegistration {
+  name: string;
+  token: InjectionToken;
+}
+
 export class NestCommandRegistry implements WorkflowCommandRegistry {
-  private readonly registrations = new Map<string, Type<WorkflowCommand>>();
+  private readonly registrations = new Map<string, InjectionToken>();
 
   constructor(
     private readonly moduleRef: ModuleRef,
-    registrations: WorkflowCommandRegistration[] = [],
+    registrations: ReadonlyArray<WorkflowCommandRegistration | WorkflowCommandTokenRegistration> = [],
   ) {
     for (const reg of registrations) {
       if (this.registrations.has(reg.name)) {
         throw new WorkflowError(`Command "${reg.name}" is already registered`);
       }
-      this.registrations.set(reg.name, reg.useClass);
+      // An explicit registration's class doubles as its provider token: the
+      // module adds `useClass` to its providers as-is.
+      this.registrations.set(reg.name, "token" in reg ? reg.token : reg.useClass);
     }
   }
 
   get(name: string): WorkflowCommand {
-    const cls = this.registrations.get(name);
-    if (!cls) {
+    const token = this.registrations.get(name);
+    if (token === undefined) {
       throw new WorkflowError(`Command "${name}" not found in registry`);
     }
     try {
-      return this.moduleRef.get(cls, { strict: false });
+      return this.moduleRef.get<WorkflowCommand>(token, { strict: false });
     } catch (error) {
       // `ModuleRef.get()` fails for many reasons — a missing provider, a
       // circular dependency, a throwing constructor — not only unsupported

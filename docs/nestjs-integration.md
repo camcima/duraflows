@@ -71,6 +71,14 @@ export class AppModule {}
 
 No `commands` array needed -- the module discovers the decorated classes automatically.
 
+Discovered commands are resolved by the provider's DI token, so a custom-token provider works too:
+
+```ts
+providers: [{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }],
+```
+
+A `useValue` provider holding an instance of a decorated class is discovered the same way. A `useExisting` alias is not counted as a second registration: the provider it points to is the one discovered. Each command name must still map to exactly one provider, so listing both `ChargePaymentCommand` and `{ provide: "CHARGE_PAYMENT", useClass: ChargePaymentCommand }` (two separate instances) fails startup with a duplicate-name error. `useFactory` providers are not supported: Nest only knows a factory's class once the factory has run, which may be after discovery, so prefer `useClass`.
+
 ### Mixed Mode
 
 You can mix decorated and explicit commands. This is useful when some commands come from external modules where you can't add the decorator:
@@ -727,7 +735,11 @@ The NestJS module uses `NestCommandRegistry` to resolve command handlers from th
 
 ```ts
 class NestCommandRegistry implements WorkflowCommandRegistry {
-  constructor(moduleRef: ModuleRef, registrations: WorkflowCommandRegistration[]);
+  constructor(
+    moduleRef: ModuleRef,
+    // explicit `{ name, useClass }` entries, or discovered `{ name, token }` entries
+    registrations: ReadonlyArray<WorkflowCommandRegistration | { name: string; token: InjectionToken }>,
+  );
   get(name: string): WorkflowCommand;
   has(name: string): boolean;
 }
