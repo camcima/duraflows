@@ -1,0 +1,46 @@
+README.md
+  s_62bc3e687051b8::t_9a59a27be6c64b 211-214
+  s_62bc3e687051b8::t_9b463cd136870e 287-293,300-306
+docs/error-handling.md
+  s_62bc3e687051b8::t_9a59a27be6c64b 445-448
+skills/duraflows-builder/assets/fan-out-fan-in.ts
+  s_62bc3e687051b8::t_9a59a27be6c64b 131-132,147-148
+  s_62bc3e687051b8::t_3ec5a1aaa4af07 117-120
+skills/duraflows-builder/assets/approval-human-in-loop.ts
+  s_62bc3e687051b8::t_3ec5a1aaa4af07 150
+packages/duraflows-core/README.md
+  s_62bc3e687051b8::t_9b463cd136870e 88-102
+  s_62bc3e687051b8::t_9a59a27be6c64b 76-79
+docs/core-runtime.md
+  s_62bc3e687051b8::t_9a59a27be6c64b 1117-1120,1124
+references/api-reference.md
+  s_62bc3e687051b8::t_9b463cd136870e 808
+skills/duraflows-tester/SKILL.md
+  s_62bc3e687051b8::t_9a59a27be6c64b 1154-1155,1169-1172
+skills/duraflows-builder/SKILL.md
+  s_62bc3e687051b8::t_3c1db1592e9244 277
+  s_62bc3e687051b8::t_5fbb3c121283fd 271-273
+  s_62bc3e687051b8::t_3ec5a1aaa4af07 270,274-275
+skills/duraflows-builder/assets/simple-sequence.ts
+  s_62bc3e687051b8::t_9a59a27be6c64b 138-139
+  s_62bc3e687051b8::t_3ec5a1aaa4af07 103-106
+skills/duraflows-developer/SKILL.md
+  s_62bc3e687051b8::t_9b463cd136870e 575-576,581-587
+  s_62bc3e687051b8::t_9a59a27be6c64b 287-288,296-297,389-390
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ac918656aa3a196fbfff32a9b8057b02d2e25492",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
