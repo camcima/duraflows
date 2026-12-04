@@ -827,7 +827,15 @@ The minimum granularity is minutes. Timeout processing depends on an external sc
 **Rules:**
 
 - At least one field must be defined.
-- All defined fields must be positive numbers.
+- All defined fields must be positive finite numbers. Fractions are allowed
+  (`{ afterHours: 0.5 }`).
+- The total duration must not exceed `MAX_TIMEOUT_MS` (exported from
+  `@duraflows/core`): 1e15 ms, about 31,700 years. The deadline is
+  `now + duration`, and a JavaScript `Date` only reaches 8.64e15 ms from the
+  epoch, so a longer duration would produce an Invalid Date that PostgreSQL
+  rejects on every write arming the timeout. As a last line of defense, the
+  runtime throws a `WorkflowError` rather than persist an out-of-range deadline
+  from a definition that skipped validation.
 - At most **one event per state** may define a timeout.
 
 ### Examples
@@ -950,16 +958,24 @@ class MyCommand implements WorkflowCommand<Order> {
 
 The `WorkflowValidator` checks:
 
-1. `name` must be non-empty
-2. `states` must contain at least one entry
+1. `name` must be a non-empty string
+2. `states` must be an object with at least one entry
 3. `initialState` must exist in `states`
 4. Every `targetState` and `errorState` must reference valid state names (in events and `onEnter`)
-5. Events must define at least `targetState`
+5. Events must define at least one of `targetState`, `errorState` or `commands`
 6. At most one event per state may define a `timeout`
-7. Timeout duration fields must be positive numbers
+7. Timeout duration fields must be positive finite numbers, and their total at most `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years)
 8. At least one timeout duration field must be defined
 9. All command names referenced in events and `onEnter` must exist in the set of known commands (when `knownCommandNames` validation option is provided)
 10. No cycles in the `onEnter` graph (static DFS-based cycle detection)
+11. The shape is well-formed: the definition, each state, `onEnter`, `events`, each event, each command reference and each `timeout` must be objects, and `commands` must be an array
+
+The validator never throws: any input -- including malformed JSON read back
+from a definition store, such as a row without `states` -- produces
+validation errors. A malformed stored snapshot is therefore reported like any
+other invalid one: by the [startup executability check](./core-runtime.md#startup-executability-check)
+(which `onUnresolvable: "warn"` downgrades to a warning) and, when an instance
+pinned to it executes, as `WorkflowDefinitionError: stored version N is invalid: ...`.
 
 Validation runs automatically at **registration time** when calling `InMemoryDefinitionRegistry.register()` (if a `WorkflowValidator` was provided as a constructor dependency). Invalid definitions fail at startup, not at runtime.
 

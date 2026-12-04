@@ -79,6 +79,34 @@ describe("TimeoutRetryPolicy", () => {
     expect(() => new TimeoutRetryPolicy(options)).toThrow(InvalidArgumentError);
   });
 
+  it.each([
+    [
+      "a maxDelayMs",
+      { maxDelayMs: 1e15 + 1 },
+      "timeoutRetry.maxDelayMs must not exceed 1000000000000000 ms (about 31,700 years), got 1000000000000001",
+    ],
+    [
+      "a maxDelayMs near Number.MAX_SAFE_INTEGER",
+      { maxDelayMs: Number.MAX_SAFE_INTEGER },
+      `timeoutRetry.maxDelayMs must not exceed 1000000000000000 ms (about 31,700 years), got ${Number.MAX_SAFE_INTEGER}`,
+    ],
+    [
+      "an initialDelayMs",
+      { initialDelayMs: 1e15 + 1, maxDelayMs: 1e15 + 1 },
+      "timeoutRetry.initialDelayMs must not exceed 1000000000000000 ms (about 31,700 years), got 1000000000000001",
+    ],
+  ])("rejects %s above MAX_TIMEOUT_MS, which would make retryAt an Invalid Date", (_label, options, message) => {
+    expect(() => new TimeoutRetryPolicy(options)).toThrow(InvalidArgumentError);
+    expect(() => new TimeoutRetryPolicy(options)).toThrow(message);
+  });
+
+  it("accepts delays exactly at MAX_TIMEOUT_MS and schedules a valid retryAt", () => {
+    const policy = new TimeoutRetryPolicy({ initialDelayMs: 1e15, maxDelayMs: 1e15, maxAttempts: 2 });
+    const retry = policy.next(null, "boom", now);
+    expect(retry.retryAt).toEqual(new Date(now.getTime() + 1e15));
+    expect(Number.isNaN(retry.retryAt!.getTime())).toBe(false);
+  });
+
   it("rejects an initial delay above the maximum delay", () => {
     expect(() => new TimeoutRetryPolicy({ initialDelayMs: 10_000, maxDelayMs: 5_000 })).toThrow(
       "timeoutRetry.initialDelayMs (10000) must not exceed timeoutRetry.maxDelayMs (5000)",

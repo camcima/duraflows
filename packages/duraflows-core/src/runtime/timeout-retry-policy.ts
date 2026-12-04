@@ -1,12 +1,14 @@
 import { InvalidArgumentError } from "../errors/index.js";
 import type { WorkflowTimeoutRetry, WorkflowTimeoutRetryOptions } from "../types/runtime.js";
 import { assertPositiveSafeInteger } from "../util/assert.js";
+import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from "../util/duration.js";
 import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
 
 /**
  * Validated retry policy for failed timeout processing: exponential backoff
  * (doubling from `initialDelayMs`, capped at `maxDelayMs`), parking after
- * `maxAttempts` consecutive failures.
+ * `maxAttempts` consecutive failures. Both delays are bounded by
+ * `MAX_TIMEOUT_MS` (1e15 ms) so `now + delay` is always a valid `Date`.
  */
 export class TimeoutRetryPolicy {
   readonly initialDelayMs: number;
@@ -20,6 +22,8 @@ export class TimeoutRetryPolicy {
     assertPositiveSafeInteger(this.initialDelayMs, "timeoutRetry.initialDelayMs");
     assertPositiveSafeInteger(this.maxDelayMs, "timeoutRetry.maxDelayMs");
     assertPositiveSafeInteger(this.maxAttempts, "timeoutRetry.maxAttempts");
+    assertWithinMaxDelay(this.initialDelayMs, "timeoutRetry.initialDelayMs");
+    assertWithinMaxDelay(this.maxDelayMs, "timeoutRetry.maxDelayMs");
     if (this.initialDelayMs > this.maxDelayMs) {
       throw new InvalidArgumentError(
         `timeoutRetry.initialDelayMs (${this.initialDelayMs}) must not exceed timeoutRetry.maxDelayMs (${this.maxDelayMs})`,
@@ -45,5 +49,16 @@ export class TimeoutRetryPolicy {
       return { attempts, lastError, retryAt: null, parkedAt: now };
     }
     return { attempts, lastError, retryAt: new Date(now.getTime() + this.delayMs(attempts)), parkedAt: null };
+  }
+}
+
+/**
+ * Above `MAX_TIMEOUT_MS`, `now + delay` can leave the `Date` range: the
+ * computed `retryAt` would be an Invalid Date, recording the failure would
+ * throw, and backoff and parking would be silently skipped.
+ */
+function assertWithinMaxDelay(value: number, name: string): void {
+  if (value > MAX_TIMEOUT_MS) {
+    throw new InvalidArgumentError(`${name} must not exceed ${MAX_TIMEOUT_DESCRIPTION}, got ${value}`);
   }
 }

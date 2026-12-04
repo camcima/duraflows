@@ -1,14 +1,25 @@
 import type { WorkflowDefinition, WorkflowTimeoutDefinition } from "../types/definition.js";
+import { WorkflowError } from "../errors/index.js";
+import { timeoutDurationMs } from "../util/duration.js";
 
 export class TimeoutResolver {
   computeDeadline(definition: WorkflowDefinition, stateName: string, now: Date): Date | null {
     const timeout = this.findTimeout(definition, stateName);
     if (!timeout) return null;
 
-    const totalMs = this.computeTotalMs(timeout);
+    const totalMs = timeoutDurationMs(timeout);
     if (totalMs <= 0) return null;
 
-    return new Date(now.getTime() + totalMs);
+    const deadline = new Date(now.getTime() + totalMs);
+    // Validation bounds the duration (MAX_TIMEOUT_MS), but never persist an
+    // Invalid Date: PostgreSQL would reject the write with an opaque error.
+    if (Number.isNaN(deadline.getTime())) {
+      throw new WorkflowError(
+        `Timeout deadline of state "${stateName}" is out of range: now (${now.toISOString()}) + ${totalMs} ms ` +
+          "is not a valid Date",
+      );
+    }
+    return deadline;
   }
 
   getTimeoutEventName(definition: WorkflowDefinition, stateName: string): string | null {
@@ -29,13 +40,5 @@ export class TimeoutResolver {
       if (eventDef.timeout) return eventDef.timeout;
     }
     return null;
-  }
-
-  private computeTotalMs(timeout: WorkflowTimeoutDefinition): number {
-    let total = 0;
-    if (timeout.afterMinutes) total += timeout.afterMinutes * 60_000;
-    if (timeout.afterHours) total += timeout.afterHours * 3_600_000;
-    if (timeout.afterDays) total += timeout.afterDays * 86_400_000;
-    return total;
   }
 }

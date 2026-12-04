@@ -49,9 +49,16 @@ export interface WorkflowTimeoutRetry {
 
 /** How `processExpiredWorkflows` retries an instance whose timeout processing fails. */
 export interface WorkflowTimeoutRetryOptions {
-  /** Delay before the first retry, in ms. Default 60 000 (1 minute). */
+  /**
+   * Delay before the first retry, in ms. Default 60 000 (1 minute). A positive
+   * integer, at most `maxDelayMs`.
+   */
   initialDelayMs?: number;
-  /** Upper bound on the delay between retries, in ms. Default 3 600 000 (1 hour). */
+  /**
+   * Upper bound on the delay between retries, in ms. Default 3 600 000 (1 hour).
+   * A positive integer, at most `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years),
+   * so a scheduled retry is always a valid `Date`.
+   */
   maxDelayMs?: number;
   /** Consecutive failures after which the instance is parked. Default 10. */
   maxAttempts?: number;

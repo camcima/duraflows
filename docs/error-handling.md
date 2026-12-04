@@ -43,6 +43,7 @@ class WorkflowError extends Error {
 - Command not found in registry
 - A COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (its error was caught and swallowed) -- `@duraflows/pg` and `@duraflows/kysely` reject with `"COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed"` for a transaction they own (the runner's, or `transaction()`). Nothing was persisted and no observers fire.
 - `listDefinitionVersions()` or `migrateInstances()` without a `definitionStore`, and `migrateInstances()` without `instanceUuids` when the instance store has no `findInstanceUuids`
+- A timeout deadline outside the JavaScript `Date` range (`Timeout deadline of state "..." is out of range: now (...) + <ms> ms is not a valid Date`), instead of persisting an Invalid Date. Validation already rejects timeout durations above `MAX_TIMEOUT_MS` (1e15 ms), so this only fires for a definition that skipped validation
 
 A missing instance throws the subclass [`WorkflowInstanceNotFoundError`](#workflowinstancenotfounderror), so an `instanceof WorkflowError` check also catches it:
 
@@ -75,13 +76,13 @@ class WorkflowDefinitionError extends WorkflowError {
 **When thrown:**
 
 - Registering a duplicate workflow name via `InMemoryDefinitionRegistry.register()`
-- Validation failure during `register()` (e.g., invalid state references, missing target states, unknown command names, a `version` that isn't a positive safe integer)
+- Validation failure during `register()` (e.g., invalid state references, missing target states, unknown command names, a `version` that isn't a positive safe integer, a timeout whose total duration exceeds `MAX_TIMEOUT_MS` -- 1e15 ms, about 31,700 years -- or a malformed shape such as a missing `states` object, a `null` state or a non-object event). The validator never throws a `TypeError` on malformed input; see [Validation Rules](./workflow-definitions.md#validation-rules)
 - Compilation failure during `register()` (e.g., non-existent target/error state in finita process)
 - Looking up a workflow that doesn't exist in the registry (via `get()`) — thrown as the subclass `WorkflowNotFoundError`, so `instanceof WorkflowDefinitionError` still matches. In `@duraflows/nestjs`, `WorkflowExceptionFilter` maps `WorkflowNotFoundError` to **404 Not Found** (an unknown `workflowName` in a request is a client error), while every other `WorkflowDefinitionError` stays a sanitized 500
 - `initialize()` finding that a known `(workflowName, version)` pair's stored content hash differs from the registered definition's — i.e., the definition's content changed without its `version` being bumped. _(v7.2.0)_ The same check also runs when an instance is stamped with the registered version — inside `createInstance()`'s transaction, and when a legacy or `"latest"`-policy instance adopts the latest version in `triggerEvent()` or the timeout sweep — so `createInstance()` and `triggerEvent()` can throw it too, not only `initialize()`. The timeout sweep doesn't throw it: it catches it like any other per-instance failure (the instance lands in `failed` and goes through retry/parking), and a migration whose `toVersion` is the registered version reports it in that instance's `result.failed` entry
 - _(v7.2.0)_ `migrateInstances()` finding that the target version's stored snapshot differs from the copy the call loaded (`stored version <v> differs from the copy loaded earlier ...`) — reported per instance in `result.failed`, not thrown
-- `initialize()`'s startup executability check (`onUnresolvable: "fail"`, the default): a stored definition version that still has active instances references a command or guard that is not registered, or its snapshot is structurally invalid
-- A pinned instance resolving to a stored version that is missing from the definition store, or whose stored snapshot fails structural validation
+- `initialize()`'s startup executability check (`onUnresolvable: "fail"`, the default): a stored definition version that still has active instances references a command or guard that is not registered, or its snapshot is structurally invalid -- including a malformed `definition_json` row, e.g. one without `states`
+- A pinned instance resolving to a stored version that is missing from the definition store, or whose stored snapshot fails structural validation (`stored version N is invalid: ...`), malformed rows included
 - Startup validation in NestJS: a command name referenced in a workflow definition has no registered implementation (neither via `@WorkflowCommand` decorator nor explicit `commands` array)
 
 ```ts
@@ -129,6 +130,7 @@ class InvalidArgumentError extends WorkflowError {
 - `runtime.getHistory(uuid, { limit, offset })` — `limit` must be a positive safe integer; `offset` must be a non-negative safe integer
 - `new WorkflowRuntime({ maxOnEnterDepth })` — `maxOnEnterDepth` must be a positive safe integer
 - `new WorkflowRuntime({ onUnresolvable })` — must be `"fail"` or `"warn"` when provided
+- `new WorkflowRuntime({ timeoutRetry })` (and the NestJS module's `timeoutRetry` option, which passes through) — `initialDelayMs`, `maxDelayMs` and `maxAttempts` must be positive safe integers, `initialDelayMs` must not exceed `maxDelayMs`, and both delays must not exceed `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years), so a scheduled `retryAt` is always a valid `Date`
 - `runtime.migrateInstances(input)` — its upfront validation (`fromVersion`/`toVersion`/`limit`, `states`/`excludeStates`, `cursor`, `stateMapping`); see [`migrateInstances()`](./core-runtime.md#migrateinstances)
 - `runtime.createInstance(input)` — `context`, `metadata` or `triggerMetadata` containing a NUL character or an unpaired UTF-16 surrogate in any key or string value, or not serializable by `JSON.stringify` (a cycle, a BigInt)
 - `runtime.triggerEvent(input)` — the same for `triggerMetadata`, a NUL character in `eventName`, or an invalid idempotency key/fingerprint; checked before the idempotency reservation and before any command runs, so no side effect happens
@@ -136,7 +138,7 @@ class InvalidArgumentError extends WorkflowError {
 
 These storability checks exist because PostgreSQL rejects NUL in `text` and `jsonb` and an unpaired surrogate in `jsonb`; see [Storable input](./core-runtime.md#storable-input). Their messages name the field and never echo the rejected value, e.g. `triggerMetadata must not contain NUL characters or unpaired UTF-16 surrogates` or `eventName must not contain NUL characters`.
 
-Message shape: `"<name> must be a positive integer, got <value>"` for positive-only arguments (`limit`, `maxOnEnterDepth`), or `"<name> must be a non-negative integer, got <value>"` for `offset`. `onUnresolvable`'s message is `onUnresolvable must be "fail" or "warn", got <value>`.
+Message shape: `"<name> must be a positive integer, got <value>"` for positive-only arguments (`limit`, `maxOnEnterDepth`), or `"<name> must be a non-negative integer, got <value>"` for `offset`. `onUnresolvable`'s message is `onUnresolvable must be "fail" or "warn", got <value>`. A `timeoutRetry` delay above the limit reads `timeoutRetry.maxDelayMs must not exceed 1000000000000000 ms (about 31,700 years), got <value>`.
 
 ```ts
 try {
