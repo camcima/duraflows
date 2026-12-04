@@ -69,6 +69,48 @@ event or context key, typically from `JSON.parse` -- hashes differently from
 version bump, so bump its `version` when upgrading. Ordinary definitions hash
 exactly as before.
 
+Definitions are JSON. The definition stores persist them with
+`JSON.stringify`, so use only strings, numbers, booleans, `null`, arrays and
+plain objects anywhere in a definition, including state `context` defaults and
+`metadata`. Write an ISO string, not a `Date`. _(v8.0.1)_ The content hash
+covers that JSON form. A value with `toJSON` counts as what it serializes to
+(a `Date` counts as its ISO string), so a snapshot read back from the store
+hashes the same as the registered definition. Before 8.0.1 a `Date` hashed as
+`{}`. As a result, an older version holding one could not be resolved from
+the store again: every attempt failed with "stored version N differs from the
+copy loaded earlier", retry or not. Ordinary JSON definitions hash exactly as
+before.
+
+Upgrading a definition that holds a `Date` (or another value with `toJSON`):
+its stored rows still carry the old hash, so `initialize()` reports that its
+content changed. Recompute the stored hashes with the exported
+`computeDefinitionHash` once the new release is deployed. Then no version bump
+is needed, and instances pinned to older Date-bearing versions resolve again:
+
+```ts
+import { computeDefinitionHash, type WorkflowDefinition } from "@duraflows/core";
+
+const { rows } = await pool.query(
+  "SELECT workflow_name, version, content_hash, definition_json FROM workflow_definitions",
+);
+for (const row of rows) {
+  const contentHash = computeDefinitionHash(row.definition_json as WorkflowDefinition);
+  if (contentHash !== row.content_hash) {
+    await pool.query("UPDATE workflow_definitions SET content_hash = $1 WHERE workflow_name = $2 AND version = $3", [
+      contentHash,
+      row.workflow_name,
+      row.version,
+    ]);
+  }
+}
+```
+
+Processes still running an older release compute the old hash. Once a row is
+rehashed, those processes fail on that version. In a rolling deploy, bump the
+`version` of each Date-bearing definition instead (and preferably replace the
+`Date` with its ISO string). Rehash the older rows once no process runs the
+old release.
+
 Instances record the definition version that governs them
 (`WorkflowInstance.definitionVersion`), and every history row records the
 version that governed that transition.
