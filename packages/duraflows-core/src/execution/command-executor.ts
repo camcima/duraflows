@@ -2,16 +2,39 @@ import type { CommandResult, WorkflowCommand, WorkflowExecutionContext } from ".
 import type { WorkflowCommandRef } from "../types/definition.js";
 import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
 import { deepFreeze } from "../util/deep-freeze.js";
+import { describeThrown } from "../errors/index.js";
+import { sanitizeDiagnostic } from "../runtime/sanitize-diagnostic.js";
 
-function toSerializableError(value: unknown): { name: string; message: string; stack?: string } {
-  if (value instanceof Error) {
-    return {
-      name: value.name,
-      message: value.message,
-      stack: value.stack,
-    };
+/** A sanitized string property of a thrown value, or undefined when it is absent, not a string, or its getter throws. */
+function readDiagnostic(read: () => unknown): string | undefined {
+  try {
+    const value = read();
+    return typeof value === "string" ? sanitizeDiagnostic(value) : undefined;
+  } catch {
+    return undefined;
   }
-  return { name: "UnknownError", message: String(value) };
+}
+
+/**
+ * The persisted `{ name, message, stack? }` shape of a best-effort throw. Every
+ * string is bounded and safe for PostgreSQL text/JSONB, and no getter on a
+ * hostile thrown value can escape, so the conversion never aborts the transition.
+ */
+function toSerializableError(value: unknown, message: string): { name: string; message: string; stack?: string } {
+  let isError = false;
+  try {
+    isError = value instanceof Error;
+  } catch {
+    // A revoked Proxy throws on prototype lookup; treat it as a non-Error value.
+  }
+  if (!isError) return { name: "UnknownError", message };
+  const error = value as Error;
+  const stack = readDiagnostic(() => error.stack);
+  return {
+    name: readDiagnostic(() => error.name) ?? "Error",
+    message,
+    ...(stack === undefined ? {} : { stack }),
+  };
 }
 
 export interface CommandExecutionResult {
@@ -45,12 +68,12 @@ export class CommandExecutor {
         result = await command.execute(subject, commandContext);
       } catch (error: unknown) {
         if (command.bestEffort) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message = sanitizeDiagnostic(describeThrown(error));
           result = {
             ok: false,
             code: "BEST_EFFORT_THROWN",
             message,
-            error: toSerializableError(error),
+            error: toSerializableError(error, message),
           };
         } else {
           throw error;

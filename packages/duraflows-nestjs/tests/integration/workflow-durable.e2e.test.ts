@@ -74,7 +74,12 @@ describe.each(["sync", "async"])("NestJS %s durable execution", (mode) => {
     expect((await request("/workflows/executions/process", {})).body.parked).toEqual([e.uuid]);
     fail = false;
     expect((await request(`/workflows/executions/${e.uuid}/retry`, {})).body.status).toBe("pending");
+    expect((await request(`/workflows/executions/${e.uuid}/retry`, {})).status).toBe(409);
     expect((await request(`/workflows/executions/${e.uuid}/cancel`, {})).body.status).toBe("cancelled");
+    expect((await request(`/workflows/executions/${e.uuid}/cancel`, {})).status).toBe(409);
+    const missing = "00000000-0000-4000-8000-000000000000";
+    expect((await request(`/workflows/executions/${missing}/retry`, {})).status).toBe(404);
+    expect((await request(`/workflows/executions/${missing}/cancel`, {})).status).toBe(404);
     expect((await request(`/workflows/${e.instance}/executions/go`, {})).status).toBe(400);
     expect((await request("/workflows/executions/00000000-0000-4000-8000-000000000000")).status).toBe(404);
   });

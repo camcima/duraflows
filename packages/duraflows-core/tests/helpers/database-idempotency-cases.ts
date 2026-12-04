@@ -165,4 +165,44 @@ export function runDatabaseIdempotencyCases(label: string, providers: () => Work
       expect(work).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe(`${label} non-durable best-effort diagnostics`, () => {
+    it("commits the transition and history when a best-effort command throws text PostgreSQL rejects", async () => {
+      const p = providers();
+      const definitions = new InMemoryDefinitionRegistry();
+      definitions.register({
+        name: "database-best-effort",
+        initialState: "new",
+        states: {
+          new: { events: { go: { targetState: "done", commands: [{ name: "notify" }] } } },
+          done: {},
+        },
+      });
+      const commands = new InMemoryCommandRegistry();
+      commands.register("notify", {
+        bestEffort: true,
+        execute: () => {
+          throw new Error("bad\u0000\ud800");
+        },
+      });
+      const runtime = new WorkflowRuntime({
+        ...p,
+        definitionRegistry: definitions,
+        commandRegistry: commands,
+        clock: { now: () => new Date() },
+      });
+      const instance = await runtime.createInstance({ workflowName: "database-best-effort" });
+
+      const result = await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+
+      expect(result.commandResults[0]).toMatchObject({ code: "BEST_EFFORT_THROWN", message: "bad��" });
+      expect((await runtime.getInstance(instance.uuid))!.currentState).toBe("done");
+      const history = await runtime.getHistory(instance.uuid);
+      expect(history.at(-1)!.commandResultsJson[0]).toMatchObject({
+        code: "BEST_EFFORT_THROWN",
+        message: "bad��",
+        error: { name: "Error", message: "bad��" },
+      });
+    });
+  });
 }

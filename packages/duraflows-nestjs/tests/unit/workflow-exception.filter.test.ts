@@ -9,6 +9,9 @@ import {
   MigrationInterruptedError,
   IdempotencyConflictError,
   IdempotencyInProgressError,
+  WorkflowNotFoundError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
 } from "@duraflows/core";
 import { WorkflowExceptionFilter } from "../../src/filters/workflow-exception.filter.js";
 // Imported statically: a dynamic import of the whole entry point can exceed the 5s test timeout
@@ -41,6 +44,32 @@ describe("WorkflowExceptionFilter", () => {
       error: "Not Found",
       message: 'Workflow instance "abc" not found',
     });
+  });
+
+  it("maps WorkflowNotFoundError to 404 instead of a generic 500", () => {
+    const { host, status, send } = mockHost();
+    new WorkflowExceptionFilter().catch(new WorkflowNotFoundError("orders"), host);
+    expect(status).toHaveBeenCalledWith(404);
+    expect(send).toHaveBeenCalledWith({
+      statusCode: 404,
+      error: "Not Found",
+      message: 'Workflow "orders": Workflow not found in registry',
+    });
+  });
+
+  it("maps DurableExecutionNotFoundError to 404, matching GET on a missing execution", () => {
+    const { host, status, send } = mockHost();
+    new WorkflowExceptionFilter().catch(new DurableExecutionNotFoundError("abc"), host);
+    expect(status).toHaveBeenCalledWith(404);
+    expect(send).toHaveBeenCalledWith({ statusCode: 404, error: "Not Found", message: "Durable execution not found" });
+  });
+
+  it("maps DurableExecutionStateError to 409 Conflict", () => {
+    const { host, status, send } = mockHost();
+    const error = new DurableExecutionStateError("abc", "pending", "Only parked executions can be retried");
+    new WorkflowExceptionFilter().catch(error, host);
+    expect(status).toHaveBeenCalledWith(409);
+    expect(send).toHaveBeenCalledWith({ statusCode: 409, error: "Conflict", message: error.message });
   });
 
   it("maps InvalidEventError to 409", () => {
@@ -113,6 +142,45 @@ describe("WorkflowExceptionFilter", () => {
     }
   });
 
+  it("escapes control characters in the logged message and stack head so text cannot forge log lines", () => {
+    const { host } = mockHost();
+    const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    try {
+      const error = new WorkflowError("bad\r\n[Nest] 1  - LOG forged\u2028end");
+      new WorkflowExceptionFilter().catch(error, host);
+      const [message, stack] = errorSpy.mock.calls[0] as [string, string];
+      expect(message).toBe("bad\\u000d\\u000a[Nest] 1  - LOG forged\\u2028end");
+      expect(stack.startsWith("WorkflowError: bad\\u000d\\u000a[Nest] 1  - LOG forged\\u2028end\n")).toBe(true);
+      expect(stack.split("\n").slice(1).join("\n")).toBe(error.stack!.split("\n").slice(2).join("\n"));
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("caps the logged message at 2000 characters", () => {
+    const { host } = mockHost();
+    const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    try {
+      new WorkflowExceptionFilter().catch(new WorkflowError("x".repeat(5000)), host);
+      expect(errorSpy.mock.calls[0][0]).toBe(`${"x".repeat(2000)}…`);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("logs a stack whose head does not match the message unchanged", () => {
+    const { host } = mockHost();
+    const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
+    try {
+      const error = new WorkflowError("message");
+      error.stack = "custom stack";
+      new WorkflowExceptionFilter().catch(error, host);
+      expect(errorSpy.mock.calls[0][1]).toBe("custom stack");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it("does not log on the mapped 404/409 paths", () => {
     const errorSpy = vi.spyOn(Logger.prototype, "error").mockImplementation(() => {});
     try {
@@ -131,5 +199,11 @@ describe("WorkflowExceptionFilter", () => {
 
   it("re-exports MigrationInterruptedError from the package entry point", () => {
     expect(nest.MigrationInterruptedError).toBe(MigrationInterruptedError);
+  });
+
+  it("re-exports the not-found and execution-state errors from the package entry point", () => {
+    expect(nest.WorkflowNotFoundError).toBe(WorkflowNotFoundError);
+    expect(nest.DurableExecutionNotFoundError).toBe(DurableExecutionNotFoundError);
+    expect(nest.DurableExecutionStateError).toBe(DurableExecutionStateError);
   });
 });

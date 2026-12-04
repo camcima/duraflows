@@ -1,5 +1,5 @@
 import type { WorkflowDefinition } from "../types/definition.js";
-import { WorkflowDefinitionError } from "../errors/index.js";
+import { WorkflowDefinitionError, WorkflowNotFoundError } from "../errors/index.js";
 import type {
   WorkflowValidator,
   WorkflowValidationOptions,
@@ -89,7 +89,7 @@ export class InMemoryDefinitionRegistry implements WorkflowDefinitionRegistry {
   get(workflowName: string): WorkflowDefinition {
     const definition = this.definitions.get(workflowName);
     if (!definition) {
-      throw new WorkflowDefinitionError(workflowName, "Workflow not found in registry");
+      throw new WorkflowNotFoundError(workflowName);
     }
     return definition;
   }

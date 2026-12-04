@@ -6,6 +6,9 @@ import {
   WorkflowInstanceBusyError,
   IdempotencyConflictError,
   DurableExecutionNotSupportedError,
+  DurableExecutionNotFoundError,
+  DurableExecutionStateError,
+  InvalidArgumentError,
 } from "../../src/index.js";
 import type { WorkflowDefinition, WorkflowCommand, DurableExecutionOptions } from "../../src/index.js";
 import { createInMemoryPersistence, InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
@@ -389,14 +392,26 @@ describe("durable command execution", () => {
     await expect(
       runtime.enqueueEvent({ workflowInstanceUuid: "missing", eventName: "note", idempotencyKey: "key" }),
     ).rejects.toThrow("not found");
-    await expect(runtime.retryExecution("missing")).rejects.toThrow("not found");
+    // Subclasses of InvalidArgumentError, so hosts that already catch it keep working.
+    for (const control of [runtime.retryExecution, runtime.cancelExecution]) {
+      const missing = control.call(runtime, "missing");
+      await expect(missing).rejects.toThrow(DurableExecutionNotFoundError);
+      await expect(missing).rejects.toThrow(InvalidArgumentError);
+      await expect(missing).rejects.toMatchObject({ executionUuid: "missing", message: "Durable execution not found" });
+    }
     const e = await enqueue("note");
-    await expect(runtime.retryExecution(e.uuid)).rejects.toThrow("Only parked");
+    const notParked = runtime.retryExecution(e.uuid);
+    await expect(notParked).rejects.toThrow(DurableExecutionStateError);
+    await expect(notParked).rejects.toThrow(InvalidArgumentError);
+    await expect(notParked).rejects.toMatchObject({ executionUuid: e.uuid, status: "pending" });
+    await expect(notParked).rejects.toThrow("Only parked");
     charge.mockImplementation(async () => {
+      await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow(DurableExecutionStateError);
       await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow("actively leased");
       return { ok: true };
     });
     await runtime.processPendingExecutions();
+    await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow(DurableExecutionStateError);
     await expect(runtime.cancelExecution(e.uuid)).rejects.toThrow("completed");
   });
 
@@ -473,8 +488,7 @@ describe("durable command execution", () => {
     expect((await runtime.getInstance(uuid))!.definitionVersion).toBe(1);
   });
 
-  it("fences direct instance changes before claiming and before committing", async () => {
-    const e = await enqueue("note");
+  describe("instance version drift", () => {
     const change = async () => {
       await p.transactionRunner.runInTransaction(async () => {
         const instance = (await p.instanceStore.lockByUuid(uuid))!;
@@ -482,17 +496,118 @@ describe("durable command execution", () => {
         await p.instanceStore.update(instance);
       });
     };
-    await change();
-    expect((await runtime.processPendingExecutions()).failed[0].error).toContain("Instance changed");
-    expect(charge).not.toHaveBeenCalled();
-    await runtime.cancelExecution(e.uuid);
-    const next = await enqueue("note", "next");
-    charge.mockImplementation(async () => {
+    const expectParked = async (executionUuid: string, attempts: number) => {
+      const parked = (await runtime.getExecution(executionUuid))!;
+      expect(parked).toMatchObject({ status: "parked", attempts, leaseToken: null, leaseUntil: null, journal: [] });
+      expect(parked.lastError).toBe("Instance changed during durable execution (expected version 0, found 1)");
+      return parked;
+    };
+    const emptyBatch = {
+      processed: 0,
+      completed: [],
+      progressed: [],
+      retrying: [],
+      parked: [],
+      skipped: [],
+      failed: [],
+    };
+
+    it("parks a drifted execution at claim without consuming an attempt, and re-parks after retry", async () => {
+      const e = await enqueue("note");
       await change();
-      return { ok: true };
+      expect(await runtime.processPendingExecutions()).toEqual({ ...emptyBatch, processed: 1, parked: [e.uuid] });
+      expect(charge).not.toHaveBeenCalled();
+      const parked = await expectParked(e.uuid, 0);
+      expect(parked.availableAt).toBe(e.availableAt);
+      // A parked row is no longer due, so it cannot occupy a slot in later polls.
+      expect(await runtime.processPendingExecutions()).toEqual(emptyBatch);
+      expect(await runtime.retryExecution(e.uuid)).toMatchObject({ status: "pending", attempts: 0 });
+      expect((await runtime.processPendingExecutions()).parked).toEqual([e.uuid]);
+      await expectParked(e.uuid, 0);
+      expect(await runtime.cancelExecution(e.uuid)).toMatchObject({ status: "cancelled" });
+      // Cancelling frees the instance for new durable work.
+      const next = await enqueue("note", "next");
+      expect((await runtime.processPendingExecutions()).failed).toEqual([]);
+      expect((await runtime.getExecution(next.uuid))!.status).not.toBe("parked");
     });
-    expect((await runtime.processPendingExecutions()).failed[0].error).toContain("Instance changed");
-    expect((await runtime.getExecution(next.uuid))!.journal).toHaveLength(0);
+
+    it("does not let drifted executions starve due work at the batch limit", async () => {
+      const drifted = await enqueue("note");
+      await change();
+      now += 1;
+      const other = (await runtime.createInstance({ workflowName: "durable" })).uuid;
+      const healthy = await runtime.enqueueEvent({
+        workflowInstanceUuid: other,
+        eventName: "note",
+        idempotencyKey: "healthy",
+      });
+      expect((await runtime.processPendingExecutions({ limit: 1 })).parked).toEqual([drifted.uuid]);
+      expect((await runtime.processPendingExecutions({ limit: 1 })).completed).toEqual([healthy.uuid]);
+    });
+
+    it("parks a drifted execution detected before committing a command checkpoint", async () => {
+      const e = await enqueue("note");
+      charge.mockImplementationOnce(async () => {
+        await change();
+        return { ok: true };
+      });
+      expect(await runtime.processPendingExecutions()).toEqual({ ...emptyBatch, processed: 1, parked: [e.uuid] });
+      await expectParked(e.uuid, 1);
+      expect(await runtime.processPendingExecutions()).toEqual(emptyBatch);
+      expect(await runtime.cancelExecution(e.uuid)).toMatchObject({ status: "cancelled" });
+    });
+
+    it("parks a drifted execution detected by a heartbeat or while recording a failure", async () => {
+      const heartbeat = await enqueue("note");
+      charge.mockImplementationOnce(async (_subject, context) => {
+        await change();
+        await context.durable!.heartbeat();
+        return { ok: true };
+      });
+      expect((await runtime.processPendingExecutions()).parked).toEqual([heartbeat.uuid]);
+      await expectParked(heartbeat.uuid, 1);
+      await runtime.cancelExecution(heartbeat.uuid);
+      uuid = (await runtime.createInstance({ workflowName: "durable" })).uuid;
+      const failing = await enqueue("note", "failing");
+      charge.mockImplementationOnce(async () => {
+        await change();
+        throw new Error("offline");
+      });
+      expect(await runtime.processPendingExecutions()).toEqual({
+        ...emptyBatch,
+        processed: 1,
+        parked: [failing.uuid],
+      });
+      await expectParked(failing.uuid, 1);
+    });
+
+    it("retries instead of reporting a park that a transactional command's rollback would undo", async () => {
+      const e = await enqueue("database");
+      charge.mockImplementationOnce(async (_subject, context) => {
+        // Runs inside the checkpoint transaction, so the heartbeat is nested and cannot commit.
+        const instance = (await p.instanceStore.lockByUuid(uuid))!;
+        instance.version++;
+        await p.instanceStore.update(instance);
+        await context.durable!.heartbeat();
+        return { ok: true };
+      });
+      expect(await runtime.processPendingExecutions()).toEqual({ ...emptyBatch, processed: 1, retrying: [e.uuid] });
+      const retrying = (await runtime.getExecution(e.uuid))!;
+      expect(retrying).toMatchObject({ status: "pending", attempts: 1, leaseToken: null, journal: [] });
+      expect(retrying.lastError).toBe("Instance changed during durable execution (expected version 0, found 1)");
+      expect((await runtime.getInstance(uuid))!.version).toBe(0);
+    });
+
+    it("skips a drifted execution whose command swallowed the heartbeat failure", async () => {
+      const e = await enqueue("note");
+      charge.mockImplementationOnce(async (_subject, context) => {
+        await change();
+        await context.durable!.heartbeat().catch(() => undefined);
+        return { ok: true };
+      });
+      expect((await runtime.processPendingExecutions()).skipped).toEqual([e.uuid]);
+      await expectParked(e.uuid, 1);
+    });
   });
 
   it("rolls back a transactional command that outlives its lease", async () => {
