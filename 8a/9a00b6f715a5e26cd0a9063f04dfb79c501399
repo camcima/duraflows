@@ -1,0 +1,38 @@
+references/api-reference.md
+  s_62bc3e687051b8::t_8575dbf7958d47 960
+packages/duraflows-nestjs/tests/unit/nest-command-registry.test.ts
+  s_62bc3e687051b8::t_833cbb6a6294a1 49-86
+packages/duraflows-nestjs/src/providers/command-discovery.ts
+  s_62bc3e687051b8::t_27d785049b0e87 3,9-16,21,24-29,37,45-46
+docs/nestjs-integration.md
+  s_62bc3e687051b8::t_3e3987146357ac 738-742
+  s_62bc3e687051b8::t_a3a30b9fe2e7a4 74-81
+packages/duraflows-nestjs/tests/unit/command-discovery.test.ts
+  s_62bc3e687051b8::t_4ac14d432b0fbc 29-43,45-46,60-99,136,152,164,173-174
+packages/duraflows-nestjs/README.md
+  s_62bc3e687051b8::t_b129065120e359 170
+  s_62bc3e687051b8::t_6d4b4261b99328 171
+packages/duraflows-nestjs/tests/integration/workflow-command-decorator.test.ts
+  s_62bc3e687051b8::t_c22aa11dd8bae7 8,29,367-395,397-414,417-423,427-429,450-486
+  s_62bc3e687051b8::t_304d378004ac47 430-449
+  s_62bc3e687051b8::t_334920d4f2f09c 396,415-416,424-426
+  s_62bc3e687051b8::t_61bd187f74259e 487
+packages/duraflows-nestjs/src/providers/nest-command-registry.ts
+  s_62bc3e687051b8::t_2aeba27a7c36f3 2,11-21,23,27,33-35,40-41,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a9a00b6f715a5e26cd0a9063f04dfb79c501399",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
