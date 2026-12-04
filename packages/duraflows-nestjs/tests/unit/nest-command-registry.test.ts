@@ -46,6 +46,44 @@ describe("NestCommandRegistry", () => {
     expect(cmd).toBeInstanceOf(StubCommandA);
   });
 
+  it("get() resolves a token registration via moduleRef by its DI token", () => {
+    const instance = new StubCommandA();
+    const moduleRef = {
+      get: vi.fn().mockImplementation((token: unknown) => {
+        if (token === "SHIP_CMD") return instance;
+        throw new Error(`Nest could not find ${String(token)} element`);
+      }),
+    } as unknown as ModuleRef;
+    const registry = new NestCommandRegistry(moduleRef, [{ name: "ship", token: "SHIP_CMD" }]);
+
+    expect(registry.has("ship")).toBe(true);
+    expect(registry.get("ship")).toBe(instance);
+    expect(moduleRef.get).toHaveBeenCalledWith("SHIP_CMD", { strict: false });
+  });
+
+  it("constructor throws WorkflowError when an explicit and a token registration share a name", () => {
+    const moduleRef = createMockModuleRef();
+
+    expect(
+      () =>
+        new NestCommandRegistry(moduleRef, [
+          { name: "dup", useClass: StubCommandA },
+          { name: "dup", token: "DUP_CMD" },
+        ]),
+    ).toThrow(/Command "dup" is already registered/);
+  });
+
+  it("keeps the singleton-scope hint for token registrations", () => {
+    const moduleRef = {
+      get: vi.fn(() => {
+        throw new Error("SHIP_CMD is marked as a scoped provider. Use the resolve() method instead.");
+      }),
+    } as unknown as ModuleRef;
+    const registry = new NestCommandRegistry(moduleRef, [{ name: "ship", token: "SHIP_CMD" }]);
+
+    expect(() => registry.get("ship")).toThrow(/singleton-scoped/);
+  });
+
   it("get() throws WorkflowError for unknown command", () => {
     const moduleRef = createMockModuleRef();
     const registry = new NestCommandRegistry(moduleRef, []);

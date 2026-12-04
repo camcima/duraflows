@@ -957,7 +957,7 @@ export class MyCommand implements WorkflowCommandInterface {
 }
 ```
 
-Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed.
+Auto-discovered via NestJS `DiscoveryService`. No explicit `commands` array needed. Resolved by the provider's DI token, so `{ provide: "MY_CMD", useClass: MyCommand }` works; `useExisting` aliases are not double-counted; `useFactory` providers are not supported.
 
 ### WorkflowService
 

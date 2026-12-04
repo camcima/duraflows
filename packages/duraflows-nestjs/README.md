@@ -167,6 +167,8 @@ export class SendToWarehouseCommand implements IWorkflowCommand {
 }
 ```
 
+Add the class to any module's `providers`. Commands are resolved by DI token, so a custom-token provider such as `{ provide: "SEND_TO_WAREHOUSE", useClass: SendToWarehouseCommand }` works as well. `useFactory` providers are not supported; see [NestJS integration](https://github.com/camcima/duraflows/blob/main/docs/nestjs-integration.md#workflowcommand-decorator).
+
 ## REST Controllers
 
 When `enableControllers: true` is set, the following endpoints are registered:
