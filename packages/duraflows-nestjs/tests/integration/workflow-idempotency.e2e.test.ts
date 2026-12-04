@@ -99,6 +99,24 @@ describe.each(["sync", "async"])("NestJS %s module event idempotency", (mode) =>
     expect(calls).toBe(before);
   });
 
+  it.each([
+    ["a NUL in the eventName path segment", "sub%00mit", { idempotencyKey: "nul-event" }, "eventName"],
+    [
+      "a NUL in triggerMetadata",
+      "submit",
+      { idempotencyKey: "nul-meta", triggerMetadata: { note: "a\0b" } },
+      "triggerMetadata",
+    ],
+    ["a lone surrogate in triggerMetadata", "submit", { triggerMetadata: { note: "\ud800" } }, "triggerMetadata"],
+  ])("answers 400 for input PostgreSQL cannot store: %s", async (_label, event, body, field) => {
+    const uuid = await create();
+    const before = calls;
+    const response = await post(`/workflows/${uuid}/events/${event}`, body);
+    expect(response.status).toBe(400);
+    expect(response.body.message).toContain(field);
+    expect(calls).toBe(before);
+  });
+
   it("forwards identity through the typed service variant", async () => {
     const uuid = await create();
     const service = app.get(WorkflowService);

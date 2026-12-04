@@ -112,7 +112,7 @@ try {
 
 ## InvalidArgumentError
 
-Thrown when a caller passes an invalid numeric argument to a public runtime API.
+Thrown when a caller passes an invalid argument to a public runtime API: an invalid number, an invalid option, or input PostgreSQL cannot store.
 
 ```ts
 class InvalidArgumentError extends WorkflowError {
@@ -127,6 +127,11 @@ class InvalidArgumentError extends WorkflowError {
 - `new WorkflowRuntime({ maxOnEnterDepth })` — `maxOnEnterDepth` must be a positive safe integer
 - `new WorkflowRuntime({ onUnresolvable })` — must be `"fail"` or `"warn"` when provided
 - `runtime.migrateInstances(input)` — its upfront validation (`fromVersion`/`toVersion`/`limit`, `states`/`excludeStates`, `cursor`, `stateMapping`); see [`migrateInstances()`](./core-runtime.md#migrateinstances)
+- `runtime.createInstance(input)` — `context`, `metadata` or `triggerMetadata` containing a NUL character or an unpaired UTF-16 surrogate in any key or string value, or not serializable by `JSON.stringify` (a cycle, a BigInt)
+- `runtime.triggerEvent(input)` — the same for `triggerMetadata`, a NUL character in `eventName`, or an invalid idempotency key/fingerprint; checked before the idempotency reservation and before any command runs, so no side effect happens
+- `runtime.enqueueEvent(input)` — `subject` or `triggerMetadata` that isn't plain JSON or contains a NUL or an unpaired surrogate, or an invalid idempotency key/fingerprint
+
+These storability checks exist because PostgreSQL rejects NUL in `text` and `jsonb` and an unpaired surrogate in `jsonb`; see [Storable input](./core-runtime.md#storable-input). Their messages name the field and never echo the rejected value, e.g. `triggerMetadata must not contain NUL characters or unpaired UTF-16 surrogates` or `eventName must not contain NUL characters`.
 
 Message shape: `"<name> must be a positive integer, got <value>"` for positive-only arguments (`limit`, `maxOnEnterDepth`), or `"<name> must be a non-negative integer, got <value>"` for `offset`. `onUnresolvable`'s message is `onUnresolvable must be "fail" or "warn", got <value>`.
 
@@ -141,7 +146,7 @@ try {
 }
 ```
 
-**How to fix:** Pass a positive safe integer (or a non-negative safe integer for `offset`). `NaN`, `Infinity`, non-integers, and out-of-range values are all rejected.
+**How to fix:** Pass a positive safe integer (or a non-negative safe integer for `offset`). `NaN`, `Infinity`, non-integers, and out-of-range values are all rejected. For a storability rejection, strip or replace NUL characters and unpaired surrogates (for example with U+FFFD) before passing the value in.
 
 ## WorkflowInstanceNotFoundError
 
@@ -565,4 +570,4 @@ All three new errors extend `WorkflowError`:
 | `IdempotencyInProgressError`   | Recursive use of the same key in its active transaction                                        | 409           |
 | `IdempotencyNotSupportedError` | A keyed call has no configured idempotency store                                               | Sanitized 500 |
 
-Invalid keys/fingerprints throw `InvalidArgumentError` (400). A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
+Invalid keys/fingerprints throw `InvalidArgumentError` (400), as do a NUL in `eventName` and `triggerMetadata` PostgreSQL cannot store -- before the key is reserved. A lock timeout retains existing error behavior. Guard rejection and routed business failure are committed results, so the same key replays them; a new business attempt requires a new key. Exceptions and outer rollbacks remove receipts and permit retry. See [Event idempotency](./event-idempotency.md).
