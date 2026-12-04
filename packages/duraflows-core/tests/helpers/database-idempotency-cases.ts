@@ -51,16 +51,22 @@ export function runDatabaseIdempotencyCases(label: string, providers: () => Work
   runIdempotencyStoreConformance(`${label} (real PostgreSQL)`, {
     setup: async () => {
       const { p, runtime } = build();
-      const uuid = (await runtime.createInstance({ workflowName: "database-idempotency" })).uuid;
+      const instance = async () => {
+        const uuid = (await runtime.createInstance({ workflowName: "database-idempotency" })).uuid;
+        return {
+          instanceUuid: uuid,
+          withInstanceLock: <T>(work: () => Promise<T>) =>
+            p.transactionRunner.runInTransaction(async () => {
+              await p.instanceStore.lockByUuid(uuid);
+              return work();
+            }),
+        };
+      };
       return {
         store: p.idempotencyStore!,
         transactionRunner: p.transactionRunner,
-        instanceUuid: uuid,
-        withInstanceLock: (work) =>
-          p.transactionRunner.runInTransaction(async () => {
-            await p.instanceStore.lockByUuid(uuid);
-            return work();
-          }),
+        ...(await instance()),
+        secondInstance: await instance(),
         teardown: async () => {}, // The enclosing suite drops its dedicated schema.
       };
     },

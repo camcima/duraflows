@@ -760,10 +760,11 @@ The suite covers:
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `create` / `findByUuid` roundtrip                            | Stored instance is retrievable by UUID                                                                                                                                                                                                                                                                                                                                                                               |
 | `findByUuid` unknown UUID                                    | Returns `null`, not an error                                                                                                                                                                                                                                                                                                                                                                                         |
+| Transaction required                                         | `lockByUuid` and `findExpired` called outside an active transaction reject (for an existing, expired row), so a store that silently falls back to a pool connection and takes no row lock fails                                                                                                                                                                                                                      |
 | `update` mutable fields                                      | `currentState`, `version`, `context`, `expiresAt` are persisted                                                                                                                                                                                                                                                                                                                                                      |
 | `update` metadata immutability                               | Mutating `metadata` on the locked object has no effect on the stored row                                                                                                                                                                                                                                                                                                                                             |
 | `findExpired` filtering                                      | Past `expiresAt` → included; future / null → excluded                                                                                                                                                                                                                                                                                                                                                                |
-| `findExpired` limit                                          | Result length respects the `limit` parameter                                                                                                                                                                                                                                                                                                                                                                         |
+| `findExpired` limit                                          | With five due instances and `limit` 3, returns exactly three distinct instances (not fewer, not more)                                                                                                                                                                                                                                                                                                                |
 | `timeoutRetry` roundtrip                                     | `create`, `update` (to `null`), and `update` (to parked) all preserve `timeoutRetry` through `findByUuid`                                                                                                                                                                                                                                                                                                            |
 | `findExpired` retry/parked filtering                         | Instances with a future `timeoutRetry.retryAt` or a `timeoutRetry.parkedAt` are excluded; remaining results are ordered by `timeoutRetry?.retryAt ?? expiresAt`, oldest due first                                                                                                                                                                                                                                    |
 | `findParkedTimeouts`                                         | Only parked instances (`timeoutRetry.parkedAt` set) are returned, ordered by `parkedAt` ascending; `workflowName` filters and `limit` caps the result                                                                                                                                                                                                                                                                |
@@ -814,6 +815,35 @@ The suite covers:
 
 ## Optional WorkflowIdempotencyStore
 
-`WorkflowPersistenceProvider.idempotencyStore` adds event deduplication without requiring changes to existing custom adapters. Its `find`, `reserve`, and `complete` methods must use the active workflow transaction/connection, after the instance is locked. Reservations cannot be overwritten; completion rejects missing or completed records. An unfinished reservation must never commit from a successful event. Validate your adapter with `runIdempotencyStoreConformance` from `@duraflows/core/testing` and separate real-connection concurrency tests.
+`WorkflowPersistenceProvider.idempotencyStore` adds event deduplication without requiring changes to existing custom adapters. Its `find`, `reserve`, and `complete` methods must use the active workflow transaction/connection, after the instance is locked. Reservations cannot be overwritten; completion rejects missing or completed records. An unfinished reservation must never commit from a successful event. Keys are scoped to their instance: look records up, update and key uniqueness by `(workflowInstanceUuid, key)`, never by key alone. Validate your adapter with `runIdempotencyStoreConformance` from `@duraflows/core/testing` and separate real-connection concurrency tests.
+
+Its harness `setup()` resolves to `{ store, transactionRunner, instanceUuid, withInstanceLock, secondInstance?, teardown }`. Return `secondInstance` (`{ instanceUuid, withInstanceLock }` for a different existing instance): it enables the case that reserves and completes the same key on both instances and asserts each sees only its own receipt. The field is optional only so existing harnesses keep compiling; without it that case is reported as skipped, and an adapter that ignores the instance in its lookups goes undetected.
+
+```ts
+import { runIdempotencyStoreConformance } from "@duraflows/core/testing";
+
+runIdempotencyStoreConformance("my-adapter", {
+  setup: async () => {
+    const lockable = async () => {
+      const instanceUuid = await createInstanceRow(); // any existing workflow_instances row
+      return {
+        instanceUuid,
+        withInstanceLock: <T>(work: () => Promise<T>) =>
+          transactionRunner.runInTransaction(async () => {
+            await instanceStore.lockByUuid(instanceUuid);
+            return work();
+          }),
+      };
+    };
+    return {
+      store: idempotencyStore,
+      transactionRunner,
+      ...(await lockable()),
+      secondInstance: await lockable(),
+      teardown: async () => {},
+    };
+  },
+});
+```
 
 Bundled factories opt in with `{ idempotency: true }`. Migration `007_event_idempotency.sql` and `generateIdempotencyMigrationSql()` add the optional table. `generateMigrationSql({ includeIdempotency: true })` includes it for fresh installs; defaults still work without it. The Kysely database extension is `WorkflowDatabaseWithIdempotency`. See [the complete contract](./event-idempotency.md#custom-adapters) for records, retention, and deployment.

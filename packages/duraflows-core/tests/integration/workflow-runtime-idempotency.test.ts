@@ -321,6 +321,10 @@ runIdempotencyStoreConformance("transactional in-memory double", {
       transactionRunner: p.transactionRunner,
       instanceUuid: "instance",
       withInstanceLock: (work) => p.transactionRunner.runInTransaction(work),
+      secondInstance: {
+        instanceUuid: "other-instance",
+        withInstanceLock: (work) => p.transactionRunner.runInTransaction(work),
+      },
       teardown: async () => {},
     };
   },

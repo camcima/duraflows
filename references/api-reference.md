@@ -1172,8 +1172,9 @@ runInstanceStoreConformance("my-adapter", {
 `runInstanceStoreConformance` is the canonical way to verify a custom `WorkflowInstanceStore` against the persistence contract. It exercises:
 
 - `create()` / `findByUuid()` round-trips, and `null` for an unknown UUID
+- `lockByUuid()` and `findExpired()` rejecting when called outside an active transaction
 - `update()` persisting the mutable fields, and optimistic locking on `version` (a stale version throws)
-- `findExpired()` returning past-due instances, and respecting `limit`
+- `findExpired()` returning past-due instances, and exactly `limit` of them when more are due
 - `timeoutRetry` round-trips through `create` / `update`; `findExpired()` skips parked and not-yet-due retries and orders by due time; `findParkedTimeouts()` filtering, ordering and limit (v6.0.0)
 - `metadata` write-once enforcement (v1.0.0 contract)
 - `countInstances()` filtering by workflow, definition version and excluded states, and that an empty `excludeStates` counts everything (v7.0.0)
@@ -1291,7 +1292,7 @@ Thrown when: `migrateInstances()` fails while _listing_ candidates -- `instanceS
 - Kysely exports `KyselyWorkflowIdempotencyStore<DB extends WorkflowDatabase>`, `KyselyWorkflowProvidersOptions`, `WorkflowEventIdempotencyTable`, and `WorkflowDatabaseWithIdempotency`.
 - `@duraflows/core/testing` exports `runIdempotencyStoreConformance(label, harness)` and `IdempotencyStoreConformanceHarness`.
 
-`WorkflowIdempotencyReservation` has `workflowInstanceUuid`, `key`, `eventName`, and optional `fingerprint`. `WorkflowIdempotencyRecord` adds `createdAt: Date` and `result: WorkflowExecutionResult | null`. Store methods `find(uuid, key)`, `reserve(input)`, and `complete(uuid, key, result)` all require the workflow transaction and connection; incomplete reservations are transaction-local. The conformance harness supplies `store`, `transactionRunner`, `instanceUuid`, transactional `withInstanceLock(work)`, and `teardown`.
+`WorkflowIdempotencyReservation` has `workflowInstanceUuid`, `key`, `eventName`, and optional `fingerprint`. `WorkflowIdempotencyRecord` adds `createdAt: Date` and `result: WorkflowExecutionResult | null`. Store methods `find(uuid, key)`, `reserve(input)`, and `complete(uuid, key, result)` all require the workflow transaction and connection; incomplete reservations are transaction-local. The conformance harness supplies `store`, `transactionRunner`, `instanceUuid`, transactional `withInstanceLock(work)`, and `teardown`, plus an optional `secondInstance: { instanceUuid, withInstanceLock }` (type `IdempotencyConformanceInstance`) for a different existing instance; with it, the suite checks that keys are scoped to their instance, and without it that case is reported as skipped.
 
 For validation, JSON result normalization, replay semantics, schema, HTTP examples, and guarantee limits, see [Event idempotency](../docs/event-idempotency.md).
 

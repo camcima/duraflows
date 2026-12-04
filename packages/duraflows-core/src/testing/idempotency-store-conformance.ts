@@ -1,15 +1,28 @@
 import { describe, it, expect } from "vitest";
 import type { WorkflowIdempotencyStore, WorkflowTransactionRunner, WorkflowExecutionResult } from "../index.js";
 
+/** An existing workflow instance and a helper that runs work in a transaction holding that instance's lock. */
+export interface IdempotencyConformanceInstance {
+  instanceUuid: string;
+  withInstanceLock: <T>(work: () => Promise<T>) => Promise<T>;
+}
+
 export interface IdempotencyStoreConformanceHarness {
-  /** Fresh transactional store and an existing instance, with its lock held for store calls by withInstanceLock. */
-  setup(): Promise<{
-    store: WorkflowIdempotencyStore;
-    transactionRunner: WorkflowTransactionRunner;
-    instanceUuid: string;
-    withInstanceLock: <T>(work: () => Promise<T>) => Promise<T>;
-    teardown: () => Promise<void>;
-  }>;
+  /**
+   * Fresh transactional store and an existing instance, with its lock held for store calls by withInstanceLock.
+   *
+   * `secondInstance` should be a different existing instance in the same store. It enables the case that proves
+   * keys are scoped to their instance (an adapter that looks keys up without the instance fails it). It is
+   * optional only for backward compatibility; when omitted, that case is reported as skipped.
+   */
+  setup(): Promise<
+    IdempotencyConformanceInstance & {
+      store: WorkflowIdempotencyStore;
+      transactionRunner: WorkflowTransactionRunner;
+      secondInstance?: IdempotencyConformanceInstance;
+      teardown: () => Promise<void>;
+    }
+  >;
 }
 
 /** Shared contract tests; real multi-connection locking races must be tested separately. */
@@ -74,6 +87,45 @@ export function runIdempotencyStoreConformance(label: string, harness: Idempoten
             expect(record).toMatchObject({ key, result });
             expect(record!.fingerprint).toBeUndefined();
           }
+        });
+      } finally {
+        await h.teardown();
+      }
+    });
+
+    it("scopes keys to their workflow instance (needs setup().secondInstance)", async (ctx) => {
+      const h = await harness.setup();
+      try {
+        const other = h.secondInstance;
+        if (!other) {
+          ctx.skip("setup() returned no secondInstance, so idempotency key scoping was not checked");
+          return;
+        }
+        expect(other.instanceUuid).not.toBe(h.instanceUuid);
+        const otherResult: WorkflowExecutionResult = { ...result, toState: "other", historyUuid: "history-2" };
+        await h.withInstanceLock(async () => {
+          await h.store.reserve({ workflowInstanceUuid: h.instanceUuid, key: "shared", eventName: "Submit" });
+          await other.withInstanceLock(async () => {
+            // A key-only lookup or update would hit the first instance's reservation here.
+            expect(await h.store.find(other.instanceUuid, "shared")).toBeNull();
+            await expect(h.store.complete(other.instanceUuid, "shared", otherResult)).rejects.toThrow();
+            await h.store.reserve({ workflowInstanceUuid: other.instanceUuid, key: "shared", eventName: "Other" });
+            await h.store.complete(other.instanceUuid, "shared", otherResult);
+          });
+          expect(await h.store.find(h.instanceUuid, "shared")).toMatchObject({ eventName: "Submit", result: null });
+          await h.store.complete(h.instanceUuid, "shared", result);
+          expect(await h.store.find(h.instanceUuid, "shared")).toMatchObject({
+            workflowInstanceUuid: h.instanceUuid,
+            eventName: "Submit",
+            result,
+          });
+        });
+        await other.withInstanceLock(async () => {
+          expect(await h.store.find(other.instanceUuid, "shared")).toMatchObject({
+            workflowInstanceUuid: other.instanceUuid,
+            eventName: "Other",
+            result: otherResult,
+          });
         });
       } finally {
         await h.teardown();
