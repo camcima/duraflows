@@ -989,6 +989,8 @@ const horizontal = toMermaidDiagram(orderWorkflow, { direction: "LR" });
 
 The returned string is valid Mermaid `flowchart` syntax. Paste it into any Mermaid-compatible renderer (GitHub markdown, mermaid.live, Docusaurus, etc.).
 
+Node ids are derived from state names. A state whose name is a Mermaid flowchart keyword (`end`, `class`, `style`, `click`, `graph`, `subgraph` and so on) gets a suffixed id such as `end_2`, or the next free suffix if another node already has that id, so the diagram still parses. Its visible label stays the real state name.
+
 ## WorkflowCommand Interface
 
 Command handlers implement this interface:

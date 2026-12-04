@@ -20,6 +20,32 @@ function sanitizeId(name: string): string {
 }
 
 /**
+ * Tokens the Mermaid flowchart lexer treats as keywords, so a bare node id
+ * equal to one of them makes the whole diagram unparseable ("Parse error",
+ * verified against mermaid@11.4.1). Matching is case-sensitive ("End" is a
+ * valid id). Words that parse fine as node ids ("default", "direction") are
+ * deliberately left out so states with those names keep their ids.
+ */
+const MERMAID_KEYWORD_IDS = [
+  "end",
+  "class",
+  "classDef",
+  "style",
+  "click",
+  "graph",
+  "subgraph",
+  "flowchart",
+  "linkStyle",
+  "interpolate",
+  "call",
+  "href",
+  "_self",
+  "_blank",
+  "_parent",
+  "_top",
+];
+
+/**
  * Per-diagram node-id allocator. Sanitization is lossy ("a b" and "a_b" both
  * sanitize to "a_b"), so ids are allocated per logical key with a numeric
  * suffix on collision — distinct names always get distinct ids, and the same
@@ -27,8 +53,10 @@ function sanitizeId(name: string): string {
  */
 function createIdAllocator(): (key: string, rawName: string) => string {
   // _start/_end are synthetic nodes emitted unconditionally — reserve them so
-  // a state that sanitizes to the same token cannot merge with them.
-  const used = new Set(["_start", "_end"]);
+  // a state that sanitizes to the same token cannot merge with them. Mermaid
+  // keywords are reserved too, so a state named "end" gets a suffixed id
+  // ("end_2", or the next free suffix) while its label still reads "end".
+  const used = new Set(["_start", "_end", ...MERMAID_KEYWORD_IDS]);
   const byKey = new Map<string, string>();
   return (key, rawName) => {
     const existing = byKey.get(key);
