@@ -34,12 +34,19 @@ function canonicalize(value: unknown): unknown {
  * a canonical JSON serialization (recursively sorted keys, `undefined`
  * properties dropped, array order preserved), prefixed with the algorithm
  * name for future agility.
+ *
+ * The hash covers the definition's JSON form — what `JSON.stringify` makes of
+ * it, which is what the definition stores persist — so a copy read back from a
+ * store hashes the same as the registered one. A value with `toJSON` (a `Date`
+ * becomes its ISO string) counts as what it serializes to; for plain JSON the
+ * round trip is the identity, so those hashes are unchanged.
  */
 export function computeDefinitionHash(definition: WorkflowDefinition): string {
   const content: Record<string, unknown> = { ...definition };
   for (const key of EXCLUDED_ROOT_KEYS) {
     delete content[key];
   }
-  const serialized = JSON.stringify(canonicalize(content));
+  const jsonForm: unknown = JSON.parse(JSON.stringify(content));
+  const serialized = JSON.stringify(canonicalize(jsonForm));
   return `sha256:${createHash("sha256").update(serialized).digest("hex")}`;
 }
