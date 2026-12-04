@@ -35,12 +35,14 @@ pnpm add @duraflows/pg pg
 
 ### Compatibility
 
-| NestJS | Supported | Notes                                                                                                                                                           |
-| ------ | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 12.x   | ✅        | NestJS 12 ships ESM-only. CommonJS apps load it through `require(esm)`, which needs **Node.js ≥ 20.19 or ≥ 22.12** (a NestJS requirement, not a duraflows one). |
-| 11.x   | ✅        | From `11.0.0`.                                                                                                                                                  |
+| NestJS | Supported | Notes                     |
+| ------ | --------- | ------------------------- |
+| 12.x   | ✅        | NestJS 12 ships ESM-only. |
+| 11.x   | ✅        | From `11.0.0`.            |
 
 The same `@duraflows/nestjs` release works on both majors, from both CommonJS and ESM apps. No duraflows changes are needed when you upgrade an app from NestJS 11 to 12.
+
+duraflows packages are ESM-only and need **Node.js ≥ 22.12**. CommonJS apps load them through Node's `require(esm)`, on NestJS 11 as well as 12. Jest on CommonJS needs extra setup; see [Upgrading to 8.0.0](https://github.com/camcima/duraflows/blob/main/docs/getting-started.md#upgrading-to-800-esm-only-packages).
 
 ## Quick Start
 

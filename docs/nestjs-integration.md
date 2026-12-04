@@ -20,9 +20,10 @@ pnpm add class-validator class-transformer
 
 ### Compatibility
 
-`@duraflows/nestjs` supports **NestJS 11 and 12** (`@nestjs/common` / `@nestjs/core` peer range `^11.0.0 || ^12.0.0`), from both CommonJS and ESM applications. CI runs the package's tests and a packed-`dist` smoke test against NestJS `11.0.0`, the latest 11.x, and the latest 12.x.
+`@duraflows/nestjs` supports **NestJS 11 and 12** (`@nestjs/common` / `@nestjs/core` peer range `^11.0.0 || ^12.0.0`), from both CommonJS and ESM applications. CI runs the package's tests and a packed-`dist` smoke test (through both `require()` and `import`) against NestJS `11.0.0`, the latest 11.x, and the latest 12.x.
 
-- NestJS 12 packages are ESM-only. A CommonJS app loads them (and the CommonJS build of `@duraflows/nestjs` loads them) through Node's `require(esm)`, which is unflagged from **Node.js 22.12** (earlier Node.js 22 releases need `--experimental-require-module`). Jest on CommonJS additionally needs Node.js 24.9+, per the NestJS migration guide.
+- `@duraflows/*` packages are ESM-only, like NestJS 12's. A CommonJS app loads them through Node's `require(esm)`, which is unflagged from **Node.js 22.12** (earlier Node.js 22 releases need `--experimental-require-module`). Since 8.0.0 this floor applies on NestJS 11 too, not just NestJS 12. `require()` and `import` load the same copy, so `@Catch(WorkflowError)`, `instanceof` checks and the module's DI tokens work across both.
+- Jest on CommonJS needs extra setup: either Node.js 24.9+ with `NODE_OPTIONS=--experimental-vm-modules`, or ts-jest transforming `@duraflows/*`. See [Jest](getting-started.md#jest).
 - Moving an app from NestJS 11 to 12 needs no duraflows changes: the module API, the REST controllers, the `ValidationPipe`-based DTOs, and the exception filter behave the same on both.
 
 ## @WorkflowCommand Decorator

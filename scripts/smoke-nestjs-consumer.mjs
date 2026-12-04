@@ -3,12 +3,19 @@
 // major installed in the workspace.
 //
 // vitest runs the TypeScript sources through aliases, so it never loads
-// dist/ or dist/cjs/. This script packs @duraflows/core and @duraflows/nestjs,
-// installs the tarballs into a throwaway consumer next to the same
+// dist/. This script packs @duraflows/core and @duraflows/nestjs, installs the
+// tarballs into a throwaway consumer next to the same
 // @nestjs/{common,core,platform-express} versions the workspace resolved, and
-// boots a real HTTP app twice: once through require() (CJS build) and once
-// through import (ESM build). On NestJS 12, whose packages are ESM-only, the
-// CJS run exercises Node's require(esm).
+// boots a real HTTP app twice: once through require() and once through import.
+// The packages are ESM-only, so both runs load the same dist/ build; the
+// require() run goes through Node's require(esm) (unflagged from Node 22.12),
+// as do NestJS 12's own ESM-only packages.
+//
+// Each run also checks that require() and import() of @duraflows/core and
+// @duraflows/nestjs hand back the very same module objects in one process. A
+// dual ESM + CJS build loaded two copies, which broke `instanceof`,
+// `@Catch(WorkflowError)` and the DI tokens / discovery metadata keys that
+// @duraflows/nestjs creates per load.
 //
 // Run after `pnpm run build`:  node scripts/smoke-nestjs-consumer.mjs
 // Test another supported version without changing the workspace lockfile:
@@ -161,27 +168,50 @@ module.exports = async function scenario({ common, core, duraflows }) {
 };
 `;
 
+// Compares what require() and import() return for the same specifier. With a
+// single ESM build they are the same namespace object, so class identity holds
+// across both loaders.
+const IDENTITY = String.raw`
+"use strict";
+module.exports = async function identity(requireFn) {
+  const problems = [];
+  for (const name of ["@duraflows/core", "@duraflows/nestjs"]) {
+    const required = requireFn(name);
+    const imported = await import(name);
+    if (required !== imported) problems.push(name + ": require() and import() returned different module objects");
+  }
+  if (requireFn("@duraflows/core").WorkflowError !== (await import("@duraflows/core")).WorkflowError) {
+    problems.push("WorkflowError differs between require() and import()");
+  }
+  return problems;
+};
+`;
+
 const CJS_ENTRY = String.raw`
 "use strict";
 require("reflect-metadata");
 const scenario = require("./scenario.cjs");
-scenario({ common: require("@nestjs/common"), core: require("@nestjs/core"), duraflows: require("@duraflows/nestjs") })
-  .then((failures) => {
-    console.log(JSON.stringify({ entry: require.resolve("@duraflows/nestjs"), failures }));
-  })
-  .catch((error) => { console.error(error); process.exit(1); });
+const identity = require("./identity.cjs");
+(async () => {
+  const failures = await scenario({ common: require("@nestjs/common"), core: require("@nestjs/core"), duraflows: require("@duraflows/nestjs") });
+  failures.push(...(await identity(require)));
+  console.log(JSON.stringify({ entry: require.resolve("@duraflows/nestjs"), failures }));
+})().catch((error) => { console.error(error); process.exit(1); });
 `;
 
 const ESM_ENTRY = String.raw`
 import "reflect-metadata";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-const scenario = createRequire(import.meta.url)("./scenario.cjs");
+const require = createRequire(import.meta.url);
+const scenario = require("./scenario.cjs");
+const identity = require("./identity.cjs");
 const failures = await scenario({
   common: await import("@nestjs/common"),
   core: await import("@nestjs/core"),
   duraflows: await import("@duraflows/nestjs"),
 });
+failures.push(...(await identity(require)));
 console.log(JSON.stringify({ entry: fileURLToPath(import.meta.resolve("@duraflows/nestjs")), failures }));
 `;
 
@@ -196,6 +226,7 @@ try {
   mkdirSync(consumerDir);
   writeFileSync(join(consumerDir, "package.json"), JSON.stringify({ name: "smoke-consumer", private: true }));
   writeFileSync(join(consumerDir, "scenario.cjs"), SCENARIO);
+  writeFileSync(join(consumerDir, "identity.cjs"), IDENTITY);
   writeFileSync(join(consumerDir, "main.cjs"), CJS_ENTRY);
   writeFileSync(join(consumerDir, "main.mjs"), ESM_ENTRY);
 
@@ -215,7 +246,8 @@ try {
   );
 
   const cases = [
-    { name: "CJS (require)", file: "main.cjs", expectedEntry: join("dist", "cjs", "index.js") },
+    // Both loaders resolve the single ESM build; require() goes through require(esm).
+    { name: "CJS (require)", file: "main.cjs", expectedEntry: join("dist", "index.js") },
     { name: "ESM (import)", file: "main.mjs", expectedEntry: join("dist", "index.js") },
   ];
   for (const c of cases) {
@@ -229,7 +261,7 @@ try {
       failed = true;
       console.error(`✗ ${c.name}\n  - ${problems.join("\n  - ")}`);
     } else {
-      console.log(`✓ ${c.name} → ${c.expectedEntry}`);
+      console.log(`✓ ${c.name} → ${c.expectedEntry}; require() and import() share one module instance`);
     }
   }
 } catch (error) {

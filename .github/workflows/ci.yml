@@ -71,8 +71,8 @@ jobs:
 
   # @duraflows/nestjs supports NestJS 11 and 12 (peer: ^11.0.0 || ^12.0.0). The
   # lockfile tracks 12; this matrix re-resolves each supported major and also
-  # smoke-tests the packed dist (CJS + ESM) so the require(esm) path NestJS 12
-  # relies on is covered.
+  # smoke-tests the packed, ESM-only dist through require() (require(esm)) and
+  # import, checking that both loaders share one module instance.
   nestjs-compat:
     name: nestjs-compat (NestJS ${{ matrix.nest }}, Node ${{ matrix.node }})
     runs-on: ubuntu-latest

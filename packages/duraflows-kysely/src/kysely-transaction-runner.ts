@@ -119,8 +119,8 @@ export class KyselyTransactionRunner implements WorkflowTransactionRunner {
    *
    * `set_config(name, value, is_local = true)` is the function form of
    * `SET LOCAL`, reached through the query builder rather than kysely's `sql`
-   * template on purpose: this package imports kysely for types only, which is
-   * what keeps its CommonJS build loadable (kysely itself is ESM-only). Both
+   * template on purpose: this package imports kysely for types only, building
+   * every query through the caller's own Kysely instance. Both
    * arguments are bound parameters, so no value is ever interpolated into SQL.
    */
   private async applyTimeouts(trx: Transaction<WorkflowDatabase>): Promise<void> {

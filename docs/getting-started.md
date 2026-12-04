@@ -2,8 +2,8 @@
 
 ## Prerequisites
 
-- Node.js 22+
-- TypeScript 5.x
+- Node.js 22.12+
+- TypeScript 5.x (5.8+ if you compile CommonJS with `"module": "nodenext"`; see [TypeScript settings](#typescript-settings))
 - PostgreSQL 13+ (if using `@duraflows/pg`)
 
 ## Installation
@@ -21,6 +21,10 @@ pnpm add -D @types/pg
 # NestJS integration (if using NestJS)
 pnpm add @duraflows/nestjs
 ```
+
+### Module format
+
+All `@duraflows/*` packages are ES modules only. ESM apps `import` them as usual. CommonJS apps, including the default NestJS CLI setup, `require()` them through Node.js's `require(esm)`, which needs no flag from Node.js 22.12. Both paths load the same single copy of each package. Jest needs extra configuration; see [Upgrading to 8.0.0](#upgrading-to-800-esm-only-packages).
 
 ## Database Setup
 
@@ -382,3 +386,43 @@ await handle.triggerEvent("PaymentReceived", {
 ```
 
 A duplicate returns the committed original result, even after the workflow changes states. Different business attempts need new keys. Supply `idempotencyFingerprint` if you need conflicting-input detection; the library does not automatically compare subjects. Read [Event idempotency](./event-idempotency.md) before enabling it.
+
+## Upgrading to 8.0.0: ESM-only packages
+
+8.0.0 ships `@duraflows/core`, `@duraflows/pg`, `@duraflows/kysely` and `@duraflows/nestjs` as ES modules only and raises `engines.node` from `>=20` (7.x) to `>=22.12`; Node.js 20 reached end of life in April 2026. The CommonJS build (`dist/cjs/`) is gone. The public API is unchanged.
+
+Why: 7.x shipped both an ESM and a CommonJS build, and one process could load both (for example, the app's own code through `require()` and a dependency through `import`). Each copy had its own classes and symbols, so `instanceof WorkflowError` and `@Catch(WorkflowError)` missed errors thrown by the other copy, and `@duraflows/nestjs` DI tokens and `@WorkflowCommand` discovery metadata did not match across copies. With one ESM build, `require()` and `import()` return the same module.
+
+**ESM apps:** nothing to change.
+
+**CommonJS apps:** nothing to change on Node.js 22.12 or later. `require("@duraflows/core")`, or TypeScript `import` compiled to `require()`, loads the ESM build through `require(esm)`. Node.js 22.12.0 prints an `ExperimentalWarning` on the first such load; 22.13 and later do not. Older Node.js versions fail with `ERR_REQUIRE_ESM`. This applies on NestJS 11 as well as NestJS 12.
+
+### TypeScript settings
+
+These results were checked with TypeScript 5.9 against the packed 8.0 packages:
+
+| `tsconfig.json` (CommonJS output)                             | Result                                                                                                                                                                                                            |
+| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `"module": "commonjs"`, `"moduleResolution": "node"`          | Works. This is the NestJS CLI default. Types resolve through the packages' top-level `types` field. As in 7.x, this resolution ignores `exports` and cannot see the `@duraflows/core/testing` subpath.            |
+| `"module": "nodenext"` (TypeScript 5.8+) or `"node20"` (5.9+) | Works. TypeScript allows `require()` of an ES module under these settings.                                                                                                                                        |
+| `"module": "node16"` or `"node18"`                            | Fails with `TS1479` ("the referenced file is an ECMAScript module and cannot be imported with 'require'"). Switch to `"nodenext"` or `"node20"`. TypeScript before 5.8 reports the same error under `"nodenext"`. |
+
+ESM projects (`"type": "module"`, or `"moduleResolution": "bundler"`) need no change.
+
+### Jest
+
+Jest runs CommonJS test files in its own module loader, not Node's, so `require(esm)` does not work there by default. With the default NestJS Jest setup (`ts-jest`, CommonJS), importing any `@duraflows/*` package fails with `Must use import to load ES Module`. Pick one of these fixes (checked with Jest 30.5 and ts-jest 29.4: the flag on NestJS 11 and 12, the transform on NestJS 11):
+
+- **Node.js 24.9 or later:** run Jest with `NODE_OPTIONS=--experimental-vm-modules`. Jest then loads ES modules through its native `require(esm)` support. The flag is required, and this does not work on Node.js 22.
+- **Any supported Node.js version:** have ts-jest compile the duraflows ESM files to CommonJS. Add `"allowJs": true` to the tsconfig that ts-jest uses, and let Jest transform `@duraflows/*` inside `node_modules`:
+
+  ```json
+  {
+    "transform": { "^.+\\.(t|j)s$": "ts-jest" },
+    "transformIgnorePatterns": ["/node_modules/(?!(\\.pnpm/)?@duraflows[/+])"]
+  }
+  ```
+
+  The pattern works with both npm and pnpm `node_modules` layouts. NestJS 12's own packages are ESM-only too, so a NestJS 12 app also needs the first option or the NestJS migration guide's Jest setup.
+
+Vitest loads ES modules natively and needs no change.
