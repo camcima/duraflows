@@ -284,13 +284,16 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
       ctx.context.chargedAt = ctx.now.toISOString(); // use ctx.now, NOT Date.now()
       return { ok: true, code: "CHARGED" };
     } catch (err) {
-      return { ok: false, code: "PAYMENT_FAILED", message: String(err) };
+      console.error("chargePayment failed", { customerId, err }); // raw error stays in server logs
+      return { ok: false, code: "PAYMENT_FAILED", message: "Payment charge failed" };
     }
   }
 }
 ```
 
 **CommandResult fields:** `ok` (boolean), `code?` (machine-readable), `message?` (human-readable), `metadata?` (additional data), `error?` (error details)
+
+Results are stored in history, and the optional NestJS REST controllers return them verbatim. Return a fixed `code` and a non-sensitive `message`; never put `String(err)` or the raw error in `message` or `error`. Log the raw error server-side.
 
 ### Context vs Metadata
 
@@ -383,7 +386,8 @@ class SendNotificationCommand implements WorkflowCommand {
       await this.mailer.send(/* ... */);
       return { ok: true, code: "NOTIFICATION_SENT" };
     } catch (err) {
-      return { ok: false, code: "MAIL_DOWN", message: String(err) };
+      console.error("sendNotification failed", err); // raw error stays in server logs
+      return { ok: false, code: "MAIL_DOWN", message: "Notification email failed" };
     }
   }
 }
@@ -568,12 +572,19 @@ import {
   InMemoryDefinitionRegistry,
   InMemoryCommandRegistry,
   InMemoryGuardRegistry, // v1.1.0
+  WorkflowValidator,
+  WorkflowCompiler,
 } from "@duraflows/core";
 import { pgWorkflowProviders } from "@duraflows/pg";
 
 const persistence = pgWorkflowProviders(pool);
-const definitionRegistry = new InMemoryDefinitionRegistry();
-definitionRegistry.register(orderWorkflow);
+// Pass a validator and compiler: without them register() accepts an invalid
+// definition and it only fails later, at createInstance.
+const definitionRegistry = new InMemoryDefinitionRegistry({
+  validator: new WorkflowValidator(),
+  compiler: new WorkflowCompiler(),
+});
+definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
 commandRegistry.register("chargePayment", new ChargePaymentCommand(gateway));

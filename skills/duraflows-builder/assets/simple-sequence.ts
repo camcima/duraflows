@@ -100,6 +100,10 @@ export const documentWorkflow: WorkflowDefinition = {
 // 2. Example Command Implementations
 // ---------------------------------------------------------------------------
 
+// CommandResult is stored in history and returned verbatim by the optional NestJS
+// REST controllers, so results carry a fixed code and a non-sensitive message. Log
+// the raw error server-side instead (swap console.error for your logger).
+
 export class ValidateDocumentCommand implements WorkflowCommand {
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const documentId = ctx.metadata.documentId as string;
@@ -131,7 +135,8 @@ export class ProcessDocumentCommand implements WorkflowCommand {
       ctx.context.processedAt = ctx.now.toISOString();
       return { ok: true, code: "PROCESSED" };
     } catch (err) {
-      return { ok: false, code: "PROCESSING_ERROR", message: String(err) };
+      console.error("processDocument failed", { documentId, err });
+      return { ok: false, code: "PROCESSING_ERROR", message: "Document processing failed" };
     }
   }
 }

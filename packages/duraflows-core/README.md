@@ -73,7 +73,10 @@ class SendToWarehouseCommand implements WorkflowCommand {
       await warehouseApi.createShipment(orderId);
       return { ok: true, code: "SHIPPED" };
     } catch (err) {
-      return { ok: false, code: "WH_ERROR", message: String(err) };
+      // CommandResult is stored in history and can be served over REST: keep the
+      // raw error in server logs and return a fixed code and a safe message.
+      console.error("sendToWarehouse failed", { orderId, err });
+      return { ok: false, code: "WH_ERROR", message: "Warehouse shipment failed" };
     }
   }
 }
@@ -82,10 +85,21 @@ class SendToWarehouseCommand implements WorkflowCommand {
 ### Wire It Up
 
 ```ts
-import { WorkflowRuntime, InMemoryDefinitionRegistry, InMemoryCommandRegistry } from "@duraflows/core";
+import {
+  WorkflowRuntime,
+  InMemoryDefinitionRegistry,
+  InMemoryCommandRegistry,
+  WorkflowValidator,
+  WorkflowCompiler,
+} from "@duraflows/core";
 
-const definitionRegistry = new InMemoryDefinitionRegistry();
-definitionRegistry.register(orderWorkflow);
+// Without a validator and compiler, register() accepts an invalid definition
+// and the error only surfaces later, at createInstance.
+const definitionRegistry = new InMemoryDefinitionRegistry({
+  validator: new WorkflowValidator(),
+  compiler: new WorkflowCompiler(),
+});
+definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
 commandRegistry.register("sendToWarehouse", new SendToWarehouseCommand());
