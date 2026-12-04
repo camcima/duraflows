@@ -1,0 +1,63 @@
+packages/duraflows-core/tests/unit/command-executor.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 3,195-196,283,311-417
+  s_62bc3e687051b8::t_0e33d9bf85517c 418
+packages/duraflows-core/src/execution/command-executor.ts
+  s_62bc3e687051b8::t_e705155a86e56b 5-6,8-14,16-37,71,76
+packages/duraflows-core/src/registry/definition-registry.ts
+  s_62bc3e687051b8::t_e705155a86e56b 2,92
+docs/nestjs-integration.md
+  s_62bc3e687051b8::t_e705155a86e56b 609-622
+packages/duraflows-nestjs/tests/integration/workflow-http.e2e.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 162,165,167-169
+packages/duraflows-core/tests/unit/registries.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 3,122-136
+  s_62bc3e687051b8::t_2c36504df7235b 137-138
+packages/duraflows-nestjs/src/filters/workflow-exception.filter.ts
+  s_62bc3e687051b8::t_e705155a86e56b 12-14,17-40,60-64,80-81,108-109
+packages/duraflows-core/src/errors/index.ts
+  s_62bc3e687051b8::t_e705155a86e56b 2,49-60,186-212
+  s_62bc3e687051b8::t_786d4fe188253a 213
+packages/duraflows-nestjs/src/index.ts
+  s_62bc3e687051b8::t_e705155a86e56b 98,133-139
+packages/duraflows-core/tests/helpers/database-idempotency-cases.ts
+  s_62bc3e687051b8::t_e705155a86e56b 168-207
+docs/error-handling.md
+  s_62bc3e687051b8::t_e705155a86e56b 13,15-16,80,421-422,563-570
+  s_62bc3e687051b8::t_396cdff03d339e 571
+packages/duraflows-core/src/index.ts
+  s_62bc3e687051b8::t_e705155a86e56b 57,123-124
+packages/duraflows-core/tests/integration/durable-execution.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 9-11,395-401,403-407,409,414,491,499-516,518-609
+packages/duraflows-nestjs/tests/unit/workflow-exception.filter.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 12-14,49-74,145-183,203-208
+skills/duraflows-developer/SKILL.md
+  s_62bc3e687051b8::t_e705155a86e56b 760
+packages/duraflows-nestjs/tests/integration/workflow-durable.e2e.test.ts
+  s_62bc3e687051b8::t_e705155a86e56b 77,79-82
+docs/durable-execution.md
+  s_62bc3e687051b8::t_e705155a86e56b 95-96,124
+packages/duraflows-core/tests/helpers/database-durable-cases.ts
+  s_62bc3e687051b8::t_e705155a86e56b 837-902
+packages/duraflows-core/src/runtime/durable-execution.ts
+  s_62bc3e687051b8::t_b4375d06bb1dae 381
+  s_62bc3e687051b8::t_e705155a86e56b 37-38,115-127,356-359,380,390,394,396-397,407-411,435-441,457-462,474-482,485-494
+references/api-reference.md
+  s_62bc3e687051b8::t_e705155a86e56b 1212,1322
+  s_62bc3e687051b8::t_b4375d06bb1dae 1312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5581d5c0de334adec2e3bab6ea653ce636f0aa3a",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
