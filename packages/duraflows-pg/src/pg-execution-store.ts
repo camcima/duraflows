@@ -30,6 +30,19 @@ export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
     );
     return Number(rows[0].count);
   }
+  async countUnfinishedExecutionsUsingDefinition(options: {
+    workflowName: string;
+    definitionVersion: number;
+  }): Promise<number> {
+    const { rows } = await this.executor().query<{ count: string }>(
+      `SELECT count(*) AS count FROM workflow_executions
+      WHERE status IN ('pending','running','parked')
+        AND execution_json->>'workflowName' = $1
+        AND coalesce((execution_json #>> '{definition,version}')::integer, 1) = $2`,
+      [options.workflowName, options.definitionVersion],
+    );
+    return Number(rows[0].count);
+  }
   async create(e: DurableWorkflowExecution): Promise<void> {
     await this.executor(true).query(
       `INSERT INTO workflow_executions

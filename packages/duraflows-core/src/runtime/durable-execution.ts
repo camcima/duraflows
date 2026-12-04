@@ -27,7 +27,7 @@ import { WorkflowCompiler } from "../compilation/workflow-compiler.js";
 import { TimeoutResolver } from "../execution/timeout-resolver.js";
 import { deepFreeze } from "../util/deep-freeze.js";
 import { assertPositiveSafeInteger } from "../util/assert.js";
-import { assertIdempotencyIdentifier, assertJsonValue } from "../util/storable-input.js";
+import { assertIdempotencyIdentifier, assertJsonValue, assertStorableJson } from "../util/storable-input.js";
 import { buildStateEnterEvent } from "./state-enter-event.js";
 import { referencedNames } from "./definition-executability.js";
 import {
@@ -87,6 +87,27 @@ function transitionUuid(uuid: string, hop: number): string {
  * further writes. It reaches a command only through `heartbeat()`.
  */
 class ExecutionParkedError extends WorkflowError {}
+
+/**
+ * A command completed but its checkpoint cannot be stored. Retrying would only re-run the command,
+ * so the attempt rolls back and the execution parks with this diagnostic instead.
+ */
+class UnstorableCheckpointError extends WorkflowError {}
+
+function assertStorableCheckpoint(name: string, result: CommandResult, context: Record<string, unknown>): void {
+  for (const [field, value, verb] of [
+    ["result", result, "returned"],
+    ["context", context, "left"],
+  ] as const) {
+    try {
+      assertStorableJson(value, field);
+    } catch (error) {
+      throw new UnstorableCheckpointError(
+        sanitizeDiagnostic(`Command ${name} ${verb} a ${field} PostgreSQL cannot store: ${describeThrown(error)}`),
+      );
+    }
+  }
+}
 
 function driftDiagnostic(execution: DurableWorkflowExecution, instance: WorkflowInstance): string {
   return sanitizeDiagnostic(
@@ -334,6 +355,11 @@ export class DurableExecutionRunner {
         }
         try {
           const status = await this.owned(claimed, async (current) => {
+            if (error instanceof UnstorableCheckpointError) {
+              // Retrying cannot make the checkpoint storable; it would only re-run the command.
+              await this.park(current, error.message);
+              return current.status;
+            }
             current.lastError = sanitizeDiagnostic(describeThrown(error));
             current.status = current.attempts >= current.policy.maxAttempts ? "parked" : "pending";
             const delay = Math.min(
@@ -503,6 +529,7 @@ export class DurableExecutionRunner {
     if (current.leaseUntil === null || new Date(current.leaseUntil) <= this.deps.clock.now())
       throw new ExecutionLeaseLostError();
     if (!result || typeof result.ok !== "boolean") throw new WorkflowError("Command must return a CommandResult");
+    assertStorableCheckpoint(pending.ref.name, result, pending.context.context);
     const checkpoint = snapshot({
       id: String(current.journal.length),
       name: pending.ref.name,

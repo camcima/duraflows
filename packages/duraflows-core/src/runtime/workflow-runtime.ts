@@ -67,7 +67,7 @@ import { assertIdempotencyIdentifier, assertStorableJson, assertStorableText } f
 import { TimeoutRetryPolicy } from "./timeout-retry-policy.js";
 import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
 import { DefinitionResolver } from "./definition-resolver.js";
-import { countActiveInstances, findUnresolvableVersions, terminalStates } from "./definition-executability.js";
+import { countInstancesUsingVersion, findUnresolvableVersions } from "./definition-executability.js";
 import { buildStateEnterEvent } from "./state-enter-event.js";
 import { InstanceMigrator } from "./instance-migrator.js";
 
@@ -279,6 +279,7 @@ export class WorkflowRuntime {
       definitionRegistry: this.definitionRegistry,
       definitionStore: this.definitionStore,
       instanceStore: this.instanceStore,
+      executionStore: this.executionStore,
       commandRegistry: this.commandRegistry,
       guardRegistry: this.guardRegistry,
     });
@@ -292,10 +293,16 @@ export class WorkflowRuntime {
     // description's own copy so every workflow is named exactly once.
     const first = problems[0];
     const details = summary.slice(`Workflow "${first.workflowName}": `.length);
+    const remedies = [
+      "Register the missing commands and guards",
+      ...(problems.some((p) => !p.unfinishedExecutionsOnly) ? ['set versionPolicy: "latest" on the workflow'] : []),
+      ...(problems.some((p) => p.unfinishedExecutionsOnly)
+        ? ["let those durable executions finish or cancel them"]
+        : []),
+    ];
     throw new WorkflowDefinitionError(
       first.workflowName,
-      `${details}. Register the missing commands and guards, set versionPolicy: "latest" on the workflow, ` +
-        `or set onUnresolvable: "warn".`,
+      `${details}. ${remedies.join(", ")}, or set onUnresolvable: "warn".`,
     );
   }
 
@@ -1066,13 +1073,10 @@ export class WorkflowRuntime {
         version: stored.version,
         contentHash: stored.contentHash,
         registeredAt: stored.registeredAt,
-        activeInstances: this.executionStore
-          ? await this.executionStore.countInstancesUsingDefinition!({
-              workflowName,
-              definitionVersion: stored.version,
-              excludeStates: terminalStates(stored.definitionJson),
-            })
-          : await countActiveInstances(this.instanceStore, stored),
+        activeInstances: await countInstancesUsingVersion(
+          { instanceStore: this.instanceStore, executionStore: this.executionStore },
+          stored,
+        ),
       });
     }
     return summaries;

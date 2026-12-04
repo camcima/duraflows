@@ -1135,6 +1135,84 @@ export function runDatabaseDurableCases(
       expect((await runtime.getHistory(instance.uuid))[0].commandResultsJson[0].message).toBe("bad��");
     });
 
+    it.each([false, true])(
+      "parks a command result PostgreSQL cannot store without re-running the command (transactional=%s)",
+      async (transactional) => {
+        const f = fixture(transactional, "-unstorable-result");
+        const runtime = f.make();
+        const business = await runtime.createInstance({ workflowName: f.name });
+        const instance = await runtime.createInstance({ workflowName: f.name });
+        f.first(async () => {
+          if (transactional) {
+            const row = (await f.p.instanceStore.lockByUuid(business.uuid))!;
+            row.context.changed = true;
+            row.version++;
+            await f.p.instanceStore.update(row);
+          }
+          return { ok: true, metadata: { receipt: "bad\u0000\ud800" } };
+        });
+        const e = await runtime.enqueueEvent({
+          workflowInstanceUuid: instance.uuid,
+          eventName: "go",
+          idempotencyKey: "unstorable-result",
+        });
+        const batch = await runtime.processPendingExecutions();
+        expect(batch.failed).toEqual([]);
+        expect(batch.parked).toEqual([e.uuid]);
+        for (let i = 0; i < 3; i++) {
+          f.advance(4000000);
+          expect((await runtime.processPendingExecutions()).processed).toBe(0);
+        }
+        expect(f.calls()).toEqual([1, 0]);
+        const parked = (await runtime.getExecution(e.uuid))!;
+        expect(parked).toMatchObject({ status: "parked", journal: [], leaseToken: null, leaseUntil: null });
+        expect(parked.lastError).toBe(
+          "Command first returned a result PostgreSQL cannot store: " +
+            "result must not contain NUL characters or unpaired UTF-16 surrogates",
+        );
+        // A transactional command's writes roll back with the checkpoint that could not be stored.
+        expect((await runtime.getInstance(business.uuid))!.context).toEqual({});
+        expect((await runtime.getInstance(instance.uuid))!.currentState).toBe("new");
+      },
+    );
+
+    it("fails the startup check while an unfinished execution needs a command the deploy unregistered", async () => {
+      const f = fixture(false, "-startup-check");
+      const latestV1 = {
+        name: f.name,
+        versionPolicy: "latest" as const,
+        initialState: "new",
+        states: {
+          new: { events: { go: { targetState: "done", commands: [{ name: "first" }, { name: "second" }] } } },
+          done: {},
+        },
+      };
+      f.replaceDefinition(latestV1);
+      const v1 = f.make();
+      const instance = await v1.createInstance({ workflowName: f.name });
+      const execution = await v1.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "go",
+        idempotencyKey: "startup-check",
+      });
+      const unfinished = (definitionVersion: number) =>
+        f.p.executionStore!.countUnfinishedExecutionsUsingDefinition!({ workflowName: f.name, definitionVersion });
+      expect([await unfinished(1), await unfinished(2)]).toEqual([1, 0]);
+      f.replaceDefinition({
+        ...latestV1,
+        version: 2,
+        states: { new: { events: { go: { targetState: "done", commands: [{ name: "second" }] } } }, done: {} },
+      });
+      const onlySecond = new InMemoryCommandRegistry();
+      onlySecond.register("second", { execute: () => ({ ok: true }) });
+      await expect(f.make({ commandRegistry: onlySecond }).initialize()).rejects.toThrow(
+        "version 1 (1 unfinished durable execution) references unregistered commands [first]",
+      );
+      await v1.cancelExecution(execution.uuid);
+      expect(await unfinished(1)).toBe(0);
+      await expect(f.make({ commandRegistry: onlySecond }).initialize()).resolves.toBeUndefined();
+    });
+
     it("counts captured versions across transaction boundaries without double-counting", async () => {
       const f = fixture(false, "-usage");
       const v1 = f.make();

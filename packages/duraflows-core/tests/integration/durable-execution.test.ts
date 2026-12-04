@@ -259,7 +259,7 @@ describe("durable command execution", () => {
     },
   );
 
-  it("rolls a transactional command's writes back when checkpoint serialization fails", async () => {
+  it("rolls a transactional command's writes back and parks when checkpoint serialization fails", async () => {
     const business = await runtime.createInstance({ workflowName: "durable" });
     charge.mockImplementation(async () => {
       const row = (await p.instanceStore.lockByUuid(business.uuid))!;
@@ -269,9 +269,13 @@ describe("durable command execution", () => {
       return { ok: true, metadata: { bad: 1n } };
     });
     const e = await enqueue("database");
-    expect((await runtime.processPendingExecutions()).retrying).toEqual([e.uuid]);
+    expect((await runtime.processPendingExecutions()).parked).toEqual([e.uuid]);
     expect((await runtime.getInstance(business.uuid))!.context).toEqual({});
-    expect((await runtime.getExecution(e.uuid))!.journal).toHaveLength(0);
+    expect(await runtime.getExecution(e.uuid)).toMatchObject({
+      journal: [],
+      lastError: "Command charge returned a result PostgreSQL cannot store: result must be JSON-serializable",
+    });
+    expect(charge).toHaveBeenCalledOnce();
   });
 
   it("rolls back partial finalization and retries without rerunning earlier commands", async () => {
@@ -751,13 +755,46 @@ describe("durable command execution", () => {
     expect((await runtime.processPendingExecutions()).completed).toEqual([next.uuid]);
   });
 
-  it("sanitizes diagnostics when a checkpoint parks on an invalid plan", async () => {
-    reserve.mockReturnValue({ ok: false, message: "bad\u0000\ud800" });
+  it("bounds the diagnostic when a checkpoint parks on an invalid plan", async () => {
+    reserve.mockReturnValue({ ok: false, message: `bad${"x".repeat(3000)}` });
     const e = await enqueue();
     await runtime.processPendingExecutions();
     expect((await runtime.processPendingExecutions()).parked).toEqual([e.uuid]);
     const lastError = (await runtime.getExecution(e.uuid))!.lastError!;
-    expect(lastError).toContain("bad��");
-    expect(lastError).not.toContain("\u0000");
+    expect(lastError).toContain("badxxx");
+    expect(lastError).toHaveLength(2000);
   });
+
+  it.each([
+    ["result", "note", false],
+    ["result", "database", true],
+    ["context", "note", false],
+    ["context", "database", true],
+  ] as const)(
+    "parks without re-running a command that leaves a %s PostgreSQL cannot store (%s, transactional=%s)",
+    async (field, eventName) => {
+      charge.mockImplementation((_subject, ctx) => {
+        if (field === "context") {
+          ctx.context.note = "bad\ud800";
+          return { ok: true };
+        }
+        return { ok: true, metadata: { note: "bad\u0000" } };
+      });
+      const e = await enqueue(eventName);
+      expect((await runtime.processPendingExecutions()).parked).toEqual([e.uuid]);
+      now += 1000;
+      expect((await runtime.processPendingExecutions()).processed).toBe(0);
+      expect(charge).toHaveBeenCalledOnce();
+      expect(reserve).not.toHaveBeenCalled();
+      const parked = (await runtime.getExecution(e.uuid))!;
+      expect(parked).toMatchObject({ status: "parked", journal: [], leaseToken: null, leaseUntil: null });
+      expect(parked.lastError).toBe(
+        field === "result"
+          ? "Command charge returned a result PostgreSQL cannot store: " +
+              "result must not contain NUL characters or unpaired UTF-16 surrogates"
+          : "Command charge left a context PostgreSQL cannot store: " +
+              "context must not contain NUL characters or unpaired UTF-16 surrogates",
+      );
+    },
+  );
 });

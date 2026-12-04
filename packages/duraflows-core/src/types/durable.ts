@@ -86,6 +86,16 @@ export interface WorkflowExecutionStore {
     definitionVersion: number;
     excludeStates: readonly string[];
   }): Promise<number>;
+  /**
+   * Optional startup-check capability. Count pending/running/parked executions of
+   * `workflowName` whose captured definition has this version (an omitted captured
+   * version is 1), regardless of the instance's stamp. Without it, the startup
+   * executability check skips `versionPolicy: "latest"` workflows.
+   */
+  countUnfinishedExecutionsUsingDefinition?(options: {
+    workflowName: string;
+    definitionVersion: number;
+  }): Promise<number>;
   create(execution: DurableWorkflowExecution): Promise<void>;
   update(execution: DurableWorkflowExecution): Promise<void>;
   findByUuid(uuid: string): Promise<DurableWorkflowExecution | null>;

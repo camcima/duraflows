@@ -68,6 +68,15 @@ describe("PgWorkflowExecutionStore", () => {
     });
     expect(transactionQuery).toHaveBeenCalledOnce();
   });
+  it("counts unfinished executions that captured a definition version", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [{ count: "3" }] });
+    const store = new PgWorkflowExecutionStore({ query } as unknown as Pool);
+    expect(await store.countUnfinishedExecutionsUsingDefinition({ workflowName: "order", definitionVersion: 2 })).toBe(
+      3,
+    );
+    expect(query.mock.calls[0][0]).toContain("status IN ('pending','running','parked')");
+    expect(query.mock.calls[0][1]).toEqual(["order", 2]);
+  });
   it("keeps the table opt-in and supplies standalone upgrade and rollback SQL", () => {
     expect(generateMigrationSql().up).not.toContain("workflow_executions");
     const migration = generateDurableExecutionMigrationSql();
