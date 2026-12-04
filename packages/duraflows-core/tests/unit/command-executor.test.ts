@@ -306,6 +306,114 @@ describe("CommandExecutor", () => {
     expect(() => JSON.stringify(result.commandResults[0])).not.toThrow();
   });
 
+  it("best-effort throw replaces NUL and unpaired surrogates PostgreSQL rejects in message, error.message and error.stack", async () => {
+    const thrown = new Error("bad\u0000\ud800 ok 😀");
+    const registry = createMockRegistry({
+      cmdThrowBE: {
+        bestEffort: true,
+        execute: () => {
+          throw thrown;
+        },
+      },
+    });
+    const result = await new CommandExecutor(registry).execute([{ name: "cmdThrowBE" }], {}, createContext());
+
+    const commandResult = result.commandResults[0];
+    const error = commandResult.error as { name: string; message: string; stack: string };
+    expect(commandResult.message).toBe("bad�� ok 😀");
+    expect(error.message).toBe("bad�� ok 😀");
+    expect(error.stack).toContain("bad�� ok 😀");
+    expect(JSON.stringify(commandResult)).not.toMatch(/\\u0000|\\ud800/);
+  });
+
+  it("best-effort throw caps message, error.message and error.stack at 2000 characters", async () => {
+    const thrown = new Error("x".repeat(5000));
+    const registry = createMockRegistry({
+      cmdThrowBE: {
+        bestEffort: true,
+        execute: () => {
+          throw thrown;
+        },
+      },
+    });
+    const result = await new CommandExecutor(registry).execute([{ name: "cmdThrowBE" }], {}, createContext());
+
+    const commandResult = result.commandResults[0];
+    const error = commandResult.error as { name: string; message: string; stack: string };
+    expect(commandResult.message).toHaveLength(2000);
+    expect(error.message).toHaveLength(2000);
+    expect(error.stack.length).toBeLessThanOrEqual(2000);
+  });
+
+  it("best-effort throw of a null-prototype object is converted instead of escaping", async () => {
+    const registry = createMockRegistry({
+      cmdThrowBE: {
+        bestEffort: true,
+        execute: () => {
+          throw Object.create(null);
+        },
+      },
+    });
+    const result = await new CommandExecutor(registry).execute([{ name: "cmdThrowBE" }], {}, createContext());
+
+    expect(result.outcome).toBe("success");
+    expect(result.commandResults[0]).toEqual({
+      ok: false,
+      code: "BEST_EFFORT_THROWN",
+      message: "[object Object]",
+      error: { name: "UnknownError", message: "[object Object]" },
+    });
+  });
+
+  it("best-effort throw of an Error with throwing name, message and stack getters is converted instead of escaping", async () => {
+    const hostile = new Error("hidden");
+    for (const key of ["name", "message", "stack"]) {
+      Object.defineProperty(hostile, key, {
+        get() {
+          throw new Error(`${key} getter`);
+        },
+      });
+    }
+    const registry = createMockRegistry({
+      cmdThrowBE: {
+        bestEffort: true,
+        execute: () => {
+          throw hostile;
+        },
+      },
+    });
+    const result = await new CommandExecutor(registry).execute([{ name: "cmdThrowBE" }], {}, createContext());
+
+    expect(result.outcome).toBe("success");
+    expect(result.commandResults[0]).toEqual({
+      ok: false,
+      code: "BEST_EFFORT_THROWN",
+      message: "unknown error",
+      error: { name: "Error", message: "unknown error" },
+    });
+  });
+
+  it("best-effort throw of a revoked Proxy is converted instead of escaping", async () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const registry = createMockRegistry({
+      cmdThrowBE: {
+        bestEffort: true,
+        execute: () => {
+          throw proxy;
+        },
+      },
+    });
+    const result = await new CommandExecutor(registry).execute([{ name: "cmdThrowBE" }], {}, createContext());
+
+    expect(result.commandResults[0]).toEqual({
+      ok: false,
+      code: "BEST_EFFORT_THROWN",
+      message: "unknown error",
+      error: { name: "UnknownError", message: "unknown error" },
+    });
+  });
+
   it("best-effort BigInt throw does not crash JSON.stringify", async () => {
     const registry = createMockRegistry({
       cmdThrowBE: {
