@@ -1,0 +1,33 @@
+docs/nestjs-integration.md
+  s_62bc3e687051b8::t_b8956bc06cdd90 784
+  s_62bc3e687051b8::t_27782f23927f9c 477-478
+  s_62bc3e687051b8::t_0318e891ef3a0b 641-642
+  s_62bc3e687051b8::t_f0afe33248e35b 620
+packages/duraflows-nestjs/README.md
+  s_62bc3e687051b8::t_97f50d72c36b4a 180-185
+  s_62bc3e687051b8::t_bddb213c3ff08d 186-188
+  s_62bc3e687051b8::t_516f0fb0eb974c 178
+  s_62bc3e687051b8::t_aad8ddbc4f0abe 179
+references/api-reference.md
+  s_62bc3e687051b8::t_97f50d72c36b4a 1023-1035
+  s_62bc3e687051b8::t_d5e8ec2e2be26f 1036-1037
+  s_62bc3e687051b8::t_23c5fd90310905 1330
+docs/durable-execution.md
+  s_62bc3e687051b8::t_750c36d6a9ef92 126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bfd18df4c883a821f5ec26fad0748143c0cda19f",
+  "prompts": {},
+  "sessions": {
+    "s_62bc3e687051b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b0a8b941-57eb-4038-89c3-636de4413085",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
