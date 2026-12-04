@@ -1153,6 +1153,13 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === "1") {
       expect(await showSetting(transactionRunner, "statement_timeout")).toBe("0");
     });
 
+    it("accepts PostgreSQL's maximum timeout (2147483647 ms) for both settings", async () => {
+      const bounded = new PgTransactionRunner(pool, { lockTimeoutMs: 2147483647, statementTimeoutMs: 2147483647 });
+
+      expect(await showSetting(bounded, "lock_timeout")).toBe("2147483647ms");
+      expect(await showSetting(bounded, "statement_timeout")).toBe("2147483647ms");
+    });
+
     it("emits nothing when no timeouts are configured", async () => {
       expect(await showSetting(transactionRunner, "lock_timeout")).toBe("0");
     });

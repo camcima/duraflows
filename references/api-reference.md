@@ -1049,7 +1049,7 @@ const bounded = pgWorkflowProviders(pool, { lockTimeoutMs: 3000, statementTimeou
 
 Uses `AsyncLocalStorage` for transaction context propagation. Supports nested transactions (inner reuses outer's client).
 
-`lockTimeoutMs` and `statementTimeoutMs` are applied with `SET LOCAL` inside each transaction. `lockTimeoutMs` bounds how long a statement waits for a row lock and is the recommended setting; `statementTimeoutMs` bounds total per-statement time and can abort legitimately slow command SQL, which is why neither is enabled by default. See [Transaction Timeouts](../docs/persistence.md#transaction-timeouts).
+`lockTimeoutMs` and `statementTimeoutMs` are applied with `SET LOCAL` inside each transaction. `lockTimeoutMs` bounds how long a statement waits for a row lock and is the recommended setting; `statementTimeoutMs` bounds total per-statement time and can abort legitimately slow command SQL, which is why neither is enabled by default. Both must be integers from `0` (no timeout) to `2147483647` (PostgreSQL's maximum); anything else throws a `WorkflowError` at construction. See [Transaction Timeouts](../docs/persistence.md#transaction-timeouts).
 
 **v1.0.0:** instance `metadata` is **write-once** — `metadata_json` was removed from the `UPDATE` statement. The runtime never overwrites metadata after `create()`. Custom adapters must enforce this same contract.
 

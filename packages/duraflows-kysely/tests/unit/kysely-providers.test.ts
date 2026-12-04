@@ -110,6 +110,14 @@ describe("kyselyWorkflowProviders()", () => {
       /lockTimeoutMs must be a non-negative integer/,
     );
   });
+
+  it("rejects a timeout above PostgreSQL's maximum at construction time", () => {
+    const db = createMockDb();
+
+    expect(() => kyselyWorkflowProviders(db, { statementTimeoutMs: 2147483648 })).toThrow(
+      /statementTimeoutMs must be at most 2147483647 milliseconds/,
+    );
+  });
 });
 
 describe("kyselyWorkflowProvidersFromTransaction()", () => {

@@ -282,7 +282,7 @@ const kyselyPersistence = kyselyWorkflowProviders(db, { lockTimeoutMs: 3000 });
 
 Note that neither setting bounds time spent _between_ statements. A command performing slow external I/O (an HTTP call to a payment provider, say) holds the transaction open for as long as it takes, and no PostgreSQL timeout will interrupt it. Keep slow external I/O out of the transaction, or bound it in your own command code.
 
-Both values must be non-negative integers (milliseconds); `0` is PostgreSQL's own "no timeout". Anything else — a negative number, a fraction, `NaN`, `Infinity` — throws a `WorkflowError` at construction time, long before any SQL is built.
+Both values must be non-negative integers (milliseconds) no larger than `2147483647`, the maximum PostgreSQL accepts for `lock_timeout` and `statement_timeout` (about 24.8 days); `0` is PostgreSQL's own "no timeout". Anything else — a negative number, a fraction, `NaN`, `Infinity`, a value above that maximum — throws a `WorkflowError` at construction time, long before any SQL is built.
 
 ### Individual Classes
 

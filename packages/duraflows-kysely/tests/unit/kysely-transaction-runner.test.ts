@@ -405,4 +405,28 @@ describe("KyselyTransactionRunner timeouts", () => {
       /statementTimeoutMs must be a non-negative integer/,
     );
   });
+
+  it("accepts PostgreSQL's maximum timeout (2147483647 ms) for both settings", async () => {
+    const { db, setConfigCalls } = createMockDb();
+    const runner = new KyselyTransactionRunner(db, { lockTimeoutMs: 2147483647, statementTimeoutMs: 2147483647 });
+
+    await runner.runInTransaction(async () => "done");
+
+    expect(setConfigCalls).toEqual([
+      { name: "set_config", args: ["lock_timeout", "2147483647", true] },
+      { name: "set_config", args: ["statement_timeout", "2147483647", true] },
+    ]);
+  });
+
+  it.each(["lockTimeoutMs", "statementTimeoutMs"] as const)(
+    "rejects %s above PostgreSQL's maximum (2147483648 ms) at construction time",
+    (name) => {
+      const { db } = createMockDb();
+
+      expect(() => new KyselyTransactionRunner(db, { [name]: 2147483648 })).toThrow(WorkflowError);
+      expect(() => new KyselyTransactionRunner(db, { [name]: 2147483648 })).toThrow(
+        `${name} must be at most 2147483647 milliseconds (PostgreSQL's maximum), got 2147483648`,
+      );
+    },
+  );
 });
