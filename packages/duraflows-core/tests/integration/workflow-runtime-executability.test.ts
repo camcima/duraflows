@@ -134,6 +134,86 @@ describe("startup executability check", () => {
     await expect(runtimeV2.initialize()).resolves.toBeUndefined();
   });
 
+  describe("unfinished durable executions", () => {
+    const latestV1: WorkflowDefinition = { ...v1, versionPolicy: "latest" };
+    const latestV2: WorkflowDefinition = { ...v2, versionPolicy: "latest" };
+
+    /** A "latest" v1 instance with a pending durable execution that captured v1. */
+    async function worldWithQueuedV1() {
+      const persistence = createInMemoryPersistence({ durableExecution: true });
+      const store = new InMemoryDefinitionStore();
+      const runtimeV1 = makeRuntime(latestV1, persistence, store, { commands: ["legacyCharge"], guards: ["isVip"] });
+      const instance = await runtimeV1.createInstance({ workflowName: "order" });
+      const execution = await runtimeV1.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "Pay",
+        idempotencyKey: "queued",
+      });
+      return { persistence, store, runtimeV1, instance, execution };
+    }
+
+    it('fail initialize() when they captured a "latest" version whose commands are unregistered', async () => {
+      const { persistence, store } = await worldWithQueuedV1();
+      const runtimeV2 = makeRuntime(latestV2, persistence, store, { commands: ["charge"], guards: [] });
+      await expect(runtimeV2.initialize()).rejects.toThrow(
+        new WorkflowDefinitionError(
+          "order",
+          "version 1 (1 unfinished durable execution) references unregistered commands [legacyCharge]. " +
+            "Register the missing commands and guards, let those durable executions finish or cancel them, " +
+            'or set onUnresolvable: "warn".',
+        ).message,
+      );
+    });
+
+    it('only warn with onUnresolvable: "warn"', async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { persistence, store } = await worldWithQueuedV1();
+      const runtimeV2 = makeRuntime(latestV2, persistence, store, {
+        commands: ["charge"],
+        guards: [],
+        onUnresolvable: "warn",
+      });
+      await expect(runtimeV2.initialize()).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/version 1 \(1 unfinished durable execution\) references unregistered commands/),
+      );
+    });
+
+    it("stop counting once the execution is cancelled", async () => {
+      const { persistence, store, runtimeV1, execution } = await worldWithQueuedV1();
+      await runtimeV1.cancelExecution(execution.uuid);
+      const runtimeV2 = makeRuntime(latestV2, persistence, store, { commands: ["charge"], guards: [] });
+      await expect(runtimeV2.initialize()).resolves.toBeUndefined();
+    });
+
+    it("count toward a pinned version the same way listDefinitionVersions does", async () => {
+      const persistence = createInMemoryPersistence({ durableExecution: true });
+      const store = new InMemoryDefinitionStore();
+      const runtimeV1 = makeRuntime(v1, persistence, store, { commands: ["legacyCharge"], guards: ["isVip"] });
+      const instance = await runtimeV1.createInstance({ workflowName: "order" });
+      await runtimeV1.enqueueEvent({ workflowInstanceUuid: instance.uuid, eventName: "Pay", idempotencyKey: "q" });
+      // Relabel the stamped instance as v2 out of band: only the queued execution still requires v1.
+      await persistence.transactionRunner.runInTransaction(async () => {
+        const row = (await persistence.instanceStore.lockByUuid(instance.uuid))!;
+        await persistence.instanceStore.update({ ...row, definitionVersion: 2, version: row.version + 1 });
+      });
+      const runtimeV2 = makeRuntime(v2, persistence, store, {
+        commands: ["charge"],
+        guards: [],
+        onUnresolvable: "warn",
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await runtimeV2.initialize();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringMatching(/version 1 \(1 active instance\) references unregistered commands \[legacyCharge\]/),
+      );
+      expect((await runtimeV2.listDefinitionVersions("order")).map((v) => [v.version, v.activeInstances])).toEqual([
+        [1, 1],
+        [2, 1],
+      ]);
+    });
+  });
+
   describe("a structurally invalid stored version with an active instance", () => {
     // Accepted by 6.x validation, rejected since 7.0: "$"-prefixed event names are reserved.
     const invalidV1: WorkflowDefinition = {

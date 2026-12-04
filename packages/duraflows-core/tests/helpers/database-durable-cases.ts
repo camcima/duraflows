@@ -1135,6 +1135,43 @@ export function runDatabaseDurableCases(
       expect((await runtime.getHistory(instance.uuid))[0].commandResultsJson[0].message).toBe("bad��");
     });
 
+    it("fails the startup check while an unfinished execution needs a command the deploy unregistered", async () => {
+      const f = fixture(false, "-startup-check");
+      const latestV1 = {
+        name: f.name,
+        versionPolicy: "latest" as const,
+        initialState: "new",
+        states: {
+          new: { events: { go: { targetState: "done", commands: [{ name: "first" }, { name: "second" }] } } },
+          done: {},
+        },
+      };
+      f.replaceDefinition(latestV1);
+      const v1 = f.make();
+      const instance = await v1.createInstance({ workflowName: f.name });
+      const execution = await v1.enqueueEvent({
+        workflowInstanceUuid: instance.uuid,
+        eventName: "go",
+        idempotencyKey: "startup-check",
+      });
+      const unfinished = (definitionVersion: number) =>
+        f.p.executionStore!.countUnfinishedExecutionsUsingDefinition!({ workflowName: f.name, definitionVersion });
+      expect([await unfinished(1), await unfinished(2)]).toEqual([1, 0]);
+      f.replaceDefinition({
+        ...latestV1,
+        version: 2,
+        states: { new: { events: { go: { targetState: "done", commands: [{ name: "second" }] } } }, done: {} },
+      });
+      const onlySecond = new InMemoryCommandRegistry();
+      onlySecond.register("second", { execute: () => ({ ok: true }) });
+      await expect(f.make({ commandRegistry: onlySecond }).initialize()).rejects.toThrow(
+        "version 1 (1 unfinished durable execution) references unregistered commands [first]",
+      );
+      await v1.cancelExecution(execution.uuid);
+      expect(await unfinished(1)).toBe(0);
+      await expect(f.make({ commandRegistry: onlySecond }).initialize()).resolves.toBeUndefined();
+    });
+
     it("counts captured versions across transaction boundaries without double-counting", async () => {
       const f = fixture(false, "-usage");
       const v1 = f.make();

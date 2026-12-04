@@ -67,10 +67,16 @@ describe("KyselyWorkflowExecutionStore", () => {
     const options = { workflowName: "order", definitionVersion: 2, excludeStates: ["done"] };
     expect(await store.countInstancesUsingDefinition(options)).toBe(2);
     expect(await store.countInstancesUsingDefinition({ ...options, excludeStates: [] })).toBe(2);
-    const selectCount = b.select.mock.calls.find(([arg]) => typeof arg === "function")![0] as (eb: unknown) => unknown;
-    const countExpression = { as: vi.fn() };
-    selectCount({ fn: { countAll: vi.fn().mockReturnValue(countExpression) } });
-    expect(countExpression.as).toHaveBeenCalledWith("count");
+    expect(await store.countUnfinishedExecutionsUsingDefinition({ workflowName: "order", definitionVersion: 2 })).toBe(
+      2,
+    );
+    const selectCounts = b.select.mock.calls.filter(([arg]) => typeof arg === "function").map(([arg]) => arg);
+    expect(selectCounts).toHaveLength(3);
+    for (const selectCount of selectCounts) {
+      const countExpression = { as: vi.fn() };
+      (selectCount as (eb: unknown) => unknown)({ fn: { countAll: vi.fn().mockReturnValue(countExpression) } });
+      expect(countExpression.as).toHaveBeenCalledWith("count");
+    }
     const jsonPath = { key: vi.fn() };
     jsonPath.key.mockReturnValue(jsonPath);
     const countEb = Object.assign(vi.fn(), {

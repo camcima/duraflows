@@ -1,6 +1,16 @@
-import { describe, it, expect } from "vitest";
-import { activeInstancesLabel, terminalStates, referencedNames } from "../../src/runtime/definition-executability.js";
+import { describe, it, expect, vi } from "vitest";
+import {
+  activeInstancesLabel,
+  countInstancesUsingVersion,
+  findUnresolvableVersions,
+  terminalStates,
+  referencedNames,
+} from "../../src/runtime/definition-executability.js";
 import type { WorkflowDefinition } from "../../src/types/definition.js";
+import type { WorkflowInstanceStore } from "../../src/types/persistence.js";
+import type { WorkflowExecutionStore } from "../../src/types/durable.js";
+import { InMemoryCommandRegistry, InMemoryDefinitionRegistry, computeDefinitionHash } from "../../src/index.js";
+import { InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
 
 const definition: WorkflowDefinition = {
   name: "wf",
@@ -24,6 +34,123 @@ describe("terminalStates", () => {
 describe("referencedNames", () => {
   it("collects each command and guard once, in definition order", () => {
     expect(referencedNames(definition)).toEqual({ commands: ["c1", "c2", "c3"], guards: ["g1"] });
+  });
+});
+
+describe("countInstancesUsingVersion", () => {
+  const stored = {
+    workflowName: "wf",
+    version: 2,
+    contentHash: "h",
+    definitionJson: definition,
+    registeredAt: new Date(),
+  };
+
+  it("counts stamped instances and unfinished executions through the execution store when it can", async () => {
+    const instanceStore = { countInstances: vi.fn(async () => 1) } as unknown as WorkflowInstanceStore;
+    const countInstancesUsingDefinition = vi.fn(async () => 3);
+    const executionStore = { countInstancesUsingDefinition } as unknown as WorkflowExecutionStore;
+    expect(await countInstancesUsingVersion({ instanceStore, executionStore }, stored)).toBe(3);
+    expect(countInstancesUsingDefinition).toHaveBeenCalledWith({
+      workflowName: "wf",
+      definitionVersion: 2,
+      excludeStates: ["b", "c", "d"],
+    });
+    expect(instanceStore.countInstances).not.toHaveBeenCalled();
+  });
+
+  it("counts only stamped instances without an execution store or its usage query", async () => {
+    const countInstances = vi.fn(async () => 1);
+    const instanceStore = { countInstances } as unknown as WorkflowInstanceStore;
+    expect(await countInstancesUsingVersion({ instanceStore }, stored)).toBe(1);
+    const executionStore = {} as WorkflowExecutionStore;
+    expect(await countInstancesUsingVersion({ instanceStore, executionStore }, stored)).toBe(1);
+    expect(countInstances).toHaveBeenCalledWith({
+      workflowName: "wf",
+      definitionVersion: 2,
+      excludeStates: ["b", "c", "d"],
+    });
+  });
+});
+
+describe("findUnresolvableVersions with durable executions", () => {
+  const v1: WorkflowDefinition = {
+    name: "order",
+    initialState: "new",
+    states: {
+      new: {
+        events: { Pay: { targetState: "paid", guard: { name: "isVip" }, commands: [{ name: "legacyCharge" }] } },
+      },
+      paid: {},
+    },
+  };
+  const v2: WorkflowDefinition = {
+    name: "order",
+    version: 2,
+    initialState: "new",
+    states: { new: { events: { Pay: { targetState: "paid", commands: [{ name: "charge" }] } } }, paid: {} },
+  };
+
+  async function check(policy: "pinned" | "latest", executionStore?: Partial<WorkflowExecutionStore>) {
+    const definitionStore = new InMemoryDefinitionStore();
+    for (const d of [v1, v2])
+      await definitionStore.ensure({
+        workflowName: d.name,
+        version: d.version ?? 1,
+        contentHash: computeDefinitionHash(d),
+        definitionJson: d,
+      });
+    const definitionRegistry = new InMemoryDefinitionRegistry();
+    definitionRegistry.register({ ...v2, versionPolicy: policy });
+    const commandRegistry = new InMemoryCommandRegistry();
+    commandRegistry.register("charge", { execute: async () => ({ ok: true }) });
+    // No stamped instance requires either version.
+    const instanceStore = { countInstances: vi.fn(async () => 0) } as unknown as WorkflowInstanceStore;
+    return findUnresolvableVersions({
+      definitionRegistry,
+      definitionStore,
+      instanceStore,
+      executionStore: executionStore as WorkflowExecutionStore | undefined,
+      commandRegistry,
+    });
+  }
+
+  it("reports a pinned version that only an unfinished execution still requires", async () => {
+    const countInstancesUsingDefinition = vi.fn(async (o: { definitionVersion: number }) =>
+      o.definitionVersion === 1 ? 1 : 0,
+    );
+    expect(await check("pinned", { countInstancesUsingDefinition })).toEqual([
+      {
+        workflowName: "order",
+        description:
+          'Workflow "order": version 1 (1 active instance) references unregistered commands [legacyCharge], guards [isVip]',
+        unfinishedExecutionsOnly: false,
+      },
+    ]);
+  });
+
+  it('checks the commands of versions unfinished executions captured under versionPolicy "latest"', async () => {
+    const countUnfinishedExecutionsUsingDefinition = vi.fn(async (o: { definitionVersion: number }) =>
+      o.definitionVersion === 1 ? 2 : 0,
+    );
+    // Recovery never evaluates a guard (it ran once, at enqueue), so only commands are required.
+    expect(await check("latest", { countUnfinishedExecutionsUsingDefinition })).toEqual([
+      {
+        workflowName: "order",
+        description:
+          'Workflow "order": version 1 (2 unfinished durable executions) references unregistered commands [legacyCharge]',
+        unfinishedExecutionsOnly: true,
+      },
+    ]);
+    expect(countUnfinishedExecutionsUsingDefinition).toHaveBeenCalledWith({
+      workflowName: "order",
+      definitionVersion: 1,
+    });
+  });
+
+  it('skips a "latest" workflow without an execution store or its unfinished-execution query', async () => {
+    expect(await check("latest")).toEqual([]);
+    expect(await check("latest", { countInstancesUsingDefinition: vi.fn(async () => 1) })).toEqual([]);
   });
 });
 

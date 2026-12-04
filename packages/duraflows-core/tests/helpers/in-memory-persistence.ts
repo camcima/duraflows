@@ -397,6 +397,17 @@ export class InMemoryExecutionStore implements WorkflowExecutionStore, Snapshota
     }
     return uuids.size;
   }
+  async countUnfinishedExecutionsUsingDefinition(options: {
+    workflowName: string;
+    definitionVersion: number;
+  }): Promise<number> {
+    return [...this.records.values()].filter(
+      (e) =>
+        e.workflowName === options.workflowName &&
+        (e.definition.version ?? 1) === options.definitionVersion &&
+        ["pending", "running", "parked"].includes(e.status),
+    ).length;
+  }
   async create(e: DurableWorkflowExecution): Promise<void> {
     if (!this.isActive()) throw new WorkflowError("transaction required");
     if (

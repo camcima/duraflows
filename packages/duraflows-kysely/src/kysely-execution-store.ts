@@ -26,9 +26,29 @@ export class KyselyWorkflowExecutionStore<
       .where("definition_version", "=", options.definitionVersion);
     if (options.excludeStates.length > 0)
       stamped = stamped.where("current_state", "not in", [...options.excludeStates]);
-    const queued = executor
+    const queued = this.unfinishedExecutions(executor, options).select("workflow_instance_uuid as uuid");
+    const row = await executor
+      .selectFrom(stamped.union(queued).as("definition_usage"))
+      .select((eb) => eb.fn.countAll<number | string | bigint>().as("count"))
+      .executeTakeFirstOrThrow();
+    return Number(row.count);
+  }
+  async countUnfinishedExecutionsUsingDefinition(options: {
+    workflowName: string;
+    definitionVersion: number;
+  }): Promise<number> {
+    const row = await this.unfinishedExecutions(this.executor(), options)
+      .select((eb) => eb.fn.countAll<number | string | bigint>().as("count"))
+      .executeTakeFirstOrThrow();
+    return Number(row.count);
+  }
+  /** Pending/running/parked executions of the workflow captured under the version (omitted means 1). */
+  private unfinishedExecutions(
+    executor: Kysely<WorkflowDatabaseWithExecutions>,
+    options: { workflowName: string; definitionVersion: number },
+  ) {
+    return executor
       .selectFrom("workflow_executions")
-      .select("workflow_instance_uuid as uuid")
       .where("status", "in", ["pending", "running", "parked"])
       .where((eb) => eb(eb.ref("execution_json", "->>").key("workflowName"), "=", options.workflowName))
       .where((eb) =>
@@ -41,11 +61,6 @@ export class KyselyWorkflowExecutionStore<
           String(options.definitionVersion),
         ),
       );
-    const row = await executor
-      .selectFrom(stamped.union(queued).as("definition_usage"))
-      .select((eb) => eb.fn.countAll<number | string | bigint>().as("count"))
-      .executeTakeFirstOrThrow();
-    return Number(row.count);
   }
   async create(e: DurableWorkflowExecution): Promise<void> {
     await this.executor(true)
