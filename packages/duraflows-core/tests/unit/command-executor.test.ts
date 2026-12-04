@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { CommandExecutor } from "../../src/execution/command-executor.js";
+import { sanitizeDiagnostic } from "../../src/runtime/sanitize-diagnostic.js";
 import type { WorkflowCommandRegistry } from "../../src/registry/command-registry.js";
 import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from "../../src/types/runtime.js";
 import type { WorkflowCommandRef } from "../../src/types/definition.js";
@@ -191,7 +192,8 @@ describe("CommandExecutor", () => {
     expect(result.commandResults[0].error).toEqual({
       name: "Error",
       message: "boom",
-      stack: error.stack,
+      // The stored stack is sanitized and capped, so a deep checkout path can truncate it.
+      stack: sanitizeDiagnostic(error.stack!),
     });
     expect(result.commandResults[1]).toEqual(okFollowing);
     expect(secondCalled).toBe(true);
@@ -278,7 +280,7 @@ describe("CommandExecutor", () => {
     expect(result.commandResults[0].error).toEqual({
       name: "Error",
       message: "queue unreachable",
-      stack: thrown.stack,
+      stack: sanitizeDiagnostic(thrown.stack!),
     });
     // Critical: the stored error must survive JSON.stringify round-trip
     const roundTripped = JSON.parse(JSON.stringify(result.commandResults[0]));
