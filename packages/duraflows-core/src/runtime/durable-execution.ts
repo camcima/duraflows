@@ -112,6 +112,19 @@ function transitionUuid(uuid: string, hop: number): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+/**
+ * Thrown after `owned()` has committed a drifted execution as `parked`: the
+ * instance changed outside this execution, so the worker must stop without
+ * further writes. It reaches a command only through `heartbeat()`.
+ */
+class ExecutionParkedError extends WorkflowError {}
+
+function driftDiagnostic(execution: DurableWorkflowExecution, instance: WorkflowInstance): string {
+  return sanitizeDiagnostic(
+    `Instance changed during durable execution (expected version ${execution.instanceVersion}, found ${instance.version})`,
+  );
+}
+
 class PendingCommand extends Error {
   constructor(
     readonly ref: WorkflowCommandRef,
@@ -340,6 +353,10 @@ export class DurableExecutionRunner {
           result.skipped.push(candidate.uuid);
           continue;
         }
+        if (error instanceof ExecutionParkedError) {
+          result.parked.push(candidate.uuid);
+          continue;
+        }
         if (!claimed) {
           result.failed.push({ uuid: candidate.uuid, error: describeThrown(error) });
           continue;
@@ -360,7 +377,8 @@ export class DurableExecutionRunner {
           });
           result[status === "parked" ? "parked" : "retrying"].push(claimed.uuid);
         } catch (failure) {
-          result.failed.push({ uuid: candidate.uuid, error: describeThrown(failure) });
+          if (failure instanceof ExecutionParkedError) result.parked.push(candidate.uuid);
+          else result.failed.push({ uuid: candidate.uuid, error: describeThrown(failure) });
         }
       }
     }
@@ -414,19 +432,19 @@ export class DurableExecutionRunner {
       )
         return null;
       if (current.attempts >= current.policy.maxAttempts) {
-        current.status = "parked";
-        current.lastError = "Command lease expired at the attempt limit";
-        current.leaseToken = null;
-        current.leaseUntil = null;
-        await this.save(current);
+        await this.park(current, "Command lease expired at the attempt limit");
+        return current;
+      }
+      // Version drift (an out-of-band write) can never succeed on retry, so park it in this
+      // transaction instead of rolling back and leaving it at the front of every batch.
+      if (instance.version !== current.instanceVersion) {
+        await this.park(current, driftDiagnostic(current, instance));
         return current;
       }
       current.status = "running";
       current.leaseToken = randomUUID();
       current.leaseUntil = new Date(now.getTime() + current.policy.leaseDurationMs).toISOString();
       current.attempts++;
-      if (instance.version !== current.instanceVersion)
-        throw new WorkflowError("Instance changed during durable execution");
       await this.save(current);
       return current;
     });
@@ -436,7 +454,12 @@ export class DurableExecutionRunner {
     claim: DurableWorkflowExecution,
     work: (current: DurableWorkflowExecution, instance: WorkflowInstance, events: StateEnterEvent[]) => Promise<T>,
   ): Promise<T> {
-    return this.deps.runWithObservers(async (events) => {
+    // A heartbeat from a transactional command is nested in that command's checkpoint
+    // transaction, which the thrown error rolls back, so it cannot commit a park and fails
+    // closed instead. process() has already required ambient-transaction detection.
+    const nested = this.deps.transactionRunner.isTransactionActive!();
+    const drift = { parked: false, diagnostic: "" };
+    const value = await this.deps.runWithObservers(async (events): Promise<T | undefined> => {
       const instance = await this.deps.instanceStore.lockByUuid(claim.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(claim.uuid);
       if (
@@ -448,10 +471,27 @@ export class DurableExecutionRunner {
         new Date(current.leaseUntil) <= this.deps.clock.now()
       )
         throw new ExecutionLeaseLostError();
-      if (instance.version !== current.instanceVersion)
-        throw new WorkflowError("Instance changed during durable execution");
+      if (instance.version !== current.instanceVersion) {
+        // The lease still fences the row and the instance lock is held, so parking is safe;
+        // it must commit, so the stop signal is thrown only after the transaction.
+        drift.diagnostic = driftDiagnostic(current, instance);
+        if (nested) throw new WorkflowError(drift.diagnostic);
+        await this.park(current, drift.diagnostic);
+        drift.parked = true;
+        return undefined;
+      }
       return work(current, instance, events);
     });
+    if (drift.parked) throw new ExecutionParkedError(drift.diagnostic);
+    return value as T;
+  }
+
+  private async park(current: DurableWorkflowExecution, diagnostic: string): Promise<void> {
+    current.status = "parked";
+    current.lastError = diagnostic;
+    current.leaseToken = null;
+    current.leaseUntil = null;
+    await this.save(current);
   }
 
   private async invoke(claim: DurableWorkflowExecution, pending: PendingCommand): Promise<CommandResult> {
