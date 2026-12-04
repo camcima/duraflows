@@ -409,7 +409,32 @@ These results were checked with TypeScript 5.9 against the packed 8.0 packages:
 
 ESM projects (`"type": "module"`, or `"moduleResolution": "bundler"`) need no change.
 
+### Test runner: Vitest recommended
+
+Vitest loads ES modules natively, so it runs `@duraflows/*` 8.0 with no module-format workarounds, on any supported Node.js version. It is the recommended test runner for apps on 8.0, and what duraflows itself is tested with. `@duraflows/core/testing` declares `vitest` `^4.0.0 || ^5.0.0` as an optional peer.
+
+NestJS resolves constructor dependencies from emitted decorator metadata. These results were checked with a NestJS 12 app whose command receives a service by constructor type, against the packed 8.0 packages:
+
+| Vitest                          | Decorator metadata                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 5.x, or 4.1+ (Vite 8)           | Emitted with the default configuration. No change needed.                                             |
+| 4.0 (Vite 7, esbuild transform) | Not emitted: dependencies injected by type arrive as `undefined`. Add `unplugin-swc` (example below). |
+
+```ts
+// vitest.config.ts — only needed on Vite 7 (Vitest 4.0)
+import { defineConfig } from "vitest/config";
+import swc from "unplugin-swc";
+
+export default defineConfig({
+  plugins: [swc.vite()],
+});
+```
+
+Install it with `npm install -D unplugin-swc @swc/core`.
+
 ### Jest
+
+If you stay on Jest, it needs one of the changes below.
 
 Jest runs CommonJS test files in its own module loader, not Node's, so `require(esm)` does not work there by default. With the default NestJS Jest setup (`ts-jest`, CommonJS), importing any `@duraflows/*` package fails with `Must use import to load ES Module`. Pick one of these fixes (checked with Jest 30.5 and ts-jest 29.4: the flag on NestJS 11 and 12, the transform on NestJS 11):
 
@@ -424,5 +449,3 @@ Jest runs CommonJS test files in its own module loader, not Node's, so `require(
   ```
 
   The pattern works with both npm and pnpm `node_modules` layouts. NestJS 12's own packages are ESM-only too, so a NestJS 12 app also needs the first option or the NestJS migration guide's Jest setup.
-
-Vitest loads ES modules natively and needs no change.
