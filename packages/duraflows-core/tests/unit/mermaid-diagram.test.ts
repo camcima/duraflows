@@ -623,3 +623,126 @@ describe("node id collisions", () => {
     expect(diagram).toContain("a__b --> a__b__c_2");
   });
 });
+
+describe("Mermaid keyword state names", () => {
+  // Bare flowchart keywords used as node ids make mermaid.parse fail with
+  // "Parse error" (verified against mermaid@11.4.1). Matching is
+  // case-sensitive: "End" or "Class" parse fine and keep their ids.
+  const keywords = [
+    "end",
+    "class",
+    "classDef",
+    "style",
+    "click",
+    "graph",
+    "subgraph",
+    "flowchart",
+    "linkStyle",
+    "interpolate",
+    "call",
+    "href",
+    "_self",
+    "_blank",
+    "_parent",
+    "_top",
+  ];
+
+  it.each(keywords)("maps the keyword state %s to a non-keyword id and keeps its label", (keyword) => {
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "start",
+      states: {
+        start: { events: { go: { targetState: keyword } } },
+        [keyword]: { events: { again: { targetState: "done" } } },
+        done: {},
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    const id = `${keyword}_2`;
+    expect(diagram).toContain(`    ${id}["<b>${keyword}</b>"]:::stateNode`);
+    expect(diagram).toContain(`start__go --> ${id}`);
+    expect(diagram).toContain(`    ${id} --> ${id}__again`);
+    // The keyword must never appear as a bare node id (definition, edge
+    // source, or edge target).
+    expect(diagram).not.toMatch(new RegExp(`^\\s+${keyword}(\\[| -->)|--> ${keyword}$`, "m"));
+  });
+
+  it("maps a keyword initial state and terminal state consistently", () => {
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "graph",
+      states: {
+        graph: { events: { finish: { targetState: "end" } } },
+        end: {},
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    expect(diagram).toContain("_start --> graph_2");
+    expect(diagram).toContain("graph_2__finish --> end_2");
+    expect(diagram).toContain("end_2 --> _end");
+  });
+
+  it("leaves case variants and non-breaking words unchanged", () => {
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "End",
+      states: {
+        End: { events: { go: { targetState: "default" } } },
+        default: { events: { go: { targetState: "direction" } } },
+        direction: { events: { go: { targetState: "endpoint" } } },
+        endpoint: {},
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    expect(diagram).toContain('    End["<b>End</b>"]:::stateNode');
+    expect(diagram).toContain('    default["<b>default</b>"]:::stateNode');
+    expect(diagram).toContain('    direction["<b>direction</b>"]:::stateNode');
+    expect(diagram).toContain('    endpoint["<b>endpoint</b>"]:::stateNode');
+  });
+
+  it("does not collide with a real state that already uses the mapped id", () => {
+    // "end_2" is declared first and owns that id, so "end" must move on.
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "end_2",
+      states: {
+        end_2: { events: { go: { targetState: "end" } } },
+        end: {},
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    expect(diagram).toContain('    end_2["<b>end_2</b>"]:::stateNode');
+    expect(diagram).toContain('    end_3["<b>end</b>"]:::stateNode');
+    expect(diagram).toContain("end_2__go --> end_3");
+    expect(diagram).toContain("end_3 --> _end");
+  });
+
+  it("gives a real state declared after the keyword state its own id", () => {
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "end",
+      states: {
+        end: { events: { go: { targetState: "end_2" } } },
+        end_2: {},
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    expect(diagram).toContain('    end_2["<b>end</b>"]:::stateNode');
+    expect(diagram).toContain('    end_2_2["<b>end_2</b>"]:::stateNode');
+    expect(diagram).toContain("end_2__go --> end_2_2");
+  });
+
+  it("maps a name that only sanitizes to a keyword", () => {
+    const def: WorkflowDefinition = {
+      name: "wf",
+      initialState: "_top",
+      states: {
+        "-top": {},
+        _top: { events: { go: { targetState: "-top" } } },
+      },
+    };
+    const diagram = toMermaidDiagram(def);
+    expect(diagram).toContain('    _top_2["<b>-top</b>"]:::stateNode');
+    expect(diagram).toContain('    _top_3["<b>_top</b>"]:::stateNode');
+  });
+});
