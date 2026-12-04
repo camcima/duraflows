@@ -415,6 +415,8 @@ When a best-effort command throws, the runtime catches the exception and builds 
 
 The `error` field is always a serializable shape — it is **not** the raw thrown value. This matters because `CommandResult` is JSON-serialized by persistence backends (pg, kysely). Raw `Error` objects persist poorly (`JSON.stringify(new Error(...))` returns `"{}"`), and non-`Error` throws (strings, BigInts, circular objects) can crash serialization entirely. The sanitized shape is safe across all persistence backends.
 
+Every string in this shape (`message`, `error.name`, `error.message`, `error.stack`) is sanitized the same way as durable-execution diagnostics: NUL and unpaired surrogates, which PostgreSQL `text`/`jsonb` reject, become `U+FFFD`, and each string is capped at 2,000 characters. Formatting a hostile thrown value (a throwing `message`/`name`/`stack` getter, a null-prototype object, a revoked `Proxy`) never escapes the catch: unreadable text becomes `"unknown error"` and an unreadable `name` becomes `"Error"`. Arbitrary error text therefore cannot roll back the transition that `bestEffort` is meant to protect.
+
 Note: the `error` field on the `CommandResult` interface has type `unknown` (for backward compatibility with user code that populates `error` directly from an `ok: false` return). The runtime-synthesized best-effort shape is always `{ name, message, stack? }` as described above.
 
 ### Intent
