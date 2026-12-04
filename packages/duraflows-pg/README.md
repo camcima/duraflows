@@ -133,7 +133,7 @@ Options (all optional; omitting them keeps the previous behaviour):
 const persistence = pgWorkflowProviders(pool, { lockTimeoutMs: 3000 });
 ```
 
-Both are applied with `SET LOCAL` inside the transaction, so they are reverted on `COMMIT`/`ROLLBACK` and never leak to other users of the shared pool. Values must be non-negative integers in milliseconds (`0` means "no timeout"); anything else throws a `WorkflowError` at construction time.
+Both are applied with `SET LOCAL` inside the transaction, so they are reverted on `COMMIT`/`ROLLBACK` and never leak to other users of the shared pool. Values must be non-negative integers in milliseconds, at most `2147483647` (PostgreSQL's maximum for these settings, about 24.8 days). `0` means "no timeout". Anything else throws a `WorkflowError` at construction time.
 
 ### `generateMigrationSql(options?): { up: string; down: string }`
 

@@ -818,6 +818,19 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === "1") {
       expect(await showLockTimeout(transactionRunner)).toBe("0");
     });
 
+    it("accepts PostgreSQL's maximum timeout (2147483647 ms) for both settings", async () => {
+      const bounded = new KyselyTransactionRunner(db, { lockTimeoutMs: 2147483647, statementTimeoutMs: 2147483647 });
+
+      const settings = await bounded.runInTransaction(async () => {
+        const trx = KyselyTransactionContext.getTransaction(db)!;
+        const lock = await sql<{ lock_timeout: string }>`SHOW lock_timeout`.execute(trx);
+        const statement = await sql<{ statement_timeout: string }>`SHOW statement_timeout`.execute(trx);
+        return [lock.rows[0].lock_timeout, statement.rows[0].statement_timeout];
+      });
+
+      expect(settings).toEqual(["2147483647ms", "2147483647ms"]);
+    });
+
     it("lock_timeout aborts a FOR UPDATE that another transaction is blocking", async () => {
       const instance = makeInstance();
       await transactionRunner.runInTransaction(() => instanceStore.create(instance));

@@ -25,18 +25,33 @@ export interface PgTransactionRunnerOptions {
    * before it aborts. Deliberately unset by default: commands run inside the
    * same transaction and may legitimately issue slow statements on the shared
    * connection, and aborting one of those rolls the whole transition back.
-   * `0` disables the timeout (PostgreSQL's own default).
+   * `0` disables the timeout (PostgreSQL's own default); the maximum is
+   * `2147483647`.
    */
   statementTimeoutMs?: number;
 }
 
 /**
- * Rejects anything that is not a finite, non-negative integer. Called at
- * construction time so an invalid value can never reach the SQL text below.
+ * The largest value PostgreSQL accepts for `lock_timeout` and
+ * `statement_timeout` (INT_MAX milliseconds, about 24.8 days). Anything larger
+ * fails with "invalid value for parameter" when the setting is applied.
+ */
+const MAX_TIMEOUT_MS = 2147483647;
+
+/**
+ * Rejects anything that is not a non-negative integer PostgreSQL can accept.
+ * Called at construction time so an invalid value can never reach the SQL text
+ * below, and so an out-of-range one fails fast here instead of in every root
+ * transaction.
  */
 function assertTimeoutMs(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
     throw new WorkflowError(`${name} must be a non-negative integer number of milliseconds, got ${value}`);
+  }
+  if (value > MAX_TIMEOUT_MS) {
+    throw new WorkflowError(
+      `${name} must be at most ${MAX_TIMEOUT_MS} milliseconds (PostgreSQL's maximum), got ${value}`,
+    );
   }
 }
 

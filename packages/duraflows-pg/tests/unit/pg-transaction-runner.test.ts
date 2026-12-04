@@ -432,4 +432,30 @@ describe("PgTransactionRunner timeouts", () => {
       /statementTimeoutMs must be a non-negative integer/,
     );
   });
+
+  it("accepts PostgreSQL's maximum timeout (2147483647 ms) for both settings", async () => {
+    const { pool, client } = createMocks();
+    const runner = new PgTransactionRunner(pool, { lockTimeoutMs: 2147483647, statementTimeoutMs: 2147483647 });
+
+    await runner.runInTransaction(async () => "done");
+
+    expect(queriedSql(client)).toEqual([
+      "BEGIN",
+      "SET LOCAL lock_timeout = 2147483647",
+      "SET LOCAL statement_timeout = 2147483647",
+      "COMMIT",
+    ]);
+  });
+
+  it.each(["lockTimeoutMs", "statementTimeoutMs"] as const)(
+    "rejects %s above PostgreSQL's maximum (2147483648 ms) at construction time",
+    (name) => {
+      const { pool } = createMocks();
+
+      expect(() => new PgTransactionRunner(pool, { [name]: 2147483648 })).toThrow(WorkflowError);
+      expect(() => new PgTransactionRunner(pool, { [name]: 2147483648 })).toThrow(
+        `${name} must be at most 2147483647 milliseconds (PostgreSQL's maximum), got 2147483648`,
+      );
+    },
+  );
 });

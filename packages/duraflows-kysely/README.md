@@ -141,7 +141,7 @@ Options (all optional; omitting them keeps the previous behaviour):
 const persistence = kyselyWorkflowProviders(db, { lockTimeoutMs: 3000 });
 ```
 
-Both are applied transaction-locally via `set_config(name, value, true)` — the function form of `SET LOCAL` — so they are reverted on `COMMIT`/`ROLLBACK` and never leak to other users of the shared pool. Values must be non-negative integers in milliseconds (`0` means "no timeout"); anything else throws a `WorkflowError` at construction time.
+Both are applied transaction-locally via `set_config(name, value, true)` — the function form of `SET LOCAL` — so they are reverted on `COMMIT`/`ROLLBACK` and never leak to other users of the shared pool. Values must be non-negative integers in milliseconds, at most `2147483647` (PostgreSQL's maximum for these settings, about 24.8 days). `0` means "no timeout". Anything else throws a `WorkflowError` at construction time.
 
 `kyselyWorkflowProvidersFromTransaction()` takes no timeout options: the transaction is owned by the caller, so its settings are the caller's to configure.
 
