@@ -1,0 +1,29 @@
+CHANGELOG.md
+  s_0d4e0f38b14a8c::t_1a5d994c652233 3-15
+package.json
+  s_0d4e0f38b14a8c::t_97052043d5dddd 62
+packages/duraflows-core/package.json
+  s_0d4e0f38b14a8c::t_c94cb842c042b5 3
+packages/duraflows-kysely/package.json
+  s_0d4e0f38b14a8c::t_df6b96106ef218 3,51
+packages/duraflows-nestjs/package.json
+  s_0d4e0f38b14a8c::t_afef1c0d424eed 3,54
+packages/duraflows-pg/package.json
+  s_0d4e0f38b14a8c::t_fbb38a41ef54bc 3,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc0d82fc34d993e82f70b5e1d17d5ecb5ee67f2c",
+  "prompts": {},
+  "sessions": {
+    "s_0d4e0f38b14a8c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "192ede7a-a207-4a30-84d2-9a74d772d3f5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
