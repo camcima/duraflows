@@ -8,4 +8,7 @@ export { runTransactionRunnerConformance } from "./transaction-runner-conformanc
 export type { TransactionRunnerConformanceHarness } from "./transaction-runner-conformance.js";
 
 export { runIdempotencyStoreConformance } from "./idempotency-store-conformance.js";
-export type { IdempotencyStoreConformanceHarness } from "./idempotency-store-conformance.js";
+export type {
+  IdempotencyStoreConformanceHarness,
+  IdempotencyConformanceInstance,
+} from "./idempotency-store-conformance.js";

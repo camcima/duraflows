@@ -77,6 +77,21 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
+    it("lockByUuid and findExpired require an active transaction", async () => {
+      const { store, transactionRunner, teardown } = await harness.setup();
+      try {
+        // An existing, expired row: a store that silently falls back to a pool
+        // connection would find it without taking any row lock.
+        const instance = makeInstance({ expiresAt: new Date("2025-01-01T00:00:00Z") });
+        await transactionRunner.runInTransaction(() => store.create(instance));
+
+        await expect(store.lockByUuid(instance.uuid)).rejects.toThrow();
+        await expect(store.findExpired(10, new Date("2026-01-01T00:00:00Z"))).rejects.toThrow();
+      } finally {
+        await teardown();
+      }
+    });
+
     it("update persists mutable field changes (currentState, version, context, expiresAt)", async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
@@ -188,7 +203,8 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         }
 
         const found = await transactionRunner.runInTransaction(() => store.findExpired(3, now));
-        expect(found.length).toBeLessThanOrEqual(3);
+        expect(found).toHaveLength(3);
+        expect(new Set(found.map((i) => i.uuid)).size).toBe(3);
       } finally {
         await teardown();
       }

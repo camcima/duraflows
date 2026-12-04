@@ -129,9 +129,18 @@ reservation from a successful event call. A separately committed cache cannot sa
 If your runner allows an outer transaction to catch a failed nested call and continue, use savepoints or equivalent
 rollback isolation. Flat nesting alone cannot remove that failed call's reservation and workflow writes safely.
 
+Keys are scoped to their instance. `find`, `reserve` and `complete` must identify a record by
+`(workflowInstanceUuid, key)` (the bundled table's primary key), never by key alone. The runtime's event-name and
+fingerprint checks do not cover for a key-only store: a call with the same key and event name and no fingerprint on
+another instance would get the first instance's result back without running.
+
 Use `runIdempotencyStoreConformance(label, harness)` from `@duraflows/core/testing`. The harness supplies fresh
 storage, a transaction runner, an existing instance UUID, `withInstanceLock(work)` that runs under its transaction
-and lock, and teardown. Also test real concurrent connections; conformance alone does not establish lock safety.
+and lock, and teardown. It should also return `secondInstance: { instanceUuid, withInstanceLock }` for a different
+existing instance. That enables the scoping case, which reserves and completes the same key on both instances and
+asserts each sees only its own receipt. The field is optional for backward compatibility; when it is omitted the
+case is reported as skipped, so a key-only store goes undetected. Also test real concurrent connections;
+conformance alone does not establish lock safety.
 
 ## Retention, deployment, and external effects
 

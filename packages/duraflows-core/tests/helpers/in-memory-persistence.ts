@@ -40,6 +40,13 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
   executionStore?: WorkflowExecutionStore;
   private instances = new Map<string, WorkflowInstance>();
 
+  /** `isActive` reports whether a transaction is open; lockByUuid and findExpired refuse to run without one. */
+  constructor(private readonly isActive: () => boolean) {}
+
+  private requireTransaction(method: string): void {
+    if (!this.isActive()) throw new WorkflowError(`${method} requires an active transaction`);
+  }
+
   async create(instance: WorkflowInstance): Promise<void> {
     this.instances.set(instance.uuid, structuredClone(instance));
   }
@@ -50,6 +57,7 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
   }
 
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
+    this.requireTransaction("lockByUuid");
     return this.findByUuid(uuid);
   }
 
@@ -79,6 +87,7 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
     now: Date,
     options?: { excludeActiveExecutions?: boolean },
   ): Promise<WorkflowInstance[]> {
+    this.requireTransaction("findExpired");
     const dueAt = (instance: WorkflowInstance): number =>
       (instance.timeoutRetry?.retryAt ?? instance.expiresAt!).getTime();
     const excluded = new Set<string>();
@@ -259,10 +268,10 @@ export function createInMemoryPersistence(options: { idempotency?: boolean; dura
   idempotencyStore?: InMemoryIdempotencyStore;
   executionStore?: InMemoryExecutionStore;
 } {
-  const instanceStore = new InMemoryInstanceStore();
+  const instanceStore = new InMemoryInstanceStore((): boolean => transactionRunner.isActive());
   const historyStore = new InMemoryHistoryStore();
-  const idempotencyStore = new InMemoryIdempotencyStore(() => transactionRunner.isActive());
-  const executionStore = new InMemoryExecutionStore(() => transactionRunner.isActive(), instanceStore);
+  const idempotencyStore = new InMemoryIdempotencyStore((): boolean => transactionRunner.isActive());
+  const executionStore = new InMemoryExecutionStore((): boolean => transactionRunner.isActive(), instanceStore);
   if (options.durableExecution) instanceStore.executionStore = executionStore;
   const transactionRunner = new InMemoryTransactionRunner([
     instanceStore,
