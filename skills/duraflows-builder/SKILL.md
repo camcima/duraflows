@@ -48,6 +48,7 @@ Each user action, external trigger, or automated transition becomes an event:
 - Is this event time-triggered? Define `timeout` with `afterMinutes`/`afterHours`/`afterDays`
 - Is the event gated by a precondition that should run **before** any commands? Define a `guard` (v1.1.0). See Step 4d.
 - Remember: at most **one timeout event per state**
+- A timeout's total duration must not exceed `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years); the validator rejects anything larger (v8.1.0)
 
 **Event shapes (v1.0.0):** an event must define at least one of `targetState`, `errorState`, or `commands`. Three valid combinations:
 
