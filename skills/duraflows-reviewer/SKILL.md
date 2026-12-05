@@ -26,7 +26,7 @@ Transaction/rollback guidance for synchronous events applies to `triggerEvent()`
 - [ ] **`targetState` is defined for state-changing events.** v1.0.0 made `targetState` optional to support command-only events (side effects without state change) and failure-only events. If an event has only `commands` (no `targetState`/`errorState`), confirm the side-effect-only intent.
 - [ ] **`targetState === errorState` is allowed (v2.0.0).** When both branches point at the same state — typically the current state for poll/tick/retry shapes — `WorkflowCompiler` collapses them into a single transition at compile time. Don't flag this as a duplicate-route mistake. Verify the intent ("stay here regardless of outcome, just record what happened") matches the event's `commands`.
 - [ ] **At most one timeout event per state.** If a state has two events with `timeout`, the validator will reject the definition.
-- [ ] **Timeout values are positive.** `afterMinutes`, `afterHours`, `afterDays` must all be > 0.
+- [ ] **Timeout values are positive.** `afterMinutes`, `afterHours`, `afterDays` must all be > 0, and **(v8.1.0)** their total must not exceed `MAX_TIMEOUT_MS` (1e15 ms) or validation fails. The same cap applies to `timeoutRetry` delays and the `durableExecution` lease and retry delays.
 - [ ] **Per-command metadata is intentional.** A `WorkflowCommandRef` with `metadata: { ... }` makes that data visible to the handler via `ctx.commandMetadata`. Verify the handler actually reads it; verify metadata is JSON-serializable.
 
 ### Guards (v1.1.0)
@@ -112,6 +112,8 @@ Transaction/rollback guidance for synchronous events applies to `triggerEvent()`
 ### NestJS Module
 
 - [ ] **All command names referenced in definitions have implementations.** Either via `@WorkflowCommand("name")` decorator or explicit `commands` array. Missing implementations cause startup failure.
+- [ ] **Command providers are singleton `useClass` (or plain class) providers.** **(v8.0.0)** `{ provide: TOKEN, useClass }` is discovered by token; `useFactory` and `useValue` command providers are unsupported. A `Scope.TRANSIENT` or `Scope.REQUEST` command throws a `WorkflowError` when a transition resolves it, whichever way round `@WorkflowCommand` and `@Injectable` are stacked (**(v8.1.0)**; before, `@WorkflowCommand` above `@Injectable({ scope })` silently made it a singleton).
+- [ ] **HTTP clients and tests expect the 8.x statuses.** Unknown `workflowName` and unknown durable executions return 404, a durable retry/cancel in the wrong state 409 (7.x answered 500 for an unknown workflow and 400 for the durable cases), and a missing durable-execution or idempotency store 501 (500 up to 8.0.0). Durable-execution responses no longer include `leaseToken`.
 - [ ] **`enableControllers` is intentional.** REST endpoints expose workflow operations. Don't enable in production if you don't need them.
 - [ ] **`forRootAsync` used when persistence depends on DI.** Don't create `Pool` instances in module decorators -- use factory pattern.
 - [ ] **(v1.0.0) `forRootAsync` observers are inside `useFactory`'s return value, not at the top level.** The top-level `observers` field was removed from `WorkflowModuleAsyncOptions`. Move them into the `WorkflowModuleFactoryConfig` returned by `useFactory`. (The synchronous `forRoot` is unaffected.)
