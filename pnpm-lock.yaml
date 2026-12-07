@@ -77,8 +77,8 @@ importers:
   packages/duraflows-core:
     dependencies:
       '@camcima/finita':
-        specifier: ^4.3.0
-        version: 4.3.0
+        specifier: ^5.0.0
+        version: 5.0.0
       vitest:
         specifier: ^4.0.0 || ^5.0.0
         version: 5.0.1(@types/node@26.6.11)(@vitest/coverage-v8@5.0.1)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
@@ -362,9 +362,9 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@camcima/finita@4.3.0':
-    resolution: {integrity: sha512-AHOMRrTEJZDnssLjiK9WSvX+LbaiWCswHi4JCROA+xD13p4WWQ4aFSZ2DyrXE+Dn6puvVQmZyO4a4xm0KueShA==}
-    engines: {node: '>=20.0.0'}
+  '@camcima/finita@5.0.0':
+    resolution: {integrity: sha512-HL51y/5tkNc2u+i9WgUawU+Jggo7UrRknoqgH4VFmION/TLweOUdptguWbCWnxgV/7GtmoaoBTXp87ZYUfFBxg==}
+    engines: {node: '>=22.0.0'}
 
   '@commitlint/cli@21.2.4':
     resolution: {integrity: sha512-g3M/wrQdElqGH5vROIeL2QiYIxrzqUkhCgsDyDlWfKEyQdCt10OyMB28W2cJtpZ+VNGMvmaN923infr1hOfyrg==}
@@ -3382,7 +3382,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@camcima/finita@4.3.0': {}
+  '@camcima/finita@5.0.0': {}
 
   '@commitlint/cli@21.2.4(conventional-commits-filter@6.0.1)(conventional-commits-parser@7.1.2)(typescript@5.9.3)':
     dependencies:
