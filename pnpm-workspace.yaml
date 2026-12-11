@@ -50,8 +50,8 @@ overrides:
   # GHSA-27v5-c462-wpq7, GHSA-j3q9-mxjg-w52f in 8.3.0, reached via @nestjs/core,
   # @nestjs/platform-express and router, 2026-04-06
   "path-to-regexp@8": ^8.4.0
-  # TypeScript 7 is held (typescript-eslint peers typescript <6.1.0): keeps every
-  # `typescript` peer (typescript-eslint, cosmiconfig) on the root 5.x compiler, 2026-05-01
+  # TypeScript 7 is held (adopting it is an owner decision per repo): keeps every
+  # `typescript` peer (cosmiconfig) on the root 5.x compiler, 2026-05-01
   typescript: ^5.9.3
   # OSV-Scanner findings in the undici release-it pulls (dev-only); raised from
   # >=6.24.0 on 2026-06-23 (#54), first added 2026-04-06

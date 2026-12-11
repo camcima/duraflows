@@ -23,9 +23,9 @@ updates:
         update-types:
           - version-update:semver-major
       # TypeScript majors are held: the repo stays on 5.x (the `typescript`
-      # override in pnpm-workspace.yaml pins it) and typescript-eslint peers
-      # typescript <6.1.0, so 7.x would break lint. Lift this entry when the
-      # maintainer moves the repo to a new major that typescript-eslint supports.
+      # override in pnpm-workspace.yaml pins it). Adopting a new compiler major is
+      # an owner decision per repo. Lift this entry when the maintainer moves the
+      # repo to a new TypeScript major.
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
@@ -39,6 +39,16 @@ updates:
     groups:
       # Add repo-specific groups above these (for example a `nestjs` group for
       # packages that must move as a unit).
+      # The Oxc tools move together: oxlint has a peer range on oxlint-tsgolint,
+      # and oxfmt is pre-1.0, so a minor can reformat code. All update types,
+      # in one PR; if it reformats, commit `pnpm format` on that PR and copy
+      # the new versions to camcima/lib-standards so every repo stays on the
+      # same pins.
+      oxc:
+        patterns:
+          - oxlint
+          - oxlint-tsgolint
+          - oxfmt
       dev-dependencies:
         dependency-type: development
         update-types:

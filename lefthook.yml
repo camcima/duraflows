@@ -1,12 +1,13 @@
 pre-commit:
   parallel: true
   jobs:
-    - name: eslint
-      glob: "*.{ts,tsx,js,mjs,cjs}"
-      run: pnpm exec eslint {staged_files}
-    - name: prettier
-      glob: "*.{ts,tsx,js,mjs,cjs,json,md,yml,yaml}"
-      run: pnpm exec prettier --check {staged_files}
+    # No `glob`: each tool picks the staged files it handles, and
+    # --no-error-on-unmatched-pattern keeps a commit with none of them (only
+    # a .png, say) from failing.
+    - name: oxlint
+      run: pnpm exec oxlint --deny-warnings --no-error-on-unmatched-pattern {staged_files}
+    - name: oxfmt
+      run: pnpm exec oxfmt --check --no-error-on-unmatched-pattern {staged_files}
     - name: gitleaks
       # Only when gitleaks is installed, so contributors without it aren't blocked.
       run: |
