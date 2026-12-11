@@ -1,12 +1,12 @@
-import type { Kysely, Transaction } from "kysely";
-import type { AfterCommitCallback, WorkflowTransactionRunner } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import type { WorkflowDatabase } from "./kysely-database.js";
+import type { Kysely, Transaction } from 'kysely';
+import type { AfterCommitCallback, WorkflowTransactionRunner } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import type { WorkflowDatabase } from './kysely-database.js';
 import {
   kyselyTransactionScopes,
   runInKyselySavepoint,
   runOwnedKyselyTransaction,
-} from "./kysely-transaction-context.js";
+} from './kysely-transaction-context.js';
 
 /**
  * Transaction-scoped PostgreSQL timeouts.
@@ -54,7 +54,9 @@ const MAX_TIMEOUT_MS = 2147483647;
  */
 function assertTimeoutMs(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new WorkflowError(`${name} must be a non-negative integer number of milliseconds, got ${value}`);
+    throw new WorkflowError(
+      `${name} must be a non-negative integer number of milliseconds, got ${value}`,
+    );
   }
   if (value > MAX_TIMEOUT_MS) {
     throw new WorkflowError(
@@ -70,12 +72,12 @@ function assertTimeoutMs(value: number, name: string): void {
 function buildTimeoutSettings(options: KyselyTransactionRunnerOptions): readonly TimeoutSetting[] {
   const settings: TimeoutSetting[] = [];
   if (options.lockTimeoutMs !== undefined) {
-    assertTimeoutMs(options.lockTimeoutMs, "lockTimeoutMs");
-    settings.push(["lock_timeout", String(options.lockTimeoutMs)]);
+    assertTimeoutMs(options.lockTimeoutMs, 'lockTimeoutMs');
+    settings.push(['lock_timeout', String(options.lockTimeoutMs)]);
   }
   if (options.statementTimeoutMs !== undefined) {
-    assertTimeoutMs(options.statementTimeoutMs, "statementTimeoutMs");
-    settings.push(["statement_timeout", String(options.statementTimeoutMs)]);
+    assertTimeoutMs(options.statementTimeoutMs, 'statementTimeoutMs');
+    settings.push(['statement_timeout', String(options.statementTimeoutMs)]);
   }
   return settings;
 }
@@ -127,7 +129,9 @@ export class KyselyTransactionRunner implements WorkflowTransactionRunner {
     for (const [setting, value] of this.timeoutSettings) {
       await trx
         .selectNoFrom((eb) =>
-          eb.fn<string>("set_config", [eb.val(setting), eb.val(value), eb.val(true)]).as("set_config"),
+          eb
+            .fn<string>('set_config', [eb.val(setting), eb.val(value), eb.val(true)])
+            .as('set_config'),
         )
         .executeTakeFirst();
     }

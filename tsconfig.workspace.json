@@ -1,0 +1,17 @@
+{
+  // Resolution shared by the type check (tsconfig.typecheck.json) and by every package's
+  // tsconfig.json, which also governs type-aware oxlint for that package's src and tests.
+  //
+  // `@duraflows/*` is mapped to source rather than to dist, mirroring the aliases in
+  // vitest.config.ts. The suites execute against source, so that is what they must be checked
+  // against, and it keeps type checking and linting independent of whether dist is built.
+  "compilerOptions": {
+    "paths": {
+      "@duraflows/core": ["./packages/duraflows-core/src/index.ts"],
+      "@duraflows/core/testing": ["./packages/duraflows-core/src/testing/index.ts"],
+      "@duraflows/pg": ["./packages/duraflows-pg/src/index.ts"],
+      "@duraflows/kysely": ["./packages/duraflows-kysely/src/index.ts"],
+      "@duraflows/nestjs": ["./packages/duraflows-nestjs/src/index.ts"]
+    }
+  }
+}

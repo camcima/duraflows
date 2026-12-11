@@ -3,30 +3,33 @@
   "version": "8.1.0",
   "description": "PostgreSQL persistence adapter for duraflows using `kysely`. Integrates with kysely's type-safe query builder and AsyncLocalStorage-based transaction context.",
   "keywords": [
+    "durable",
     "duraflows",
-    "workflow",
-    "postgresql",
     "kysely",
     "persistence",
-    "durable",
+    "postgresql",
     "state-machine",
-    "type-safe"
+    "type-safe",
+    "workflow"
   ],
-  "author": "Carlos Cima",
-  "license": "MIT",
-  "engines": {
-    "node": ">=22.12"
-  },
   "homepage": "https://github.com/camcima/duraflows#readme",
+  "bugs": {
+    "url": "https://github.com/camcima/duraflows/issues"
+  },
+  "license": "MIT",
+  "author": "Carlos Cima",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camcima/duraflows.git",
     "directory": "packages/duraflows-kysely"
   },
-  "bugs": {
-    "url": "https://github.com/camcima/duraflows/issues"
-  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo",
+    "!dist/**/*.map"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -36,21 +39,11 @@
     },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
-  "files": [
-    "dist",
-    "!dist/**/*.tsbuildinfo",
-    "!dist/**/*.map"
-  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --build"
-  },
-  "peerDependencies": {
-    "@duraflows/core": "^8.1.0",
-    "kysely": "^0.29.6"
+    "build": "tsc --build tsconfig.build.json"
   },
   "devDependencies": {
     "@duraflows/core": "workspace:*",
@@ -58,5 +51,12 @@
     "@types/pg": "^8.23.1",
     "kysely": "^0.29.9",
     "pg": "^8.23.1"
+  },
+  "peerDependencies": {
+    "@duraflows/core": "^8.1.0",
+    "kysely": "^0.29.6"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

@@ -102,8 +102,8 @@ try {
 try {
   // Validation happens at registration time, not at runtime
   definitionRegistry.register({
-    name: "bad",
-    initialState: "missing",
+    name: 'bad',
+    initialState: 'missing',
     states: { start: {} },
   });
 } catch (err) {
@@ -195,7 +195,7 @@ class InvalidEventError extends WorkflowError {
 try {
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Ship", // not available in "new" state
+    eventName: 'Ship', // not available in "new" state
   });
 } catch (err) {
   if (err instanceof InvalidEventError) {
@@ -215,7 +215,12 @@ class IncompatibleDefinitionError extends WorkflowError {
   readonly workflowName: string;
   readonly currentState: string;
   readonly version: number;
-  constructor(workflowInstanceUuid: string, workflowName: string, currentState: string, version: number);
+  constructor(
+    workflowInstanceUuid: string,
+    workflowName: string,
+    currentState: string,
+    version: number,
+  );
 }
 ```
 
@@ -232,7 +237,7 @@ class IncompatibleDefinitionError extends WorkflowError {
 try {
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Ship",
+    eventName: 'Ship',
   });
 } catch (err) {
   if (err instanceof IncompatibleDefinitionError) {
@@ -256,7 +261,12 @@ class CommandFailureError extends WorkflowError {
   readonly eventName: string;
   readonly commandName: string;
   readonly result: CommandResult;
-  constructor(workflowInstanceUuid: string, eventName: string, commandName: string, result: CommandResult);
+  constructor(
+    workflowInstanceUuid: string,
+    eventName: string,
+    commandName: string,
+    result: CommandResult,
+  );
 }
 ```
 
@@ -278,7 +288,7 @@ class CommandFailureError extends WorkflowError {
 try {
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "PaymentReceived",
+    eventName: 'PaymentReceived',
     subject: order,
   });
 } catch (err) {
@@ -325,7 +335,7 @@ class OnEnterDepthExceededError extends WorkflowError {
 try {
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Start",
+    eventName: 'Start',
   });
 } catch (err) {
   if (err instanceof OnEnterDepthExceededError) {
@@ -446,8 +456,8 @@ class WarmCacheCommand implements WorkflowCommand {
     } catch (error) {
       // Still return the error shape so history retains context, but keep the raw
       // error in server logs: history can be served by the NestJS REST controllers.
-      console.error("warmCache failed", error);
-      return { ok: false, code: "CACHE_WARM_FAILED", message: "Cache warm-up failed" };
+      console.error('warmCache failed', error);
+      return { ok: false, code: 'CACHE_WARM_FAILED', message: 'Cache warm-up failed' };
     }
   }
 }
@@ -474,7 +484,7 @@ import {
   IncompatibleDefinitionError,
   CommandFailureError,
   OnEnterDepthExceededError,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 try {
   const result = await runtime.triggerEvent(input);
@@ -484,7 +494,10 @@ try {
   }
   if (err instanceof InvalidEventError) {
     // Event not available on current state -- 409, like the bundled NestJS filter
-    return { status: 409, message: `Event "${err.eventName}" is not available in state "${err.currentState}"` };
+    return {
+      status: 409,
+      message: `Event "${err.eventName}" is not available in state "${err.currentState}"`,
+    };
   }
   if (err instanceof IncompatibleDefinitionError) {
     // Instance's state doesn't exist in the latest ("latest"-policy) definition
@@ -502,7 +515,7 @@ try {
     // Anything else -- an optimistic-lock conflict, a COMMIT PostgreSQL rolled back,
     // a definition error -- is not the caller's fault: log it and answer 500 (or rethrow).
     console.error(err, err.cause);
-    return { status: 500, message: "Internal server error" };
+    return { status: 500, message: 'Internal server error' };
   }
   // Infrastructure error
   throw err;
@@ -512,7 +525,7 @@ try {
 `migrateInstances()` is usually run from a script rather than a request handler; handle its [`MigrationInterruptedError`](#migrationinterruptederror) by resuming from `err.result.nextCursor`:
 
 ```ts
-import { MigrationInterruptedError } from "@duraflows/core";
+import { MigrationInterruptedError } from '@duraflows/core';
 
 try {
   const result = await runtime.migrateInstances({ ...input, limit: 500, cursor });
@@ -531,7 +544,7 @@ try {
 `@duraflows/nestjs` already ships a filter, `WorkflowExceptionFilter`, which its REST controllers apply and which you can register for your own controllers too (e.g. `app.useGlobalFilters(new WorkflowExceptionFilter())`). Its status mapping is listed in [NestJS Integration: Error Responses](./nestjs-integration.md#error-responses). Prefer it; write your own only to change that mapping. The custom filter below keeps the bundled mapping and deliberately differs in one place: it answers `CommandFailureError` with 422 instead of the bundled 500.
 
 ```ts
-import { ExceptionFilter, Catch, ArgumentsHost, HttpStatus, Logger } from "@nestjs/common";
+import { ExceptionFilter, Catch, ArgumentsHost, HttpStatus, Logger } from '@nestjs/common';
 import {
   WorkflowError,
   WorkflowInstanceNotFoundError,
@@ -539,7 +552,7 @@ import {
   IncompatibleDefinitionError,
   InvalidArgumentError,
   CommandFailureError,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 @Catch(WorkflowError)
 export class MyWorkflowExceptionFilter implements ExceptionFilter {
@@ -550,7 +563,10 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     if (exception instanceof WorkflowInstanceNotFoundError) status = HttpStatus.NOT_FOUND;
-    if (exception instanceof InvalidEventError || exception instanceof IncompatibleDefinitionError) {
+    if (
+      exception instanceof InvalidEventError ||
+      exception instanceof IncompatibleDefinitionError
+    ) {
       status = HttpStatus.CONFLICT;
     }
     if (exception instanceof InvalidArgumentError) status = HttpStatus.BAD_REQUEST;
@@ -558,12 +574,16 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
       // Don't echo internal messages to clients: log the error (and its cause) instead.
-      this.logger.error(exception.message, (exception.cause instanceof Error ? exception.cause : exception).stack);
+      this.logger.error(
+        exception.message,
+        (exception.cause instanceof Error ? exception.cause : exception).stack,
+      );
     }
     response.status(status).send({
       statusCode: status,
       error: exception.name,
-      message: status === HttpStatus.INTERNAL_SERVER_ERROR ? "Internal server error" : exception.message,
+      message:
+        status === HttpStatus.INTERNAL_SERVER_ERROR ? 'Internal server error' : exception.message,
     });
   }
 }

@@ -15,7 +15,7 @@ import type {
   WorkflowTransactionRunner,
   WorkflowDefinitionStore,
   WorkflowPersistenceProvider,
-} from "@duraflows/core";
+} from '@duraflows/core';
 ```
 
 ### WorkflowInstanceStore
@@ -86,7 +86,7 @@ interface WorkflowHistoryRecord {
   fromState: string | null; // null for creation events
   eventName: string;
   toState: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   errorMessage?: string; // extracted from last failed command's message/code
   commandResultsJson: CommandResult[];
   triggerMetadata?: Record<string, unknown>;
@@ -158,7 +158,10 @@ interface WorkflowDefinitionStore {
     contentHash: string;
     definitionJson: WorkflowDefinition;
   }): Promise<StoredWorkflowDefinition>;
-  findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null>;
+  findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null>;
   listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]>;
 }
 ```
@@ -196,9 +199,9 @@ This is what `WorkflowModuleOptions.persistence` expects and what `pgWorkflowPro
 The `@duraflows/pg` package includes a `generateMigrationSql()` helper that returns the DDL for the workflow tables. You can choose between `gen_random_uuid()` (PG 13+) and `uuidv7()` (PG 18+) for history record UUIDs:
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" });
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' });
 // Paste into your migration file
 ```
 
@@ -236,8 +239,8 @@ Migration `006_definition_version_index.sql` (dbmate) adds `workflow_instances_d
 The simplest way to use the pg adapter:
 
 ```ts
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { Pool } from "pg";
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = pgWorkflowProviders(pool);
@@ -266,8 +269,8 @@ They apply only to transactions the runner opens itself. Inside `PgTransactionCo
 | `statementTimeoutMs` | `statement_timeout` | How long **any single statement** may run before it aborts.     | unset   |
 
 ```ts
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { kyselyWorkflowProviders } from "@duraflows/kysely";
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { kyselyWorkflowProviders } from '@duraflows/kysely';
 
 // @duraflows/pg
 const pgPersistence = pgWorkflowProviders(pool, { lockTimeoutMs: 3000 });
@@ -295,7 +298,7 @@ import {
   PgWorkflowDefinitionStore,
   PgTransactionRunner,
   PgTransactionContext,
-} from "@duraflows/pg";
+} from '@duraflows/pg';
 ```
 
 **PgTransactionRunner**
@@ -369,9 +372,9 @@ To use a different database library, implement the three required interfaces and
 ### Example: Prisma Adapter
 
 ```ts
-import { PrismaClient } from "@prisma/client";
-import { AsyncLocalStorage } from "node:async_hooks";
-import { WorkflowError } from "@duraflows/core";
+import { PrismaClient } from '@prisma/client';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { WorkflowError } from '@duraflows/core';
 import type {
   WorkflowInstanceStore,
   WorkflowHistoryStore,
@@ -382,10 +385,13 @@ import type {
   WorkflowHistoryRecord,
   StoredWorkflowDefinition,
   WorkflowDefinition,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 // Transaction context for Prisma
-type PrismaTx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
+type PrismaTx = Omit<
+  PrismaClient,
+  '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'
+>;
 const txStorage = new AsyncLocalStorage<PrismaTx>();
 
 // Transaction runner (a sketch -- no afterCommit, so observers fire when the
@@ -427,10 +433,10 @@ class PrismaTransactionRunner implements WorkflowTransactionRunner {
       // COMMIT's command tag, so probe first: in an aborted transaction this fails,
       // and throwing here makes Prisma roll back and the call reject.
       try {
-        await tx.$queryRawUnsafe("SELECT 1");
+        await tx.$queryRawUnsafe('SELECT 1');
       } catch (error) {
         throw new WorkflowError(
-          "COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed",
+          'COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed',
           error,
         );
       }
@@ -477,7 +483,7 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
 
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
     const tx = txStorage.getStore();
-    if (!tx) throw new Error("lockByUuid requires an active transaction");
+    if (!tx) throw new Error('lockByUuid requires an active transaction');
 
     // Prisma doesn't natively support FOR UPDATE on findUnique,
     // so use $queryRaw
@@ -514,7 +520,7 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
 
   async findExpired(limit: number, now: Date): Promise<WorkflowInstance[]> {
     const tx = txStorage.getStore();
-    if (!tx) throw new Error("findExpired requires an active transaction");
+    if (!tx) throw new Error('findExpired requires an active transaction');
 
     // Due: expired, not parked, and no retry scheduled or the retry is due.
     // Ordered by the retry time when one is scheduled, otherwise expiresAt --
@@ -534,13 +540,16 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
     return rows.map((row: any) => this.mapRow(row));
   }
 
-  async findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]> {
+  async findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]> {
     const rows = await this.client.workflowInstance.findMany({
       where: {
         timeoutParkedAt: { not: null },
         ...(options.workflowName ? { workflowName: options.workflowName } : {}),
       },
-      orderBy: [{ timeoutParkedAt: "asc" }, { uuid: "asc" }],
+      orderBy: [{ timeoutParkedAt: 'asc' }, { uuid: 'asc' }],
       take: options.limit,
     });
     return rows.map((row) => this.mapRow(row));
@@ -557,7 +566,8 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
       where: {
         workflowName: options.workflowName,
         definitionVersion: options.definitionVersion,
-        currentState: options.excludeStates.length > 0 ? { notIn: [...options.excludeStates] } : undefined,
+        currentState:
+          options.excludeStates.length > 0 ? { notIn: [...options.excludeStates] } : undefined,
       },
     });
   }
@@ -582,7 +592,7 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
         definitionVersion: options.definitionVersion,
         uuid: options.afterUuid !== undefined ? { gt: options.afterUuid } : undefined,
       },
-      orderBy: { uuid: "asc" },
+      orderBy: { uuid: 'asc' },
       take: options.limit,
       select: { uuid: true },
     });
@@ -606,14 +616,14 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
   }
 
   // Mirrors the bundled adapters: timeout_attempts = 0 means "never failed" -> null.
-  private mapTimeoutRetry(row: any): WorkflowInstance["timeoutRetry"] {
+  private mapTimeoutRetry(row: any): WorkflowInstance['timeoutRetry'] {
     const attempts = row.timeoutAttempts ?? row.timeout_attempts ?? 0;
     if (attempts === 0) return null;
     const retryAt = row.timeoutRetryAt ?? row.timeout_retry_at;
     const parkedAt = row.timeoutParkedAt ?? row.timeout_parked_at;
     return {
       attempts,
-      lastError: row.timeoutLastError ?? row.timeout_last_error ?? "",
+      lastError: row.timeoutLastError ?? row.timeout_last_error ?? '',
       retryAt: retryAt ? new Date(retryAt) : null,
       parkedAt: parkedAt ? new Date(parkedAt) : null,
     };
@@ -647,7 +657,7 @@ class PrismaWorkflowDefinitionStore implements WorkflowDefinitionStore {
   async listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]> {
     const rows = await this.client.workflowDefinition.findMany({
       where: { workflowName },
-      orderBy: { version: "asc" },
+      orderBy: { version: 'asc' },
     });
     return rows.map((row) => ({
       workflowName: row.workflowName,
@@ -737,9 +747,9 @@ Store IDs and primitives, not rich objects.
 `@duraflows/core` ships a shared conformance suite that any adapter can import to verify it satisfies the cross-adapter contract. The helper is exported from the `@duraflows/core/testing` subpath (a dev-time entry point, not part of the main bundle).
 
 ```ts
-import { runInstanceStoreConformance } from "@duraflows/core/testing";
+import { runInstanceStoreConformance } from '@duraflows/core/testing';
 
-runInstanceStoreConformance("my-adapter", {
+runInstanceStoreConformance('my-adapter', {
   setup: async () => {
     const store = new MyInstanceStore();
     const transactionRunner = new MyTransactionRunner();
@@ -776,9 +786,9 @@ The suite covers:
 A second, sibling suite covers `WorkflowDefinitionStore` -- the store that backs [definition versions](#definition-versions). It's exported the same way, from the same subpath:
 
 ```ts
-import { runDefinitionStoreConformance } from "@duraflows/core/testing";
+import { runDefinitionStoreConformance } from '@duraflows/core/testing';
 
-runDefinitionStoreConformance("my-adapter", {
+runDefinitionStoreConformance('my-adapter', {
   setup: async () => {
     const store = new MyDefinitionStore();
     return {
@@ -820,9 +830,9 @@ The suite covers:
 Its harness `setup()` resolves to `{ store, transactionRunner, instanceUuid, withInstanceLock, secondInstance?, teardown }`. Return `secondInstance` (`{ instanceUuid, withInstanceLock }` for a different existing instance): it enables the case that reserves and completes the same key on both instances and asserts each sees only its own receipt. The field is optional only so existing harnesses keep compiling; without it that case is reported as skipped, and an adapter that ignores the instance in its lookups goes undetected.
 
 ```ts
-import { runIdempotencyStoreConformance } from "@duraflows/core/testing";
+import { runIdempotencyStoreConformance } from '@duraflows/core/testing';
 
-runIdempotencyStoreConformance("my-adapter", {
+runIdempotencyStoreConformance('my-adapter', {
   setup: async () => {
     const lockable = async () => {
       const instanceUuid = await createInstanceRow(); // any existing workflow_instances row

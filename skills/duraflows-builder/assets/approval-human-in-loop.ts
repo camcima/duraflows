@@ -24,105 +24,110 @@
  *   raw error is logged server-side (swap console.error for your logger)
  */
 
-import type { WorkflowDefinition, WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type {
+  WorkflowDefinition,
+  WorkflowCommand,
+  CommandResult,
+  WorkflowExecutionContext,
+} from '@duraflows/core';
 
 // ---------------------------------------------------------------------------
 // 1. Workflow Definition
 // ---------------------------------------------------------------------------
 
 export const approvalWorkflow: WorkflowDefinition = {
-  name: "document-approval",
-  initialState: "draft",
+  name: 'document-approval',
+  initialState: 'draft',
   states: {
     draft: {
       context: {
-        status: "draft",
+        status: 'draft',
         revisionCount: 0,
         reviewers: [],
       },
       events: {
         Submit: {
-          targetState: "review_pending",
-          commands: [{ name: "notifyReviewers" }],
+          targetState: 'review_pending',
+          commands: [{ name: 'notifyReviewers' }],
         },
       },
     },
 
     // Waiting state: human must approve, reject, or let it escalate
     review_pending: {
-      context: { status: "review_pending" },
+      context: { status: 'review_pending' },
       events: {
         Approve: {
-          targetState: "approved",
-          commands: [{ name: "recordApproval" }],
+          targetState: 'approved',
+          commands: [{ name: 'recordApproval' }],
         },
         Reject: {
-          targetState: "changes_requested",
-          commands: [{ name: "recordRejection" }],
+          targetState: 'changes_requested',
+          commands: [{ name: 'recordRejection' }],
         },
         // Auto-escalate if no action within 48 hours
         Escalate: {
-          targetState: "escalated",
+          targetState: 'escalated',
           timeout: { afterHours: 48 },
-          commands: [{ name: "notifyEscalation" }],
+          commands: [{ name: 'notifyEscalation' }],
         },
       },
     },
 
     changes_requested: {
-      context: { status: "changes_requested" },
+      context: { status: 'changes_requested' },
       events: {
         Resubmit: {
-          targetState: "review_pending",
-          commands: [{ name: "incrementRevision" }, { name: "notifyReviewers" }],
+          targetState: 'review_pending',
+          commands: [{ name: 'incrementRevision' }, { name: 'notifyReviewers' }],
         },
         Withdraw: {
-          targetState: "withdrawn",
+          targetState: 'withdrawn',
         },
       },
     },
 
     // Escalated: requires a manager/admin to force a decision
     escalated: {
-      context: { status: "escalated" },
+      context: { status: 'escalated' },
       events: {
         ForceApprove: {
-          targetState: "approved",
-          commands: [{ name: "recordApproval" }],
+          targetState: 'approved',
+          commands: [{ name: 'recordApproval' }],
         },
         ForceReject: {
-          targetState: "rejected",
-          commands: [{ name: "recordRejection" }],
+          targetState: 'rejected',
+          commands: [{ name: 'recordRejection' }],
         },
         // Allow sending back to review with a new deadline
         SendBackToReview: {
-          targetState: "review_pending",
-          commands: [{ name: "notifyReviewers" }],
+          targetState: 'review_pending',
+          commands: [{ name: 'notifyReviewers' }],
         },
       },
     },
 
     approved: {
-      context: { status: "approved" },
+      context: { status: 'approved' },
       events: {
         Publish: {
-          targetState: "published",
-          commands: [{ name: "publishDocument" }],
+          targetState: 'published',
+          commands: [{ name: 'publishDocument' }],
         },
       },
     },
 
     // Terminal states
     published: {
-      context: { status: "published" },
+      context: { status: 'published' },
     },
 
     rejected: {
-      context: { status: "rejected" },
+      context: { status: 'rejected' },
     },
 
     withdrawn: {
-      context: { status: "withdrawn" },
+      context: { status: 'withdrawn' },
     },
   },
 };
@@ -147,10 +152,18 @@ export class NotifyReviewersCommand implements WorkflowCommand {
       // });
 
       ctx.context.lastNotifiedAt = ctx.now.toISOString();
-      return { ok: true, code: "REVIEWERS_NOTIFIED", metadata: { reviewerCount: reviewers.length } };
+      return {
+        ok: true,
+        code: 'REVIEWERS_NOTIFIED',
+        metadata: { reviewerCount: reviewers.length },
+      };
     } catch (err) {
-      console.error("notifyReviewers failed", { documentId, err });
-      return { ok: false, code: "REVIEWER_NOTIFICATION_FAILED", message: "Reviewer notification failed" };
+      console.error('notifyReviewers failed', { documentId, err });
+      return {
+        ok: false,
+        code: 'REVIEWER_NOTIFICATION_FAILED',
+        message: 'Reviewer notification failed',
+      };
     }
   }
 }
@@ -160,10 +173,10 @@ export class RecordApprovalCommand implements WorkflowCommand {
     // triggerMetadata carries who triggered the event
     const approver = ctx.triggerMetadata.actor as string | undefined;
 
-    ctx.context.approvedBy = approver ?? "unknown";
+    ctx.context.approvedBy = approver ?? 'unknown';
     ctx.context.approvedAt = ctx.now.toISOString();
 
-    return { ok: true, code: "APPROVAL_RECORDED" };
+    return { ok: true, code: 'APPROVAL_RECORDED' };
   }
 }
 
@@ -172,11 +185,11 @@ export class RecordRejectionCommand implements WorkflowCommand {
     const rejector = ctx.triggerMetadata.actor as string | undefined;
     const reason = ctx.triggerMetadata.reason as string | undefined;
 
-    ctx.context.rejectedBy = rejector ?? "unknown";
+    ctx.context.rejectedBy = rejector ?? 'unknown';
     ctx.context.rejectedAt = ctx.now.toISOString();
-    ctx.context.rejectionReason = reason ?? "No reason provided";
+    ctx.context.rejectionReason = reason ?? 'No reason provided';
 
-    return { ok: true, code: "REJECTION_RECORDED" };
+    return { ok: true, code: 'REJECTION_RECORDED' };
   }
 }
 
@@ -186,7 +199,7 @@ export class IncrementRevisionCommand implements WorkflowCommand {
     ctx.context.revisionCount = count + 1;
     ctx.context.lastRevisedAt = ctx.now.toISOString();
 
-    return { ok: true, code: "REVISION_INCREMENTED" };
+    return { ok: true, code: 'REVISION_INCREMENTED' };
   }
 }
 
@@ -204,10 +217,14 @@ export class NotifyEscalationCommand implements WorkflowCommand {
       // });
 
       ctx.context.escalatedAt = ctx.now.toISOString();
-      return { ok: true, code: "ESCALATION_NOTIFIED" };
+      return { ok: true, code: 'ESCALATION_NOTIFIED' };
     } catch (err) {
-      console.error("notifyEscalation failed", { documentId, err });
-      return { ok: false, code: "ESCALATION_NOTIFICATION_FAILED", message: "Escalation notification failed" };
+      console.error('notifyEscalation failed', { documentId, err });
+      return {
+        ok: false,
+        code: 'ESCALATION_NOTIFICATION_FAILED',
+        message: 'Escalation notification failed',
+      };
     }
   }
 }
@@ -219,10 +236,10 @@ export class PublishDocumentCommand implements WorkflowCommand {
     try {
       // await publishingService.publish(documentId);
       ctx.context.publishedAt = ctx.now.toISOString();
-      return { ok: true, code: "PUBLISHED" };
+      return { ok: true, code: 'PUBLISHED' };
     } catch (err) {
-      console.error("publishDocument failed", { documentId, err });
-      return { ok: false, code: "PUBLISH_FAILED", message: "Document publishing failed" };
+      console.error('publishDocument failed', { documentId, err });
+      return { ok: false, code: 'PUBLISH_FAILED', message: 'Document publishing failed' };
     }
   }
 }

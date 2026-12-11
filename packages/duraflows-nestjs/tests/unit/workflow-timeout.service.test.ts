@@ -1,13 +1,15 @@
-import "reflect-metadata";
-import { describe, it, expect, vi } from "vitest";
-import type { WorkflowRuntime } from "@duraflows/core";
-import { WorkflowTimeoutService } from "../../src/services/workflow-timeout.service.js";
+import 'reflect-metadata';
+import { describe, it, expect, vi } from 'vitest';
+import type { WorkflowRuntime } from '@duraflows/core';
+import { WorkflowTimeoutService } from '../../src/services/workflow-timeout.service.js';
 
 function createMocks() {
   const runtime = {
-    processExpiredWorkflows: vi.fn().mockResolvedValue({ processed: 5, rejected: 0, businessFailed: [], failed: [] }),
-    findParkedTimeouts: vi.fn().mockResolvedValue([{ uuid: "parked-1" }]),
-    rearmTimeout: vi.fn().mockResolvedValue({ uuid: "parked-1", timeoutRetry: null }),
+    processExpiredWorkflows: vi
+      .fn()
+      .mockResolvedValue({ processed: 5, rejected: 0, businessFailed: [], failed: [] }),
+    findParkedTimeouts: vi.fn().mockResolvedValue([{ uuid: 'parked-1' }]),
+    rearmTimeout: vi.fn().mockResolvedValue({ uuid: 'parked-1', timeoutRetry: null }),
   };
 
   const service = new WorkflowTimeoutService(runtime as unknown as WorkflowRuntime);
@@ -15,8 +17,8 @@ function createMocks() {
   return { service, runtime };
 }
 
-describe("WorkflowTimeoutService", () => {
-  it("delegates to runtime with limit", async () => {
+describe('WorkflowTimeoutService', () => {
+  it('delegates to runtime with limit', async () => {
     const { service, runtime } = createMocks();
 
     const result = await service.processExpiredWorkflows(50);
@@ -26,7 +28,7 @@ describe("WorkflowTimeoutService", () => {
     expect(result.failed).toEqual([]);
   });
 
-  it("delegates to runtime without limit", async () => {
+  it('delegates to runtime without limit', async () => {
     const { service, runtime } = createMocks();
 
     await service.processExpiredWorkflows();
@@ -34,21 +36,21 @@ describe("WorkflowTimeoutService", () => {
     expect(runtime.processExpiredWorkflows).toHaveBeenCalledWith({ limit: undefined });
   });
 
-  it("delegates findParkedTimeouts to the runtime", async () => {
+  it('delegates findParkedTimeouts to the runtime', async () => {
     const { service, runtime } = createMocks();
 
-    const result = await service.findParkedTimeouts({ limit: 10, workflowName: "order" });
+    const result = await service.findParkedTimeouts({ limit: 10, workflowName: 'order' });
 
-    expect(runtime.findParkedTimeouts).toHaveBeenCalledWith({ limit: 10, workflowName: "order" });
-    expect(result).toEqual([{ uuid: "parked-1" }]);
+    expect(runtime.findParkedTimeouts).toHaveBeenCalledWith({ limit: 10, workflowName: 'order' });
+    expect(result).toEqual([{ uuid: 'parked-1' }]);
   });
 
-  it("delegates rearmTimeout to the runtime", async () => {
+  it('delegates rearmTimeout to the runtime', async () => {
     const { service, runtime } = createMocks();
 
-    const result = await service.rearmTimeout("parked-1");
+    const result = await service.rearmTimeout('parked-1');
 
-    expect(runtime.rearmTimeout).toHaveBeenCalledWith("parked-1");
+    expect(runtime.rearmTimeout).toHaveBeenCalledWith('parked-1');
     expect(result.timeoutRetry).toBeNull();
   });
 });

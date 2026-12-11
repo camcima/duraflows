@@ -3,29 +3,32 @@
   "version": "8.1.0",
   "description": "NestJS integration for duraflows: dependency injection, services, optional REST controllers, and @WorkflowCommand decorator for DI-backed command handlers.",
   "keywords": [
-    "duraflows",
-    "workflow",
-    "nestjs",
-    "dependency-injection",
     "decorator",
+    "dependency-injection",
     "durable",
-    "state-machine"
+    "duraflows",
+    "nestjs",
+    "state-machine",
+    "workflow"
   ],
-  "author": "Carlos Cima",
-  "license": "MIT",
-  "engines": {
-    "node": ">=22.12"
-  },
   "homepage": "https://github.com/camcima/duraflows#readme",
+  "bugs": {
+    "url": "https://github.com/camcima/duraflows/issues"
+  },
+  "license": "MIT",
+  "author": "Carlos Cima",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camcima/duraflows.git",
     "directory": "packages/duraflows-nestjs"
   },
-  "bugs": {
-    "url": "https://github.com/camcima/duraflows/issues"
-  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo",
+    "!dist/**/*.map"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -35,27 +38,15 @@
     },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
-  "files": [
-    "dist",
-    "!dist/**/*.tsbuildinfo",
-    "!dist/**/*.map"
-  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --build"
+    "build": "tsc --build tsconfig.build.json"
   },
   "dependencies": {
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1"
-  },
-  "peerDependencies": {
-    "@duraflows/core": "^8.1.0",
-    "@nestjs/common": "^11.0.0 || ^12.0.0",
-    "@nestjs/core": "^11.0.0 || ^12.0.0",
-    "reflect-metadata": "^0.2.0"
   },
   "devDependencies": {
     "@duraflows/core": "workspace:*",
@@ -64,5 +55,14 @@
     "@nestjs/platform-express": "^12.1.2",
     "@nestjs/testing": "^12.1.2",
     "reflect-metadata": "^0.2.2"
+  },
+  "peerDependencies": {
+    "@duraflows/core": "^8.1.0",
+    "@nestjs/common": "^11.0.0 || ^12.0.0",
+    "@nestjs/core": "^11.0.0 || ^12.0.0",
+    "reflect-metadata": "^0.2.0"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

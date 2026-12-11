@@ -1,0 +1,132 @@
+// camcima library standard: the shared oxlint rule set. Byte-copied into every library;
+// change it in camcima/lib-standards (templates/.oxlint/standard.json), never in a library.
+// Repo-specific ignorePatterns and overrides go in the repo's .oxlintrc.json, which extends
+// this file and turns on type-aware linting (options.typeAware is root-config only).
+//
+// Contents:
+// - oxlint's correctness category as errors, with oxlint's default plugins (eslint,
+//   typescript, unicorn, oxc) listed explicitly, because setting `plugins` replaces them.
+// - Every rule of typescript-eslint 8 `recommended`, including the core rules its
+//   eslint-recommended part turns on (no-var, prefer-const, prefer-rest-params, prefer-spread).
+// - Every rule `recommended-type-checked` adds; these run through oxlint-tsgolint.
+// - The `@eslint/js` recommended rules that oxlint has outside correctness (see "eslint
+//   recommended" below); the rest of that config is in correctness or checked by tsc.
+// - The no-unsafe-* family off for plain .js/.mjs/.cjs files (see the override below).
+// - require-await and unbound-method off for test files (see the override below).
+// - env.node for scripts/**.
+//
+// Mapping from typescript-eslint 8.75 (every rule has an oxlint equivalent):
+// - `@typescript-eslint/no-array-constructor`, `no-unused-expressions` and `no-unused-vars`
+//   are oxlint's core rules of the same name, which understand TypeScript.
+// - Every other `@typescript-eslint/<rule>` is `typescript/<rule>`.
+// - Option defaults match typescript-eslint's except no-unused-vars: with no options, oxlint
+//   ignores every `_`-prefixed variable and argument. The options set below replace that
+//   implicit pattern: `_` arguments stay allowed (as most libraries had in ESLint), unused `_`
+//   variables are reported, as typescript-eslint does.
+// - Most core rules that eslint-recommended turns off because tsc checks them (such as
+//   constructor-super or no-dupe-keys) stay on through the correctness category; they are
+//   redundant with tsc, not wrong.
+// typescript-eslint rules with no equivalent in oxlint 1.96: none. If a future version of
+// either tool leaves one unmapped, record it here.
+// `@eslint/js` recommended rules left unmapped (no equivalent in correctness or below):
+// - no-useless-assignment: oxlint has it only in the nursery (unstable), so it stays off.
+// - no-octal: no oxlint rule; legacy octal literals are a syntax error in strict-mode ESM.
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    // typescript-eslint `recommended`
+    "typescript/ban-ts-comment": "error",
+    "no-array-constructor": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "no-unused-expressions": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_" }],
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error",
+    // typescript-eslint `recommended`: its eslint-recommended part
+    "no-var": "error",
+    "prefer-const": "error",
+    "prefer-rest-params": "error",
+    "prefer-spread": "error",
+    // eslint recommended (`@eslint/js`): the rules oxlint keeps outside correctness
+    "no-case-declarations": "error",
+    "no-empty": "error",
+    "no-fallthrough": "error",
+    "no-prototype-builtins": "error",
+    "no-regex-spaces": "error",
+    "preserve-caught-error": "error",
+    // typescript-eslint `recommended-type-checked` (type-aware, through oxlint-tsgolint)
+    "typescript/await-thenable": "error",
+    "typescript/no-array-delete": "error",
+    "typescript/no-base-to-string": "error",
+    "typescript/no-duplicate-type-constituents": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-for-in-array": "error",
+    "typescript/no-implied-eval": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/no-redundant-type-constituents": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-enum-comparison": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-unary-minus": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "typescript/require-await": "error",
+    "typescript/restrict-plus-operands": "error",
+    "typescript/restrict-template-expressions": "error",
+    "typescript/unbound-method": "error"
+  },
+  "overrides": [
+    {
+      // Plain JavaScript has no declared types: values from JSON.parse, and even Node built-ins
+      // in a file outside every tsconfig, are `any` or unresolved, so the no-unsafe-* family
+      // flags nearly every line. typescript-eslint's own advice is to disable type-checked rules
+      // for JS files; this keeps the other type-aware rules (no-floating-promises and the rest)
+      // and turns off only the five that need declared types to mean anything.
+      "files": ["**/*.js", "**/*.mjs", "**/*.cjs"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    },
+    {
+      // Test files: vitest idioms trip these two. `expect(mock.method)` on a vi.fn() mock is an
+      // unbound method reference (oxlint 1.96 has no vitest-aware unbound-method), and async
+      // test doubles often have no await.
+      "files": ["**/test/**", "**/tests/**", "**/*.test.*", "**/*.spec.*"],
+      "rules": {
+        "typescript/require-await": "off",
+        "typescript/unbound-method": "off"
+      }
+    },
+    {
+      "files": ["scripts/**"],
+      "env": {
+        "node": true
+      }
+    }
+  ]
+}

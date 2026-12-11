@@ -1,5 +1,5 @@
-import type { Pool, PoolClient } from "pg";
-import { ScopedTransactionContext, WorkflowError, runAfterCommitCallbacks } from "@duraflows/core";
+import type { Pool, PoolClient } from 'pg';
+import { ScopedTransactionContext, WorkflowError, runAfterCommitCallbacks } from '@duraflows/core';
 
 // One context per Pool: a transaction on pool A is invisible to stores and
 // runners bound to pool B, so multi-database deployments cannot cross wires.
@@ -26,28 +26,29 @@ export async function runOwnedPgTransaction<T>(
   let brokenConnectionError: Error | undefined;
   let result: T;
   try {
-    await client.query("BEGIN");
+    await client.query('BEGIN');
     // `SET LOCAL` is scoped to this transaction, so the settings are reverted
     // on COMMIT/ROLLBACK and never leak to other users of the shared pool.
     for (const statement of setupStatements) {
       await client.query(statement);
     }
     result = await pgTransactionScopes.run(pool, root, () => callback(client));
-    const commit = await client.query("COMMIT");
+    const commit = await client.query('COMMIT');
     // After a failed statement whose error was swallowed, PostgreSQL answers
     // COMMIT with a ROLLBACK command tag and no error. Nothing was persisted,
     // so this must fail (and drop the callbacks) like any other rollback.
-    if (commit.command === "ROLLBACK") {
+    if (commit.command === 'ROLLBACK') {
       throw new WorkflowError(
-        "COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed",
+        'COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed',
       );
     }
   } catch (error) {
     try {
-      await client.query("ROLLBACK");
+      await client.query('ROLLBACK');
     } catch (rollbackError) {
       // Never mask the causative error with a rollback failure.
-      const message = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+      const message =
+        rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
       console.warn(`[duraflows] ROLLBACK failed after transaction error: ${message}`);
       brokenConnectionError = rollbackError instanceof Error ? rollbackError : new Error(message);
     }

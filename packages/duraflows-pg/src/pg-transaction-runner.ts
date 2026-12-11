@@ -1,7 +1,7 @@
-import type { Pool } from "pg";
-import type { AfterCommitCallback, WorkflowTransactionRunner } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import { pgTransactionScopes, runOwnedPgTransaction } from "./pg-transaction-context.js";
+import type { Pool } from 'pg';
+import type { AfterCommitCallback, WorkflowTransactionRunner } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import { pgTransactionScopes, runOwnedPgTransaction } from './pg-transaction-context.js';
 
 /**
  * Transaction-scoped PostgreSQL timeouts.
@@ -46,7 +46,9 @@ const MAX_TIMEOUT_MS = 2147483647;
  */
 function assertTimeoutMs(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value < 0) {
-    throw new WorkflowError(`${name} must be a non-negative integer number of milliseconds, got ${value}`);
+    throw new WorkflowError(
+      `${name} must be a non-negative integer number of milliseconds, got ${value}`,
+    );
   }
   if (value > MAX_TIMEOUT_MS) {
     throw new WorkflowError(
@@ -64,11 +66,11 @@ function assertTimeoutMs(value: number, name: string): void {
 function buildTimeoutStatements(options: PgTransactionRunnerOptions): readonly string[] {
   const statements: string[] = [];
   if (options.lockTimeoutMs !== undefined) {
-    assertTimeoutMs(options.lockTimeoutMs, "lockTimeoutMs");
+    assertTimeoutMs(options.lockTimeoutMs, 'lockTimeoutMs');
     statements.push(`SET LOCAL lock_timeout = ${options.lockTimeoutMs}`);
   }
   if (options.statementTimeoutMs !== undefined) {
-    assertTimeoutMs(options.statementTimeoutMs, "statementTimeoutMs");
+    assertTimeoutMs(options.statementTimeoutMs, 'statementTimeoutMs');
     statements.push(`SET LOCAL statement_timeout = ${options.statementTimeoutMs}`);
   }
   return statements;
@@ -89,7 +91,9 @@ export class PgTransactionRunner implements WorkflowTransactionRunner {
     if (scope) {
       // Nested: a savepoint on the outer transaction's client, so a failure
       // rolls back only this call. The outer transaction's timeouts stay in force.
-      return pgTransactionScopes.runInSavepoint(this.pool, scope, callback, (sql) => scope.connection.query(sql));
+      return pgTransactionScopes.runInSavepoint(this.pool, scope, callback, (sql) =>
+        scope.connection.query(sql),
+      );
     }
     return runOwnedPgTransaction(this.pool, this.timeoutStatements, () => callback());
   }

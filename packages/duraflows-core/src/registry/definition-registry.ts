@@ -1,12 +1,12 @@
-import type { WorkflowDefinition } from "../types/definition.js";
-import { WorkflowDefinitionError, WorkflowNotFoundError } from "../errors/index.js";
+import type { WorkflowDefinition } from '../types/definition.js';
+import { WorkflowDefinitionError, WorkflowNotFoundError } from '../errors/index.js';
 import type {
   WorkflowValidator,
   WorkflowValidationOptions,
   ValidationError,
-} from "../validation/workflow-validator.js";
-import type { WorkflowCompiler } from "../compilation/workflow-compiler.js";
-import { deepFreeze } from "../util/deep-freeze.js";
+} from '../validation/workflow-validator.js';
+import type { WorkflowCompiler } from '../compilation/workflow-compiler.js';
+import { deepFreeze } from '../util/deep-freeze.js';
 
 export interface WorkflowDefinitionRegistry {
   get(workflowName: string): WorkflowDefinition;
@@ -41,10 +41,16 @@ export class InMemoryDefinitionRegistry implements WorkflowDefinitionRegistry {
 
   register(definition: WorkflowDefinition): void {
     if (this.definitions.has(definition.name)) {
-      throw new WorkflowDefinitionError(definition.name, "A workflow with this name is already registered");
+      throw new WorkflowDefinitionError(
+        definition.name,
+        'A workflow with this name is already registered',
+      );
     }
 
-    if (definition.version !== undefined && (!Number.isSafeInteger(definition.version) || definition.version <= 0)) {
+    if (
+      definition.version !== undefined &&
+      (!Number.isSafeInteger(definition.version) || definition.version <= 0)
+    ) {
       throw new WorkflowDefinitionError(
         definition.name,
         `version must be a positive integer, got ${definition.version}`,
@@ -53,8 +59,8 @@ export class InMemoryDefinitionRegistry implements WorkflowDefinitionRegistry {
 
     if (
       definition.versionPolicy !== undefined &&
-      definition.versionPolicy !== "pinned" &&
-      definition.versionPolicy !== "latest"
+      definition.versionPolicy !== 'pinned' &&
+      definition.versionPolicy !== 'latest'
     ) {
       throw new WorkflowDefinitionError(
         definition.name,
@@ -69,7 +75,7 @@ export class InMemoryDefinitionRegistry implements WorkflowDefinitionRegistry {
       if (!validation.valid) {
         throw new WorkflowDefinitionError(
           frozen.name,
-          `Invalid definition: ${validation.errors.map((e) => e.message).join("; ")}`,
+          `Invalid definition: ${validation.errors.map((e) => e.message).join('; ')}`,
         );
       }
       if (this.onValidationWarning) {

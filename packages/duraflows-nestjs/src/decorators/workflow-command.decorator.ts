@@ -1,15 +1,15 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable } from '@nestjs/common';
 // Deep import with an explicit `.js`: NestJS 12 maps `./*.js` in its exports
 // map, and NestJS 11 (CommonJS, no exports map) resolves the file directly.
-import { INJECTABLE_WATERMARK } from "@nestjs/common/constants.js";
-import { DiscoveryService } from "@nestjs/core";
+import { INJECTABLE_WATERMARK } from '@nestjs/common/constants.js';
+import { DiscoveryService } from '@nestjs/core';
 
 const WorkflowCommandDecorator = DiscoveryService.createDecorator<string>();
 
 export const WORKFLOW_COMMAND_METADATA_KEY = WorkflowCommandDecorator.KEY;
 
 export function WorkflowCommand(name: string): ClassDecorator {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+  // oxlint-disable-next-line typescript/no-unsafe-function-type -- mirrors ClassDecorator's Function target
   return (target: Function) => {
     // Class decorators apply bottom-up, so with `@WorkflowCommand` written
     // above `@Injectable({ scope })` the class is already injectable here.

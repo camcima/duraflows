@@ -1,11 +1,14 @@
 {
-  "extends": "../../tsconfig.base.json",
+  // Governs the package's src and tests: type-aware oxlint reads it, and it resolves
+  // @duraflows/* to source (tsconfig.workspace.json). Emit settings live in tsconfig.build.json.
+  "extends": ["../../tsconfig.base.json", "../../tsconfig.workspace.json"],
   "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src",
+    "composite": false,
+    "noEmit": true,
+    "rootDir": "../..",
+    // @duraflows/nestjs compiles with legacy decorators; the other packages use none.
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true
   },
-  "include": ["src"],
-  "references": [{ "path": "../duraflows-core" }]
+  "include": ["src", "tests"]
 }

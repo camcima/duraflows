@@ -31,22 +31,38 @@ directly, and tags matching `v*` can be created only by admins ("Protect release
 The workflows, hooks and `.release-it.json` call these package scripts, so every repo
 defines all of them:
 
-| Script          | Command                                                                                 | Used by                               |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------- |
-| `lint`          | `tsc -p tsconfig.typecheck.json && eslint …` (type check of src and tests, then ESLint) | CI, `release-it` `before:init`        |
-| `format:check`  | `prettier --check .`                                                                    | CI                                    |
-| `test`          | `vitest run`                                                                            | CI, `release-it` `before:init`        |
-| `test:coverage` | `vitest run --coverage` (plus a JUnit report)                                           | CI (Node 22 leg, uploaded to Codecov) |
-| `build`         | `tsc --build`                                                                           | CI, `release.yml`, `after:bump`       |
-| `verify:pack`   | `node scripts/verify-pack.mjs --attw-profile esm-only --with vitest`                    | CI, `after:bump`                      |
-| `release`       | `release-it`                                                                            | Prepare the release commit (phase 1)  |
-| `release:tag`   | `node scripts/release-guard.mjs tag`                                                    | Tag and push from `main` (phase 2)    |
-| `prepare`       | `lefthook install`                                                                      | `pnpm install` (git hooks)            |
+| Script          | Command                                                                                               | Used by                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `lint`          | `tsc -p tsconfig.typecheck.json && oxlint --deny-warnings` (type check of src and tests, then oxlint) | CI, `release-it` `before:init`                    |
+| `format`        | `oxfmt`                                                                                               | Contributors (rewrites files in the shared style) |
+| `format:check`  | `oxfmt --check`                                                                                       | CI                                                |
+| `test`          | `vitest run`                                                                                          | CI, `release-it` `before:init`                    |
+| `test:coverage` | `vitest run --coverage` (plus a JUnit report)                                                         | CI (Node 22 leg, uploaded to Codecov)             |
+| `build`         | `tsc --build`                                                                                         | CI, `release.yml`, `after:bump`                   |
+| `verify:pack`   | `node scripts/verify-pack.mjs --attw-profile esm-only --with vitest`                                  | CI, `after:bump`                                  |
+| `release`       | `release-it`                                                                                          | Prepare the release commit (phase 1)              |
+| `release:tag`   | `node scripts/release-guard.mjs tag`                                                                  | Tag and push from `main` (phase 2)                |
+| `prepare`       | `lefthook install`                                                                                    | `pnpm install` (git hooks)                        |
 
 Required devDependencies: `release-it`, `@release-it/conventional-changelog`, `publint`,
 `@arethetypeswrong/cli` (`verify-pack.mjs` runs `publint` and `attw`), `lefthook`,
-`@commitlint/cli` and `@commitlint/config-conventional`, plus whatever `lint`, `format:check`,
-`test` and `build` use.
+`@commitlint/cli` and `@commitlint/config-conventional`, `oxlint`, `oxlint-tsgolint` (the
+type-aware rules) and `oxfmt`, plus whatever the type check, `test` and `build` use. The three Oxc
+tools are pinned exactly (no `^`), at the same versions in every library, and Dependabot moves
+them together in its `oxc` group: oxfmt is pre-1.0, so even a minor release can reformat code.
+
+Lint and format configuration:
+
+- `.oxlint/standard.json` is the shared rule set and `.oxfmtrc.json` the shared format style.
+  Both are byte-copied from the standard and checked by the drift check; never edit them here.
+- `.oxlintrc.json` extends `./.oxlint/standard.json`, turns on type-aware linting
+  (`options.typeAware`) and holds only this repo's `ignorePatterns` and `overrides`. Turn a rule
+  off there as narrowly as possible (one file or one line), with the reason in a comment.
+- Type-aware rules read each file's types from the `tsconfig.json` that governs it, so every
+  linted `.ts` file (sources, tests, configs) must be included by that `tsconfig.json`. Keep
+  build-only settings (`outDir`, `rootDir`, a narrower `include`) in a `tsconfig.build.json` that
+  extends `tsconfig.json`.
+- Repo-specific format ignores go in `.prettierignore`, which oxfmt reads.
 
 `verify:pack` defaults to `--attw-profile node16`, which skips the `node10` resolution that
 `exports`-only packages do not support. Two exceptions, each applied to **both** the script and

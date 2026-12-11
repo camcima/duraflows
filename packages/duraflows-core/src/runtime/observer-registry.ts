@@ -1,4 +1,4 @@
-import type { ObserverErrorHandler, StateEnterEvent, WorkflowObserver } from "../types/observer.js";
+import type { ObserverErrorHandler, StateEnterEvent, WorkflowObserver } from '../types/observer.js';
 
 const defaultObserverErrorHandler: ObserverErrorHandler = (error, observer, event) => {
   const message = error instanceof Error ? error.message : String(error);
@@ -37,9 +37,12 @@ export class ObserverRegistry {
         } catch (handlerError: unknown) {
           // The error handler must never break the containment boundary:
           // fall back to the default handler and keep firing observers.
-          defaultObserverErrorHandler(error, { name: observer.name }, event);
-          const message = handlerError instanceof Error ? handlerError.message : String(handlerError);
-          console.warn(`[duraflows] onObserverError handler threw while handling the error above: ${message}`);
+          void defaultObserverErrorHandler(error, { name: observer.name }, event);
+          const message =
+            handlerError instanceof Error ? handlerError.message : String(handlerError);
+          console.warn(
+            `[duraflows] onObserverError handler threw while handling the error above: ${message}`,
+          );
         }
       }
     }

@@ -48,7 +48,7 @@
 interface WorkflowDefinition {
   name: string; // unique identifier
   version?: number; // positive safe integer, defaults to 1
-  versionPolicy?: "pinned" | "latest"; // v7.0.0: defaults to "pinned"; excluded from the content hash
+  versionPolicy?: 'pinned' | 'latest'; // v7.0.0: defaults to "pinned"; excluded from the content hash
   initialState: string; // must exist in states
   states: Record<string, WorkflowStateDefinition>; // at least one state required
 }
@@ -141,7 +141,10 @@ All fields are **additive**. At least one must be defined. All must be positive 
 ```ts
 interface WorkflowCommand<TSubject = unknown> {
   readonly bestEffort?: boolean; // v1.0.0: fire-and-forget side effect
-  execute(subject: TSubject, context: WorkflowExecutionContext): Promise<CommandResult> | CommandResult;
+  execute(
+    subject: TSubject,
+    context: WorkflowExecutionContext,
+  ): Promise<CommandResult> | CommandResult;
 }
 ```
 
@@ -222,7 +225,7 @@ interface WorkflowTimeoutRetry {
 
 ```ts
 interface WorkflowExecutionResult {
-  outcome: "success" | "failure" | "guard-rejected"; // v1.1.0: added "guard-rejected"
+  outcome: 'success' | 'failure' | 'guard-rejected'; // v1.1.0: added "guard-rejected"
   fromState: string;
   toState: string; // final state after any onEnter chain (== fromState when guard-rejected)
   commandResults: CommandResult[]; // empty when guard-rejected
@@ -248,7 +251,7 @@ A best-effort command returning `ok: false` does **not** taint `outcome`. A mand
 ```ts
 interface OnEnterChainResult {
   finalState: string;
-  outcome: "success" | "failure"; // v1.0.0: "failure" if ANY hop routed to errorState
+  outcome: 'success' | 'failure'; // v1.0.0: "failure" if ANY hop routed to errorState
   hops: OnEnterHopResult[];
 }
 
@@ -256,7 +259,7 @@ interface OnEnterHopResult {
   fromState: string;
   toState: string;
   transitionUuid: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
 }
 ```
@@ -284,7 +287,7 @@ interface WorkflowHistoryRecord {
   fromState: string | null; // null for creation
   eventName: string; // "onEnter" for auto-transitions
   toState: string; // == fromState for guard-rejected and command-only events
-  outcome: "success" | "failure" | "guard-rejected"; // v1.1.0: added "guard-rejected"
+  outcome: 'success' | 'failure' | 'guard-rejected'; // v1.1.0: added "guard-rejected"
   errorMessage?: string;
   rejectedBy?: string; // v1.1.0: guard ref name when outcome === "guard-rejected"
   commandResultsJson: CommandResult[]; // field name ends in `Json` — distinct from WorkflowExecutionResult.commandResults
@@ -379,7 +382,10 @@ interface WorkflowInstanceStore {
   lockByUuid(uuid: string): Promise<WorkflowInstance | null>; // FOR UPDATE (REQUIRES active transaction)
   update(instance: WorkflowInstance): Promise<void>; // optimistic locking (checks version); MUST NOT update metadata
   findExpired(limit: number, now: Date): Promise<WorkflowInstance[]>; // due instances, FOR UPDATE SKIP LOCKED (REQUIRES active transaction)
-  findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]>; // v6.0.0: parked only; no transaction required
+  findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]>; // v6.0.0: parked only; no transaction required
   countInstances(options: {
     workflowName: string;
     definitionVersion: number;
@@ -431,7 +437,10 @@ interface WorkflowDefinitionStore {
     contentHash: string;
     definitionJson: WorkflowDefinition;
   }): Promise<StoredWorkflowDefinition>;
-  findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null>;
+  findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null>;
   listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]>; // v7.0.0
 }
 
@@ -760,10 +769,13 @@ interface WorkflowGuardRegistry {
 A built-in `InMemoryGuardRegistry` is provided. Custom registries (DI-backed, lazy-loading, etc.) just need to satisfy the interface. The runtime cannot enumerate names from a custom registry, which has implications for bootstrap validation — see [WorkflowValidator](#workflowvalidator).
 
 ```ts
-import { InMemoryGuardRegistry } from "@duraflows/core";
+import { InMemoryGuardRegistry } from '@duraflows/core';
 
 const guardRegistry = new InMemoryGuardRegistry();
-guardRegistry.register("isVerified", { name: "isVerified", evaluate: (s, ctx) => ctx.context.verified === true });
+guardRegistry.register('isVerified', {
+  name: 'isVerified',
+  evaluate: (s, ctx) => ctx.context.verified === true,
+});
 ```
 
 ### Firing semantics
@@ -951,9 +963,9 @@ WorkflowModule.forRootAsync<[AuditService]>({
 ### @WorkflowCommand Decorator
 
 ```ts
-import { WorkflowCommand } from "@duraflows/nestjs";
+import { WorkflowCommand } from '@duraflows/nestjs';
 
-@WorkflowCommand("commandName")
+@WorkflowCommand('commandName')
 export class MyCommand implements WorkflowCommandInterface {
   constructor(/* NestJS DI */) {}
   async execute(subject, ctx): Promise<CommandResult> {
@@ -1048,7 +1060,7 @@ The controllers have no authentication; protect them with the host application's
 ### pgWorkflowProviders
 
 ```ts
-import { pgWorkflowProviders } from "@duraflows/pg";
+import { pgWorkflowProviders } from '@duraflows/pg';
 
 const providers = pgWorkflowProviders(pool);
 // providers.instanceStore: PgWorkflowInstanceStore
@@ -1070,7 +1082,7 @@ Uses `AsyncLocalStorage` for transaction context propagation. Supports nested tr
 ### kyselyWorkflowProviders
 
 ```ts
-import { kyselyWorkflowProviders } from "@duraflows/kysely";
+import { kyselyWorkflowProviders } from '@duraflows/kysely';
 
 const providers = kyselyWorkflowProviders(db);
 // providers.instanceStore: KyselyWorkflowInstanceStore
@@ -1088,10 +1100,10 @@ Pick `@duraflows/kysely` when the project already uses Kysely; pick `@duraflows/
 ### generateMigrationSql
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 const { up, down } = generateMigrationSql(); // PG 13+ (gen_random_uuid)
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" }); // PG 18+ (time-ordered)
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' }); // PG 18+ (time-ordered)
 ```
 
 ### Database Schema
@@ -1151,11 +1163,11 @@ Writing `timeoutRetry: null` stores `timeout_attempts = 0` and NULL in the other
 ### toMermaidDiagram
 
 ```ts
-import { toMermaidDiagram } from "@duraflows/core";
+import { toMermaidDiagram } from '@duraflows/core';
 
 const diagram = toMermaidDiagram(definition); // default: TB direction, no command labels
 const detailed = toMermaidDiagram(definition, { showCommands: true }); // include command names
-const horizontal = toMermaidDiagram(definition, { direction: "LR" }); // left-to-right
+const horizontal = toMermaidDiagram(definition, { direction: 'LR' }); // left-to-right
 ```
 
 **MermaidDiagramOptions:**
@@ -1172,9 +1184,9 @@ Returns a string of valid Mermaid `flowchart` syntax. Visual encoding: success p
 ## Adapter Conformance (`@duraflows/core/testing`, v1.0.0)
 
 ```ts
-import { runInstanceStoreConformance } from "@duraflows/core/testing";
+import { runInstanceStoreConformance } from '@duraflows/core/testing';
 
-runInstanceStoreConformance("my-adapter", {
+runInstanceStoreConformance('my-adapter', {
   setup: async () => {
     // Return { store, transactionRunner, teardown }
   },

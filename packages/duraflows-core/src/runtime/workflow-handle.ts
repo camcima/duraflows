@@ -1,13 +1,13 @@
-import type { EnqueueWorkflowEventInput, DurableWorkflowExecution } from "../types/durable.js";
-import { DurableExecutionNotSupportedError } from "../errors/index.js";
+import type { EnqueueWorkflowEventInput, DurableWorkflowExecution } from '../types/durable.js';
+import { DurableExecutionNotSupportedError } from '../errors/index.js';
 import type {
   WorkflowInstance,
   WorkflowExecutionResult,
   AvailableWorkflowEvent,
   TriggerWorkflowEventInput,
   GetAvailableEventsInput,
-} from "../types/runtime.js";
-import type { WorkflowHistoryRecord } from "../types/persistence.js";
+} from '../types/runtime.js';
+import type { WorkflowHistoryRecord } from '../types/persistence.js';
 
 export interface WorkflowRuntimeClient {
   enqueueEvent?(input: EnqueueWorkflowEventInput): Promise<DurableWorkflowExecution>;
@@ -35,7 +35,7 @@ export class WorkflowHandle {
 
   async triggerEvent(
     eventName: string,
-    options?: Omit<TriggerWorkflowEventInput, "workflowInstanceUuid" | "eventName">,
+    options?: Omit<TriggerWorkflowEventInput, 'workflowInstanceUuid' | 'eventName'>,
   ): Promise<WorkflowExecutionResult> {
     return this.client.triggerEvent({
       workflowInstanceUuid: this.uuid,
@@ -49,7 +49,7 @@ export class WorkflowHandle {
 
   async enqueueEvent(
     eventName: string,
-    options: Omit<EnqueueWorkflowEventInput, "workflowInstanceUuid" | "eventName">,
+    options: Omit<EnqueueWorkflowEventInput, 'workflowInstanceUuid' | 'eventName'>,
   ): Promise<DurableWorkflowExecution> {
     if (!this.client.enqueueEvent) throw new DurableExecutionNotSupportedError();
     return this.client.enqueueEvent({ ...options, workflowInstanceUuid: this.uuid, eventName });
@@ -61,7 +61,10 @@ export class WorkflowHandle {
     });
   }
 
-  async getHistory(options?: { limit?: number; offset?: number }): Promise<WorkflowHistoryRecord[]> {
+  async getHistory(options?: {
+    limit?: number;
+    offset?: number;
+  }): Promise<WorkflowHistoryRecord[]> {
     return this.client.getHistory(this.uuid, options);
   }
 }

@@ -1,5 +1,5 @@
-import { defineConfig } from "vitest/config";
-import { fileURLToPath } from "node:url";
+import { defineConfig } from 'vitest/config';
+import { fileURLToPath } from 'node:url';
 
 const fromHere = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
@@ -10,11 +10,23 @@ export default defineConfig({
     // counted as 0% by v8 (because the file path coverage sees does not
     // match the package's compiled file path).
     alias: [
-      { find: /^@duraflows\/core\/testing$/, replacement: fromHere("./packages/duraflows-core/src/testing/index.ts") },
-      { find: /^@duraflows\/core$/, replacement: fromHere("./packages/duraflows-core/src/index.ts") },
-      { find: /^@duraflows\/nestjs$/, replacement: fromHere("./packages/duraflows-nestjs/src/index.ts") },
-      { find: /^@duraflows\/pg$/, replacement: fromHere("./packages/duraflows-pg/src/index.ts") },
-      { find: /^@duraflows\/kysely$/, replacement: fromHere("./packages/duraflows-kysely/src/index.ts") },
+      {
+        find: /^@duraflows\/core\/testing$/,
+        replacement: fromHere('./packages/duraflows-core/src/testing/index.ts'),
+      },
+      {
+        find: /^@duraflows\/core$/,
+        replacement: fromHere('./packages/duraflows-core/src/index.ts'),
+      },
+      {
+        find: /^@duraflows\/nestjs$/,
+        replacement: fromHere('./packages/duraflows-nestjs/src/index.ts'),
+      },
+      { find: /^@duraflows\/pg$/, replacement: fromHere('./packages/duraflows-pg/src/index.ts') },
+      {
+        find: /^@duraflows\/kysely$/,
+        replacement: fromHere('./packages/duraflows-kysely/src/index.ts'),
+      },
     ],
   },
   oxc: {
@@ -25,18 +37,18 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    include: ["packages/*/tests/**/*.test.ts"],
+    include: ['packages/*/tests/**/*.test.ts'],
     coverage: {
-      provider: "v8",
-      include: ["packages/*/src/**/*.ts"],
+      provider: 'v8',
+      include: ['packages/*/src/**/*.ts'],
       exclude: [
-        "packages/duraflows-core/src/index.ts",
-        "packages/duraflows-nestjs/src/index.ts",
-        "packages/duraflows-nestjs/src/controllers/dto/**",
-        "packages/duraflows-core/src/types/**",
+        'packages/duraflows-core/src/index.ts',
+        'packages/duraflows-nestjs/src/index.ts',
+        'packages/duraflows-nestjs/src/controllers/dto/**',
+        'packages/duraflows-core/src/types/**',
       ],
-      reporter: ["text", "text-summary", "html", "json", "lcov"],
-      reportsDirectory: "coverage",
+      reporter: ['text', 'text-summary', 'html', 'json', 'lcov'],
+      reportsDirectory: 'coverage',
       // Per-metric floors at the actuals rounded down (2026-12-10: 99.15 /
       // 97.66 / 100 / 99.44) so real regressions fail the run while ordinary
       // churn does not. Codecov's project target is the loose backstop; this is the tight

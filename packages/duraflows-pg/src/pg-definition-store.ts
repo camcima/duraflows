@@ -1,7 +1,11 @@
-import type { Pool, PoolClient } from "pg";
-import type { WorkflowDefinitionStore, StoredWorkflowDefinition, WorkflowDefinition } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import { PgTransactionContext } from "./pg-transaction-context.js";
+import type { Pool, PoolClient } from 'pg';
+import type {
+  WorkflowDefinitionStore,
+  StoredWorkflowDefinition,
+  WorkflowDefinition,
+} from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import { PgTransactionContext } from './pg-transaction-context.js';
 
 export class PgWorkflowDefinitionStore implements WorkflowDefinitionStore {
   constructor(private readonly pool: Pool) {}
@@ -21,7 +25,12 @@ export class PgWorkflowDefinitionStore implements WorkflowDefinitionStore {
       `INSERT INTO workflow_definitions (workflow_name, version, content_hash, definition_json)
        VALUES ($1, $2, $3, $4)
        ON CONFLICT (workflow_name, version) DO NOTHING`,
-      [record.workflowName, record.version, record.contentHash, JSON.stringify(record.definitionJson)],
+      [
+        record.workflowName,
+        record.version,
+        record.contentHash,
+        JSON.stringify(record.definitionJson),
+      ],
     );
     const stored = await this.findByNameAndVersion(record.workflowName, record.version);
     if (!stored) {
@@ -34,21 +43,25 @@ export class PgWorkflowDefinitionStore implements WorkflowDefinitionStore {
     return stored;
   }
 
-  async findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null> {
+  async findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null> {
     const client = this.getClient();
-    const result = await client.query("SELECT * FROM workflow_definitions WHERE workflow_name = $1 AND version = $2", [
-      workflowName,
-      version,
-    ]);
+    const result = await client.query(
+      'SELECT * FROM workflow_definitions WHERE workflow_name = $1 AND version = $2',
+      [workflowName, version],
+    );
     const row = result.rows[0] as Record<string, unknown> | undefined;
     return row ? this.mapRow(row) : null;
   }
 
   async listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]> {
     const client = this.getClient();
-    const result = await client.query("SELECT * FROM workflow_definitions WHERE workflow_name = $1 ORDER BY version", [
-      workflowName,
-    ]);
+    const result = await client.query(
+      'SELECT * FROM workflow_definitions WHERE workflow_name = $1 ORDER BY version',
+      [workflowName],
+    );
     return result.rows.map((row: Record<string, unknown>) => this.mapRow(row));
   }
 

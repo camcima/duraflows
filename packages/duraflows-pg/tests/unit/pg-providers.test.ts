@@ -1,10 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
-import type { Pool, PoolClient } from "pg";
-import { pgWorkflowProviders } from "../../src/index.js";
-import { PgTransactionRunner } from "../../src/pg-transaction-runner.js";
-import { PgWorkflowInstanceStore } from "../../src/pg-instance-store.js";
-import { PgWorkflowHistoryStore } from "../../src/pg-history-store.js";
-import { PgWorkflowDefinitionStore } from "../../src/pg-definition-store.js";
+import { describe, it, expect, vi } from 'vitest';
+import type { Pool, PoolClient } from 'pg';
+import { pgWorkflowProviders } from '../../src/index.js';
+import { PgTransactionRunner } from '../../src/pg-transaction-runner.js';
+import { PgWorkflowInstanceStore } from '../../src/pg-instance-store.js';
+import { PgWorkflowHistoryStore } from '../../src/pg-history-store.js';
+import { PgWorkflowDefinitionStore } from '../../src/pg-definition-store.js';
 
 function createMockPool(): Pool {
   return {
@@ -25,8 +25,8 @@ function createConnectablePool(): { pool: Pool; client: PoolClient } {
   return { pool, client };
 }
 
-describe("pgWorkflowProviders()", () => {
-  it("returns a provider bundle wired to a shared pool", () => {
+describe('pgWorkflowProviders()', () => {
+  it('returns a provider bundle wired to a shared pool', () => {
     const pool = createMockPool();
 
     const providers = pgWorkflowProviders(pool);
@@ -37,7 +37,7 @@ describe("pgWorkflowProviders()", () => {
     expect(providers.definitionStore).toBeInstanceOf(PgWorkflowDefinitionStore);
   });
 
-  it("produces fresh instances on each call (no shared mutable state)", () => {
+  it('produces fresh instances on each call (no shared mutable state)', () => {
     const pool = createMockPool();
 
     const a = pgWorkflowProviders(pool);
@@ -49,15 +49,18 @@ describe("pgWorkflowProviders()", () => {
     expect(a.definitionStore).not.toBe(b.definitionStore);
   });
 
-  it("emits no timeout statements when called without options (default behaviour)", async () => {
+  it('emits no timeout statements when called without options (default behaviour)', async () => {
     const { pool, client } = createConnectablePool();
 
     await pgWorkflowProviders(pool).transactionRunner.runInTransaction(async () => undefined);
 
-    expect((client.query as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual(["BEGIN", "COMMIT"]);
+    expect((client.query as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual([
+      'BEGIN',
+      'COMMIT',
+    ]);
   });
 
-  it("forwards timeout options to the transaction runner", async () => {
+  it('forwards timeout options to the transaction runner', async () => {
     const { pool, client } = createConnectablePool();
 
     await pgWorkflowProviders(pool, {
@@ -66,14 +69,14 @@ describe("pgWorkflowProviders()", () => {
     }).transactionRunner.runInTransaction(async () => undefined);
 
     expect((client.query as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0])).toEqual([
-      "BEGIN",
-      "SET LOCAL lock_timeout = 3000",
-      "SET LOCAL statement_timeout = 30000",
-      "COMMIT",
+      'BEGIN',
+      'SET LOCAL lock_timeout = 3000',
+      'SET LOCAL statement_timeout = 30000',
+      'COMMIT',
     ]);
   });
 
-  it("rejects an invalid timeout at construction time", () => {
+  it('rejects an invalid timeout at construction time', () => {
     const pool = createMockPool();
 
     expect(() => pgWorkflowProviders(pool, { lockTimeoutMs: -1 })).toThrow(

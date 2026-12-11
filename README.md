@@ -125,50 +125,50 @@ flowchart TB
 > **Tip:** This diagram was generated with `toMermaidDiagram(orderWorkflow)` from `@duraflows/core`. See [Diagram Generation](#diagram-generation) below.
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/core";
+import type { WorkflowDefinition } from '@duraflows/core';
 
 const orderWorkflow: WorkflowDefinition = {
-  name: "order",
-  initialState: "new",
+  name: 'order',
+  initialState: 'new',
   states: {
     new: {
-      context: { paymentStatus: "pending", isActive: true },
+      context: { paymentStatus: 'pending', isActive: true },
       events: {
         PaymentReceived: {
-          targetState: "exportable",
+          targetState: 'exportable',
         },
         Cancel: {
-          targetState: "cancelled",
+          targetState: 'cancelled',
         },
       },
     },
     exportable: {
-      context: { paymentStatus: "paid" },
+      context: { paymentStatus: 'paid' },
       events: {
         Export: {
-          targetState: "exported",
-          errorState: "export_failed",
-          commands: [{ name: "sendOrderToWarehouse" }],
+          targetState: 'exported',
+          errorState: 'export_failed',
+          commands: [{ name: 'sendOrderToWarehouse' }],
         },
       },
     },
     exported: {
-      context: { shipmentStatus: "shipped" },
+      context: { shipmentStatus: 'shipped' },
       onEnter: {
-        targetState: "in_transit",
-        commands: [{ name: "notifyCustomer" }],
+        targetState: 'in_transit',
+        commands: [{ name: 'notifyCustomer' }],
       },
     },
     in_transit: {
       events: {
-        Deliver: { targetState: "delivered" },
+        Deliver: { targetState: 'delivered' },
       },
     },
     delivered: {
-      context: { shipmentStatus: "delivered", isActive: false },
+      context: { shipmentStatus: 'delivered', isActive: false },
       events: {
         TimeOut: {
-          targetState: "closed",
+          targetState: 'closed',
           timeout: { afterDays: 14 },
         },
       },
@@ -180,7 +180,7 @@ const orderWorkflow: WorkflowDefinition = {
     export_failed: {
       events: {
         RetryExport: {
-          targetState: "exportable",
+          targetState: 'exportable',
         },
       },
     },
@@ -191,7 +191,7 @@ const orderWorkflow: WorkflowDefinition = {
 ### Implement Command Handlers
 
 ```ts
-import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from '@duraflows/core';
 
 class SendOrderToWarehouseCommand implements WorkflowCommand {
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
@@ -205,12 +205,12 @@ class SendOrderToWarehouseCommand implements WorkflowCommand {
       ctx.context.shipmentId = shipment.id;
       ctx.context.shippedAt = ctx.now.toISOString();
 
-      return { ok: true, code: "SHIPPED" };
+      return { ok: true, code: 'SHIPPED' };
     } catch (err) {
       // CommandResult is stored in history and can be served over REST: keep the
       // raw error in server logs and return a fixed code and a safe message.
-      console.error("sendOrderToWarehouse failed", { orderId, err });
-      return { ok: false, code: "WH_ERROR", message: "Warehouse shipment failed" };
+      console.error('sendOrderToWarehouse failed', { orderId, err });
+      return { ok: false, code: 'WH_ERROR', message: 'Warehouse shipment failed' };
     }
   }
 }
@@ -219,10 +219,10 @@ class SendOrderToWarehouseCommand implements WorkflowCommand {
 ### Use with NestJS
 
 ```ts
-import { Module } from "@nestjs/common";
-import { Pool } from "pg";
-import { WorkflowModule } from "@duraflows/nestjs";
-import { pgWorkflowProviders } from "@duraflows/pg";
+import { Module } from '@nestjs/common';
+import { Pool } from 'pg';
+import { WorkflowModule } from '@duraflows/nestjs';
+import { pgWorkflowProviders } from '@duraflows/pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -231,8 +231,8 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     WorkflowModule.forRoot({
       workflows: [orderWorkflow],
       commands: [
-        { name: "sendOrderToWarehouse", useClass: SendOrderToWarehouseCommand },
-        { name: "notifyCustomer", useClass: NotifyCustomerCommand },
+        { name: 'sendOrderToWarehouse', useClass: SendOrderToWarehouseCommand },
+        { name: 'notifyCustomer', useClass: NotifyCustomerCommand },
       ],
       persistence: pgWorkflowProviders(pool),
       enableControllers: true, // optional REST endpoints
@@ -243,8 +243,8 @@ export class AppModule {}
 ```
 
 ```ts
-import { Injectable } from "@nestjs/common";
-import { WorkflowService } from "@duraflows/nestjs";
+import { Injectable } from '@nestjs/common';
+import { WorkflowService } from '@duraflows/nestjs';
 
 @Injectable()
 export class OrderService {
@@ -254,7 +254,7 @@ export class OrderService {
     const order = await this.orderRepo.create(orderData);
 
     const instance = await this.workflowService.createInstance({
-      workflowName: "order",
+      workflowName: 'order',
       metadata: { orderId: order.uuid },
     });
 
@@ -265,9 +265,9 @@ export class OrderService {
     // Get a handle — binds the UUID, no DB call
     const handle = this.workflowService.getHandle(workflowInstanceUuid);
 
-    const result = await handle.triggerEvent("PaymentReceived", {
+    const result = await handle.triggerEvent('PaymentReceived', {
       subject: order,
-      triggerMetadata: { source: "user", actor: order.customerUuid },
+      triggerMetadata: { source: 'user', actor: order.customerUuid },
     });
 
     console.log(result.outcome); // "success"
@@ -289,9 +289,9 @@ import {
   InMemoryCommandRegistry,
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { Pool } from "pg";
+} from '@duraflows/core';
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = pgWorkflowProviders(pool);
@@ -305,8 +305,8 @@ const definitionRegistry = new InMemoryDefinitionRegistry({
 definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
-commandRegistry.register("sendOrderToWarehouse", new SendOrderToWarehouseCommand());
-commandRegistry.register("notifyCustomer", new NotifyCustomerCommand());
+commandRegistry.register('sendOrderToWarehouse', new SendOrderToWarehouseCommand());
+commandRegistry.register('notifyCustomer', new NotifyCustomerCommand());
 
 const runtime = new WorkflowRuntime({
   definitionRegistry,
@@ -318,14 +318,14 @@ await runtime.initialize(); // surfaces definition/version errors at boot
 
 // Create an instance
 const instance = await runtime.createInstance({
-  workflowName: "order",
+  workflowName: 'order',
 });
 
 // Get a handle — binds the UUID, no DB call
 const handle = runtime.getHandle(instance.uuid);
 
 // Trigger an event through the handle
-const result = await handle.triggerEvent("PaymentReceived", {
+const result = await handle.triggerEvent('PaymentReceived', {
   subject: orderEntity,
 });
 
@@ -340,7 +340,7 @@ const history = await handle.getHistory();
 Generate Mermaid diagrams from any workflow definition:
 
 ```ts
-import { toMermaidDiagram } from "@duraflows/core";
+import { toMermaidDiagram } from '@duraflows/core';
 
 // Default options — clean overview
 const diagram = toMermaidDiagram(orderWorkflow);
@@ -348,7 +348,7 @@ const diagram = toMermaidDiagram(orderWorkflow);
 // Show command names and use left-to-right layout
 const detailed = toMermaidDiagram(orderWorkflow, {
   showCommands: true,
-  direction: "LR",
+  direction: 'LR',
 });
 ```
 
@@ -382,10 +382,10 @@ Copy **all** files in that directory (`001_workflow_core.sql`, `002_replace_trig
 Use this to choose between `gen_random_uuid()` (PG 13+) and `uuidv7()` (PG 18+, time-ordered):
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 // For PostgreSQL 18+ (time-ordered UUIDs)
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" });
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' });
 
 // For PostgreSQL 13-17 (random UUIDs, the default)
 const { up, down } = generateMigrationSql();
@@ -501,10 +501,10 @@ MIT
 Enable `pgWorkflowProviders(pool, { idempotency: true })` or the Kysely equivalent after applying optional migration `007_event_idempotency.sql`. Retry a request with the same key:
 
 ```ts
-await handle.triggerEvent("PaymentReceived", {
+await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  idempotencyKey: "payment-provider:event_123",
-  idempotencyFingerprint: "payment:pay_456:amount:2500:currency:USD", // Optional input identity.
+  idempotencyKey: 'payment-provider:event_123',
+  idempotencyFingerprint: 'payment:pay_456:amount:2500:currency:USD', // Optional input identity.
 });
 ```
 

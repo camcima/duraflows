@@ -1,7 +1,7 @@
-import type { Pool, PoolClient } from "pg";
-import type { WorkflowHistoryStore, WorkflowHistoryRecord } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import { PgTransactionContext } from "./pg-transaction-context.js";
+import type { Pool, PoolClient } from 'pg';
+import type { WorkflowHistoryStore, WorkflowHistoryRecord } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import { PgTransactionContext } from './pg-transaction-context.js';
 
 export class PgWorkflowHistoryStore implements WorkflowHistoryStore {
   constructor(private readonly pool: Pool) {}
@@ -38,7 +38,9 @@ export class PgWorkflowHistoryStore implements WorkflowHistoryStore {
     // dereferencing undefined.
     const row = result.rows[0] as { uuid?: string } | undefined;
     if (!row?.uuid) {
-      throw new WorkflowError("Failed to append workflow history: INSERT ... RETURNING uuid returned no row");
+      throw new WorkflowError(
+        'Failed to append workflow history: INSERT ... RETURNING uuid returned no row',
+      );
     }
     return row.uuid;
   }
@@ -62,10 +64,10 @@ export class PgWorkflowHistoryStore implements WorkflowHistoryStore {
       fromState: row.from_state as string | null,
       eventName: row.event_name as string,
       toState: row.to_state as string,
-      outcome: row.outcome as "success" | "failure" | "guard-rejected",
+      outcome: row.outcome as 'success' | 'failure' | 'guard-rejected',
       rejectedBy: (row.rejected_by as string | null) ?? undefined,
       errorMessage: (row.error_message as string | null) ?? undefined,
-      commandResultsJson: row.command_results_json as WorkflowHistoryRecord["commandResultsJson"],
+      commandResultsJson: row.command_results_json as WorkflowHistoryRecord['commandResultsJson'],
       triggerMetadata: row.trigger_metadata_json as Record<string, unknown> | undefined,
       definitionVersion: (row.definition_version as number | null) ?? undefined,
       createdAt: new Date(row.created_at as string),

@@ -104,8 +104,8 @@ Add `metadata` to a `WorkflowCommandRef` to drive one handler with different par
 
 ```ts
 commands: [
-  { name: "send-notification", metadata: { channel: "email", template: "payment-confirmed" } },
-  { name: "send-notification", metadata: { channel: "sms", template: "delivered" } },
+  { name: 'send-notification', metadata: { channel: 'email', template: 'payment-confirmed' } },
+  { name: 'send-notification', metadata: { channel: 'sms', template: 'delivered' } },
 ];
 ```
 
@@ -185,11 +185,11 @@ The `aiScan` command returns `{ ok: false, code: "FLAGGED" }` to route to review
 try {
   const result = await this.aiService.scan(content);
   if (result.flagged) {
-    ctx.context.scanOutcome = "flagged";
-    return { ok: false, code: "FLAGGED" };
+    ctx.context.scanOutcome = 'flagged';
+    return { ok: false, code: 'FLAGGED' };
   }
-  ctx.context.scanOutcome = "clean";
-  return { ok: true, code: "CLEAN" };
+  ctx.context.scanOutcome = 'clean';
+  return { ok: true, code: 'CLEAN' };
 } catch (err) {
   // Infrastructure failure — re-throw to roll back transaction.
   // The workflow stays in the current state; the event can be retried.
@@ -233,9 +233,9 @@ Give the assembled definition an explicit `version` (a positive integer, default
 
 ```ts
 export const myWorkflow: WorkflowDefinition = {
-  name: "my-workflow",
+  name: 'my-workflow',
   version: 1,
-  initialState: "...",
+  initialState: '...',
   states: {/* ... */},
 };
 ```
@@ -258,10 +258,10 @@ For each command name referenced in the definition:
 **NestJS pattern:**
 
 ```ts
-import { Logger } from "@nestjs/common";
-import { WorkflowCommand } from "@duraflows/nestjs";
+import { Logger } from '@nestjs/common';
+import { WorkflowCommand } from '@duraflows/nestjs';
 
-@WorkflowCommand("chargePayment")
+@WorkflowCommand('chargePayment')
 export class ChargePaymentCommand implements WorkflowCommandInterface {
   private readonly logger = new Logger(ChargePaymentCommand.name);
 
@@ -272,16 +272,17 @@ export class ChargePaymentCommand implements WorkflowCommandInterface {
     // crashes; otherwise derive a stable one from the business ID (add an attempt
     // number if a deliberate retry must charge again). The gateway must honor it so
     // a retried charge returns the first result instead of charging twice.
-    const idempotencyKey = ctx.durable?.idempotencyKey ?? `${String(ctx.metadata.orderId)}:charge-payment`;
+    const idempotencyKey =
+      ctx.durable?.idempotencyKey ?? `${String(ctx.metadata.orderId)}:charge-payment`;
 
     try {
       const result = await this.gateway.charge({ /* amount, currency, ... */ idempotencyKey });
       ctx.context.chargeId = result.id;
       ctx.context.chargedAt = ctx.now.toISOString();
-      return { ok: true, code: "CHARGED" };
+      return { ok: true, code: 'CHARGED' };
     } catch (err) {
-      this.logger.error("chargePayment failed", err); // raw error stays in server logs
-      return { ok: false, code: "CHARGE_FAILED", message: "Payment charge failed" };
+      this.logger.error('chargePayment failed', err); // raw error stays in server logs
+      return { ok: false, code: 'CHARGE_FAILED', message: 'Payment charge failed' };
     }
   }
 }
@@ -293,7 +294,7 @@ Return a fixed `code` and a non-sensitive `message`; do not put `String(err)` or
 
 ```ts
 const commandRegistry = new InMemoryCommandRegistry();
-commandRegistry.register("chargePayment", new ChargePaymentCommand(gateway));
+commandRegistry.register('chargePayment', new ChargePaymentCommand(gateway));
 ```
 
 ### Step 9: Wire Up
@@ -329,7 +330,7 @@ WorkflowModule.forRootAsync<[pg.Pool, AuditObserver]>({
 
 ```ts
 const guardRegistry = new InMemoryGuardRegistry(); // v1.1.0: only required if any event uses a guard
-guardRegistry.register("isVerified", new IsVerifiedGuard());
+guardRegistry.register('isVerified', new IsVerifiedGuard());
 
 const runtime = new WorkflowRuntime({
   definitionRegistry,
@@ -355,7 +356,7 @@ For audit trails, metrics, projections, cache invalidation, or webhooks, registe
 
 ```ts
 const auditObserver: WorkflowObserver = {
-  name: "audit",
+  name: 'audit',
   onEnter: async (event) => {
     await audit.record({
       workflow: event.workflowName,
@@ -423,10 +424,10 @@ Start from the template closest to your use case:
 For webhook/message/API retries, opt in to persistence with `{ idempotency: true }` and apply optional migration `007_event_idempotency.sql`. Generate call-site examples using a stable upstream occurrence ID:
 
 ```ts
-await handle.triggerEvent("PaymentReceived", {
+await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  idempotencyKey: "payment-provider:event_123",
-  idempotencyFingerprint: "payment:pay_456:amount:2500:currency:USD", // Optional business input identity.
+  idempotencyKey: 'payment-provider:event_123',
+  idempotencyFingerprint: 'payment:pay_456:amount:2500:currency:USD', // Optional business input identity.
 });
 ```
 

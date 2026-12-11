@@ -1,6 +1,6 @@
-import type { WorkflowInstance } from "../types/runtime.js";
-import type { StateEnterEvent } from "../types/observer.js";
-import { deepFreeze } from "../util/deep-freeze.js";
+import type { WorkflowInstance } from '../types/runtime.js';
+import type { StateEnterEvent } from '../types/observer.js';
+import { deepFreeze } from '../util/deep-freeze.js';
 
 /**
  * Builds the post-commit observer payload for a state entry. Context and

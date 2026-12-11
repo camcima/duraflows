@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsObject, IsUUID, ValidateIf } from "class-validator";
+import { IsString, IsOptional, IsObject, IsUUID, ValidateIf } from 'class-validator';
 
 export class TriggerEventDto {
   // IsOptional skips null; supplied null must fail like a direct runtime call.

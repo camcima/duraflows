@@ -1,5 +1,5 @@
 packages:
-  - "packages/*"
+  - 'packages/*'
 
 # Standard supply-chain settings shared by the camcima libraries; the drift
 # check compares the three settings below.
@@ -26,13 +26,13 @@ allowBuilds:
   # The NestJS 11 releases the nestjs-compat CI legs install run a funding-message
   # postinstall (opencollective); not needed, and pnpm 11 fails the install on an
   # unreviewed build script. NestJS 12, in the lockfile, has none.
-  "@nestjs/core": false
+  '@nestjs/core': false
 
 # Moved from the package.json `pnpm` field. The patch makes the Stryker Vitest runner
 # name tests by Vitest 5's `fullTestName`, so per-test coverage matches, for the
 # (local-only) mutation-testing scripts, 2026-10-06.
 patchedDependencies:
-  "@stryker-mutator/vitest-runner@10.0.0": patches/@stryker-mutator__vitest-runner@10.0.0.patch
+  '@stryker-mutator/vitest-runner@10.0.0': patches/@stryker-mutator__vitest-runner@10.0.0.patch
 
 # Overrides are scoped (`parent>child` or `pkg@major`), commented with the
 # advisory or reason, and dated. Moved from the package.json `pnpm` field; each
@@ -40,35 +40,35 @@ patchedDependencies:
 # dev-only transitive dependencies: none reaches a published package's tree.
 overrides:
   # GHSA-6v7q-wjvx-w8wg, GHSA-chqc-8p9q-pq6q, GHSA-rp42-5vxx-qpwr (OSV-Scanner), 2026-04-18
-  "get-uri>basic-ftp": ">=5.3.0"
+  'get-uri>basic-ftp': '>=5.3.0'
   # GHSA-jxxr-4gwj-5jf2 (large numeric range defeats `max`), 2026-05-30
-  "minimatch>brace-expansion": ^5.0.6
+  'minimatch>brace-expansion': ^5.0.6
   # GHSA-v39h-62p7-jpjc (host confusion via percent-encoded authority delimiters), 2026-05-30
-  "ajv>fast-uri": ^3.1.2
+  'ajv>fast-uri': ^3.1.2
   # GHSA-h67p-54hq-rp68 (OSV-Scanner); bounded to 4.x so the range cannot pull a 5.x major, 2026-06-23
-  "cosmiconfig>js-yaml": ^4.2.0
+  'cosmiconfig>js-yaml': ^4.2.0
   # GHSA-27v5-c462-wpq7, GHSA-j3q9-mxjg-w52f in 8.3.0, reached via @nestjs/core,
   # @nestjs/platform-express and router, 2026-04-06
-  "path-to-regexp@8": ^8.4.0
-  # TypeScript 7 is held (typescript-eslint peers typescript <6.1.0): keeps every
-  # `typescript` peer (typescript-eslint, cosmiconfig) on the root 5.x compiler, 2026-05-01
+  'path-to-regexp@8': ^8.4.0
+  # TypeScript 7 is held (adopting it is an owner decision per repo): keeps every
+  # `typescript` peer (cosmiconfig) on the root 5.x compiler, 2026-05-01
   typescript: ^5.9.3
   # OSV-Scanner findings in the undici release-it pulls (dev-only); raised from
   # >=6.24.0 on 2026-06-23 (#54), first added 2026-04-06
-  "release-it>undici": ">=8.5.0"
+  'release-it>undici': '>=8.5.0'
   # Added 2026-12-10, when the blanket OSV ignore was removed. Each upstream pins
   # the vulnerable version exactly, so no lockfile refresh can reach the fix:
   # GHSA-q7qp-rjg7-q26m (high): @nestjs/platform-express 12.1.2 pins multer 2.4.0
   # (NestJS is held, see dependabot.yml), first fixed in 2.5.0.
-  "@nestjs/platform-express>multer": 2.5.0
+  '@nestjs/platform-express>multer': 2.5.0
   # GHSA-q8mj-m7cp-5q26, GHSA-4mjr-xmp4-gh2g, GHSA-x5fp-wj9c-mxmx, GHSA-6pq8-jhm2-2vcw:
   # typed-rest-client (via @stryker-mutator/core, local mutation testing only) pins
   # qs 6.15.1; 6.17.1 is the newest fixed 6.x old enough for minimumReleaseAge.
-  "typed-rest-client>qs": 6.17.1
+  'typed-rest-client>qs': 6.17.1
   # GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 takes
   # minimatch ~10.2.4, and no fixed 10.x exists (fixed in 11.0.1 / 11.0.8). Stryker
   # uses minimatch() and Minimatch's match() (also partial), negate and hasMagic(),
   # all kept in 11.x; `stryker run --dryRunOnly` selects the same 59 of 179 files as
   # with 10.2.6. Local mutation testing only. If `stryker run` misbehaves, drop this
   # override and add a dated `[[IgnoredVulns]]` for the two GHSAs.
-  "@stryker-mutator/core>minimatch": 11.0.10
+  '@stryker-mutator/core>minimatch': 11.0.10

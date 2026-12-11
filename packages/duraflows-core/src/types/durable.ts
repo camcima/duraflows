@@ -1,5 +1,9 @@
-import type { WorkflowDefinition } from "./definition.js";
-import type { CommandResult, TriggerWorkflowEventInput, WorkflowExecutionResult } from "./runtime.js";
+import type { WorkflowDefinition } from './definition.js';
+import type {
+  CommandResult,
+  TriggerWorkflowEventInput,
+  WorkflowExecutionResult,
+} from './runtime.js';
 
 export interface EnqueueWorkflowEventInput extends TriggerWorkflowEventInput {
   /** Required stable request identity; scoped to the instance and the queued API. */
@@ -30,7 +34,7 @@ export interface DurableWorkflowExecution {
   eventName: string;
   idempotencyKey: string;
   idempotencyFingerprint?: string;
-  status: "pending" | "running" | "parked" | "completed" | "cancelled";
+  status: 'pending' | 'running' | 'parked' | 'completed' | 'cancelled';
   revision: number;
   definition: WorkflowDefinition;
   bestEffortCommands: string[];

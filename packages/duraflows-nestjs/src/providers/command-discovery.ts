@@ -1,10 +1,13 @@
-import type { DiscoveryService } from "@nestjs/core";
-import { WorkflowError } from "@duraflows/core";
-import type { WorkflowCommandRegistration, WorkflowCommandTokenRegistration } from "./nest-command-registry.js";
+import type { DiscoveryService } from '@nestjs/core';
+import { WorkflowError } from '@duraflows/core';
+import type {
+  WorkflowCommandRegistration,
+  WorkflowCommandTokenRegistration,
+} from './nest-command-registry.js';
 import {
   InternalWorkflowCommandDecorator,
   WORKFLOW_COMMAND_METADATA_KEY,
-} from "../decorators/workflow-command.decorator.js";
+} from '../decorators/workflow-command.decorator.js';
 
 /**
  * Finds `@WorkflowCommand`-decorated providers and binds each command name to
@@ -13,7 +16,9 @@ import {
  * its own token: `{ provide: "SHIP_CMD", useClass: ShipCommand }` would pass
  * boot validation and then fail the first time a transition ran the command.
  */
-export function discoverDecoratedCommands(discoveryService: DiscoveryService): WorkflowCommandTokenRegistration[] {
+export function discoverDecoratedCommands(
+  discoveryService: DiscoveryService,
+): WorkflowCommandTokenRegistration[] {
   const providers = discoveryService.getProviders({
     metadataKey: WORKFLOW_COMMAND_METADATA_KEY,
   });
@@ -27,12 +32,15 @@ export function discoverDecoratedCommands(discoveryService: DiscoveryService): W
     // leaves aliases out of this list; the check keeps it that way regardless.
     if (wrapper.isAlias) continue;
 
-    const metadata = discoveryService.getMetadataByDecorator(InternalWorkflowCommandDecorator, wrapper);
+    const metadata = discoveryService.getMetadataByDecorator(
+      InternalWorkflowCommandDecorator,
+      wrapper,
+    );
 
     // metadata is the string value passed to @WorkflowCommand("name"),
     // or undefined if not set
-    const name = Array.isArray(metadata) ? metadata[0] : metadata;
-    if (typeof name !== "string") continue;
+    const name: unknown = Array.isArray(metadata) ? metadata[0] : metadata;
+    if (typeof name !== 'string') continue;
 
     registrations.push({ name, token: wrapper.token });
   }

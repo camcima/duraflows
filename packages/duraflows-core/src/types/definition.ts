@@ -17,7 +17,7 @@ export interface WorkflowDefinition<TState extends string = string> {
    * run the latest definition. The latest registered definition's policy
    * governs all instances of the workflow. Excluded from the content hash.
    */
-  versionPolicy?: "pinned" | "latest";
+  versionPolicy?: 'pinned' | 'latest';
   initialState: TState;
   states: Record<TState, WorkflowStateDefinition<TState>>;
 }

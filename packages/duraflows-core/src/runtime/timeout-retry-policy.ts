@@ -1,8 +1,8 @@
-import { InvalidArgumentError } from "../errors/index.js";
-import type { WorkflowTimeoutRetry, WorkflowTimeoutRetryOptions } from "../types/runtime.js";
-import { assertPositiveSafeInteger } from "../util/assert.js";
-import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from "../util/duration.js";
-import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
+import { InvalidArgumentError } from '../errors/index.js';
+import type { WorkflowTimeoutRetry, WorkflowTimeoutRetryOptions } from '../types/runtime.js';
+import { assertPositiveSafeInteger } from '../util/assert.js';
+import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from '../util/duration.js';
+import { sanitizeDiagnostic } from './sanitize-diagnostic.js';
 
 /**
  * Validated retry policy for failed timeout processing: exponential backoff
@@ -19,11 +19,11 @@ export class TimeoutRetryPolicy {
     this.initialDelayMs = options.initialDelayMs ?? 60_000;
     this.maxDelayMs = options.maxDelayMs ?? 3_600_000;
     this.maxAttempts = options.maxAttempts ?? 10;
-    assertPositiveSafeInteger(this.initialDelayMs, "timeoutRetry.initialDelayMs");
-    assertPositiveSafeInteger(this.maxDelayMs, "timeoutRetry.maxDelayMs");
-    assertPositiveSafeInteger(this.maxAttempts, "timeoutRetry.maxAttempts");
-    assertWithinMaxDelay(this.initialDelayMs, "timeoutRetry.initialDelayMs");
-    assertWithinMaxDelay(this.maxDelayMs, "timeoutRetry.maxDelayMs");
+    assertPositiveSafeInteger(this.initialDelayMs, 'timeoutRetry.initialDelayMs');
+    assertPositiveSafeInteger(this.maxDelayMs, 'timeoutRetry.maxDelayMs');
+    assertPositiveSafeInteger(this.maxAttempts, 'timeoutRetry.maxAttempts');
+    assertWithinMaxDelay(this.initialDelayMs, 'timeoutRetry.initialDelayMs');
+    assertWithinMaxDelay(this.maxDelayMs, 'timeoutRetry.maxDelayMs');
     if (this.initialDelayMs > this.maxDelayMs) {
       throw new InvalidArgumentError(
         `timeoutRetry.initialDelayMs (${this.initialDelayMs}) must not exceed timeoutRetry.maxDelayMs (${this.maxDelayMs})`,
@@ -48,7 +48,12 @@ export class TimeoutRetryPolicy {
     if (attempts >= this.maxAttempts) {
       return { attempts, lastError, retryAt: null, parkedAt: now };
     }
-    return { attempts, lastError, retryAt: new Date(now.getTime() + this.delayMs(attempts)), parkedAt: null };
+    return {
+      attempts,
+      lastError,
+      retryAt: new Date(now.getTime() + this.delayMs(attempts)),
+      parkedAt: null,
+    };
   }
 }
 
@@ -59,6 +64,8 @@ export class TimeoutRetryPolicy {
  */
 function assertWithinMaxDelay(value: number, name: string): void {
   if (value > MAX_TIMEOUT_MS) {
-    throw new InvalidArgumentError(`${name} must not exceed ${MAX_TIMEOUT_DESCRIPTION}, got ${value}`);
+    throw new InvalidArgumentError(
+      `${name} must not exceed ${MAX_TIMEOUT_DESCRIPTION}, got ${value}`,
+    );
   }
 }

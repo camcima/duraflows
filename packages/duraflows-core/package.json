@@ -3,29 +3,32 @@
   "version": "8.1.0",
   "description": "Framework-agnostic durable workflow runtime for TypeScript, built on @camcima/finita. Ships the runtime, types, persistence interfaces, and observer hooks.",
   "keywords": [
-    "workflow",
-    "state-machine",
-    "fsm",
     "durable",
+    "finita",
+    "fsm",
     "orchestration",
+    "state-machine",
     "typescript",
-    "finita"
+    "workflow"
   ],
-  "author": "Carlos Cima",
-  "license": "MIT",
-  "engines": {
-    "node": ">=22.12"
-  },
   "homepage": "https://github.com/camcima/duraflows#readme",
+  "bugs": {
+    "url": "https://github.com/camcima/duraflows/issues"
+  },
+  "license": "MIT",
+  "author": "Carlos Cima",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camcima/duraflows.git",
     "directory": "packages/duraflows-core"
   },
-  "bugs": {
-    "url": "https://github.com/camcima/duraflows/issues"
-  },
+  "files": [
+    "dist",
+    "!dist/**/*.tsbuildinfo",
+    "!dist/**/*.map"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -39,17 +42,11 @@
     },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
-  "files": [
-    "dist",
-    "!dist/**/*.tsbuildinfo",
-    "!dist/**/*.map"
-  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "tsc --build"
+    "build": "tsc --build tsconfig.build.json"
   },
   "dependencies": {
     "@camcima/finita": "^5.0.0"
@@ -61,5 +58,8 @@
     "vitest": {
       "optional": true
     }
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

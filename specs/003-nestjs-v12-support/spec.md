@@ -165,9 +165,9 @@ nestjs-compat:
     fail-fast: false
     matrix:
       include:
-        - { nest: "11", node: "20" }
-        - { nest: "12", node: "20" } # 20.x latest ≥ 20.19 → require(esm) unflagged
-        - { nest: "12", node: "22" }
+        - { nest: '11', node: '20' }
+        - { nest: '12', node: '20' } # 20.x latest ≥ 20.19 → require(esm) unflagged
+        - { nest: '12', node: '22' }
   steps:
     - uses: actions/checkout@v7
     - uses: pnpm/action-setup@v6
@@ -176,7 +176,7 @@ nestjs-compat:
     - uses: actions/setup-node@v7
       with:
         node-version: ${{ matrix.node }}
-        cache: "pnpm"
+        cache: 'pnpm'
     - run: pnpm install --frozen-lockfile
     - name: Pin NestJS ${{ matrix.nest }}
       if: matrix.nest != '12'

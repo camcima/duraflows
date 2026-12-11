@@ -5,13 +5,11 @@
   //
   // Not a project reference and not composite: it is a whole-workspace read-only pass.
   //
-  // `@duraflows/*` is mapped to source rather than to dist, mirroring the aliases in
-  // vitest.config.ts. The suites execute against source, so that is what they must be checked
-  // against, and it keeps this pass independent of whether dist happens to be built.
+  // `@duraflows/*` resolves to source through tsconfig.workspace.json, independent of dist.
   //
   // The Stryker configs (vitest.mutation*.config.ts) are left out: they import `./vitest.config`
   // without an extension, which Node16 resolution rejects, and the mutation tooling is kept as is.
-  "extends": "./tsconfig.base.json",
+  "extends": ["./tsconfig.base.json", "./tsconfig.workspace.json"],
   "compilerOptions": {
     "composite": false,
     "incremental": false,
@@ -20,17 +18,9 @@
     "sourceMap": false,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"],
     // @duraflows/nestjs compiles with legacy decorators; the other packages use none.
     "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
-    "paths": {
-      "@duraflows/core": ["./packages/duraflows-core/src/index.ts"],
-      "@duraflows/core/testing": ["./packages/duraflows-core/src/testing/index.ts"],
-      "@duraflows/pg": ["./packages/duraflows-pg/src/index.ts"],
-      "@duraflows/kysely": ["./packages/duraflows-kysely/src/index.ts"],
-      "@duraflows/nestjs": ["./packages/duraflows-nestjs/src/index.ts"]
-    }
+    "emitDecoratorMetadata": true
   },
   "include": ["packages/*/src", "packages/*/tests", "vitest.config.ts"]
 }

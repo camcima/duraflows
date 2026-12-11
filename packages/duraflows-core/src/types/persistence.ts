@@ -1,6 +1,6 @@
-import type { CommandResult, WorkflowInstance, WorkflowExecutionResult } from "./runtime.js";
-import type { WorkflowDefinition } from "./definition.js";
-import type { AfterCommitCallback } from "../transaction/scoped-transaction-context.js";
+import type { CommandResult, WorkflowInstance, WorkflowExecutionResult } from './runtime.js';
+import type { WorkflowDefinition } from './definition.js';
+import type { AfterCommitCallback } from '../transaction/scoped-transaction-context.js';
 
 export interface WorkflowInstanceStore {
   /**
@@ -61,7 +61,11 @@ export interface WorkflowInstanceStore {
    * it is still due before processing it — not from this scan.
    */
   /** When durable execution is enabled, exclude active executions BEFORE limiting the batch. */
-  findExpired(limit: number, now: Date, options?: { excludeActiveExecutions?: boolean }): Promise<WorkflowInstance[]>;
+  findExpired(
+    limit: number,
+    now: Date,
+    options?: { excludeActiveExecutions?: boolean },
+  ): Promise<WorkflowInstance[]>;
 
   /**
    * List instances parked after too many failed timeout attempts
@@ -69,7 +73,10 @@ export interface WorkflowInstanceStore {
    * optionally filtered by workflow name, at most `limit`. A plain read: no
    * transaction required.
    */
-  findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]>;
+  findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]>;
 
   /**
    * Count instances of `workflowName` stamped with `definitionVersion` whose
@@ -139,7 +146,7 @@ export interface WorkflowHistoryRecord {
   fromState: string | null;
   eventName: string;
   toState: string;
-  outcome: "success" | "failure" | "guard-rejected";
+  outcome: 'success' | 'failure' | 'guard-rejected';
   errorMessage?: string;
   rejectedBy?: string;
   commandResultsJson: CommandResult[];
@@ -233,7 +240,10 @@ export interface WorkflowDefinitionStore {
    *
    * Transactional: not required (read-only).
    */
-  findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null>;
+  findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null>;
 
   /**
    * All stored snapshots of `workflowName`, ordered by version ascending;
@@ -246,7 +256,7 @@ export interface WorkflowDefinitionStore {
 
 export interface WorkflowPersistenceProvider {
   /** Opt-in durable command execution. */
-  executionStore?: import("./durable.js").WorkflowExecutionStore;
+  executionStore?: import('./durable.js').WorkflowExecutionStore;
   instanceStore: WorkflowInstanceStore;
   historyStore: WorkflowHistoryStore;
   transactionRunner: WorkflowTransactionRunner;
@@ -285,5 +295,9 @@ export interface WorkflowIdempotencyRecord extends WorkflowIdempotencyReservatio
 export interface WorkflowIdempotencyStore {
   find(workflowInstanceUuid: string, key: string): Promise<WorkflowIdempotencyRecord | null>;
   reserve(input: WorkflowIdempotencyReservation): Promise<void>;
-  complete(workflowInstanceUuid: string, key: string, result: WorkflowExecutionResult): Promise<void>;
+  complete(
+    workflowInstanceUuid: string,
+    key: string,
+    result: WorkflowExecutionResult,
+  ): Promise<void>;
 }

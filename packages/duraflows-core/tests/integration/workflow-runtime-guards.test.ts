@@ -1,28 +1,28 @@
-import { describe, it, expect } from "vitest";
-import { WorkflowRuntime } from "../../src/runtime/workflow-runtime.js";
-import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
-import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
-import { InMemoryGuardRegistry } from "../../src/registry/guard-registry.js";
-import { WorkflowValidator } from "../../src/validation/workflow-validator.js";
-import { WorkflowCompiler } from "../../src/compilation/workflow-compiler.js";
-import { createInMemoryPersistence } from "../helpers/in-memory-persistence.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
+import { describe, it, expect } from 'vitest';
+import { WorkflowRuntime } from '../../src/runtime/workflow-runtime.js';
+import { InMemoryDefinitionRegistry } from '../../src/registry/definition-registry.js';
+import { InMemoryCommandRegistry } from '../../src/registry/command-registry.js';
+import { InMemoryGuardRegistry } from '../../src/registry/guard-registry.js';
+import { WorkflowValidator } from '../../src/validation/workflow-validator.js';
+import { WorkflowCompiler } from '../../src/compilation/workflow-compiler.js';
+import { createInMemoryPersistence } from '../helpers/in-memory-persistence.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
 
 const DEFINITION: WorkflowDefinition = {
-  name: "guarded-wf",
-  initialState: "draft",
+  name: 'guarded-wf',
+  initialState: 'draft',
   states: {
     draft: {
       events: {
         submit: {
-          guard: { name: "isVerified" },
-          targetState: "submitted",
-          commands: [{ name: "notify" }],
+          guard: { name: 'isVerified' },
+          targetState: 'submitted',
+          commands: [{ name: 'notify' }],
         },
       },
     },
     submitted: {
-      onEnter: { targetState: "indexed" },
+      onEnter: { targetState: 'indexed' },
     },
     indexed: {},
   },
@@ -31,7 +31,7 @@ const DEFINITION: WorkflowDefinition = {
 function buildRuntime(guardOutcome: boolean) {
   const cmdRegistry = new InMemoryCommandRegistry();
   let notifyCalls = 0;
-  cmdRegistry.register("notify", {
+  cmdRegistry.register('notify', {
     execute: async () => {
       notifyCalls++;
       return { ok: true };
@@ -39,8 +39,8 @@ function buildRuntime(guardOutcome: boolean) {
   });
 
   const guardRegistry = new InMemoryGuardRegistry();
-  guardRegistry.register("isVerified", {
-    name: "isVerified",
+  guardRegistry.register('isVerified', {
+    name: 'isVerified',
     evaluate: () => guardOutcome,
   });
 
@@ -48,8 +48,8 @@ function buildRuntime(guardOutcome: boolean) {
     validator: new WorkflowValidator(),
     compiler: new WorkflowCompiler(),
     validationOptions: {
-      knownCommandNames: new Set(["notify"]),
-      knownGuardNames: new Set(["isVerified"]),
+      knownCommandNames: new Set(['notify']),
+      knownGuardNames: new Set(['isVerified']),
     },
   });
   definitionRegistry.register(DEFINITION);
@@ -63,91 +63,91 @@ function buildRuntime(guardOutcome: boolean) {
     instanceStore,
     historyStore,
     transactionRunner,
-    clock: { now: () => new Date("2026-04-27T00:00:00Z") },
+    clock: { now: () => new Date('2026-04-27T00:00:00Z') },
   });
 
   return { runtime, instanceStore, historyStore, getNotifyCalls: () => notifyCalls };
 }
 
-describe("WorkflowRuntime guards", () => {
-  it("guard rejection: instance unchanged, history written, no commands run, no onEnter", async () => {
+describe('WorkflowRuntime guards', () => {
+  it('guard rejection: instance unchanged, history written, no commands run, no onEnter', async () => {
     const { runtime, instanceStore, historyStore, getNotifyCalls } = buildRuntime(false);
 
-    const created = await runtime.createInstance({ workflowName: "guarded-wf" });
+    const created = await runtime.createInstance({ workflowName: 'guarded-wf' });
     const before = await instanceStore.findByUuid(created.uuid);
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: created.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.rejectedBy).toBe("isVerified");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("draft");
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.rejectedBy).toBe('isVerified');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('draft');
     expect(result.commandResults).toEqual([]);
 
     const after = await instanceStore.findByUuid(created.uuid);
-    expect(after?.currentState).toBe("draft");
+    expect(after?.currentState).toBe('draft');
     expect(after?.version).toBe(before?.version);
 
     const history = await historyStore.findByInstanceUuid(created.uuid);
-    const reject = history.find((h) => h.outcome === "guard-rejected");
+    const reject = history.find((h) => h.outcome === 'guard-rejected');
     expect(reject).toBeDefined();
-    expect(reject?.fromState).toBe("draft");
-    expect(reject?.toState).toBe("draft");
-    expect(reject?.eventName).toBe("submit");
-    expect(reject?.rejectedBy).toBe("isVerified");
+    expect(reject?.fromState).toBe('draft');
+    expect(reject?.toState).toBe('draft');
+    expect(reject?.eventName).toBe('submit');
+    expect(reject?.rejectedBy).toBe('isVerified');
     expect(reject?.commandResultsJson).toEqual([]);
 
     expect(getNotifyCalls()).toBe(0);
   });
 
-  it("guard pass: normal transition, commands run, onEnter chains", async () => {
+  it('guard pass: normal transition, commands run, onEnter chains', async () => {
     const { runtime, instanceStore, getNotifyCalls } = buildRuntime(true);
 
-    const created = await runtime.createInstance({ workflowName: "guarded-wf" });
+    const created = await runtime.createInstance({ workflowName: 'guarded-wf' });
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: created.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
-    expect(result.outcome).toBe("success");
-    expect(result.toState).toBe("indexed"); // onEnter advanced past "submitted"
+    expect(result.outcome).toBe('success');
+    expect(result.toState).toBe('indexed'); // onEnter advanced past "submitted"
     expect(getNotifyCalls()).toBe(1);
 
     const after = await instanceStore.findByUuid(created.uuid);
-    expect(after?.currentState).toBe("indexed");
+    expect(after?.currentState).toBe('indexed');
   });
 
-  it("does not fire observer events on guard rejection", async () => {
+  it('does not fire observer events on guard rejection', async () => {
     const { runtime } = buildRuntime(false);
     const observerCalls: string[] = [];
     runtime.addObserver({
-      name: "spy",
+      name: 'spy',
       onEnter: (event) => {
-        observerCalls.push(`${event.fromState ?? "null"}->${event.toState}`);
+        observerCalls.push(`${event.fromState ?? 'null'}->${event.toState}`);
       },
     });
 
-    const created = await runtime.createInstance({ workflowName: "guarded-wf" });
+    const created = await runtime.createInstance({ workflowName: 'guarded-wf' });
     // Reset to ignore the create-time onEnter event for the initial state.
     observerCalls.length = 0;
 
-    await runtime.triggerEvent({ workflowInstanceUuid: created.uuid, eventName: "submit" });
+    await runtime.triggerEvent({ workflowInstanceUuid: created.uuid, eventName: 'submit' });
 
     expect(observerCalls).toEqual([]);
   });
 
-  it("workflow can advance after a previous guard rejection when the guard later passes", async () => {
+  it('workflow can advance after a previous guard rejection when the guard later passes', async () => {
     // Build a runtime whose guard outcome is mutable across calls.
     const cmdRegistry = new InMemoryCommandRegistry();
-    cmdRegistry.register("notify", { execute: async () => ({ ok: true }) });
+    cmdRegistry.register('notify', { execute: async () => ({ ok: true }) });
 
     let guardOutcome = false;
     const guardRegistry = new InMemoryGuardRegistry();
-    guardRegistry.register("isVerified", {
-      name: "isVerified",
+    guardRegistry.register('isVerified', {
+      name: 'isVerified',
       evaluate: () => guardOutcome,
     });
 
@@ -155,8 +155,8 @@ describe("WorkflowRuntime guards", () => {
       validator: new WorkflowValidator(),
       compiler: new WorkflowCompiler(),
       validationOptions: {
-        knownCommandNames: new Set(["notify"]),
-        knownGuardNames: new Set(["isVerified"]),
+        knownCommandNames: new Set(['notify']),
+        knownGuardNames: new Set(['isVerified']),
       },
     });
     definitionRegistry.register(DEFINITION);
@@ -166,34 +166,40 @@ describe("WorkflowRuntime guards", () => {
       commandRegistry: cmdRegistry,
       guardRegistry,
       ...createInMemoryPersistence(),
-      clock: { now: () => new Date("2026-04-27T00:00:00Z") },
+      clock: { now: () => new Date('2026-04-27T00:00:00Z') },
     });
 
-    const created = await runtime.createInstance({ workflowName: "guarded-wf" });
+    const created = await runtime.createInstance({ workflowName: 'guarded-wf' });
 
-    const first = await runtime.triggerEvent({ workflowInstanceUuid: created.uuid, eventName: "submit" });
-    expect(first.outcome).toBe("guard-rejected");
+    const first = await runtime.triggerEvent({
+      workflowInstanceUuid: created.uuid,
+      eventName: 'submit',
+    });
+    expect(first.outcome).toBe('guard-rejected');
 
     guardOutcome = true;
-    const second = await runtime.triggerEvent({ workflowInstanceUuid: created.uuid, eventName: "submit" });
-    expect(second.outcome).toBe("success");
-    expect(second.toState).toBe("indexed");
+    const second = await runtime.triggerEvent({
+      workflowInstanceUuid: created.uuid,
+      eventName: 'submit',
+    });
+    expect(second.outcome).toBe('success');
+    expect(second.toState).toBe('indexed');
   });
 
-  it("timeout guard rejection: disarms expiresAt, writes one history row, second sweep adds no rows", async () => {
+  it('timeout guard rejection: disarms expiresAt, writes one history row, second sweep adds no rows', async () => {
     // Mutable clock so we can advance time.
-    let clockTime = new Date("2026-04-27T00:00:00Z");
+    let clockTime = new Date('2026-04-27T00:00:00Z');
     const clock = { now: () => clockTime };
 
     const timeoutDefinition: WorkflowDefinition = {
-      name: "timeout-guarded-wf",
-      initialState: "waiting",
+      name: 'timeout-guarded-wf',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              guard: { name: "isVerified" },
-              targetState: "expired",
+              guard: { name: 'isVerified' },
+              targetState: 'expired',
               timeout: { afterMinutes: 1 },
             },
           },
@@ -204,8 +210,8 @@ describe("WorkflowRuntime guards", () => {
 
     const cmdRegistry = new InMemoryCommandRegistry();
     const guardRegistry = new InMemoryGuardRegistry();
-    guardRegistry.register("isVerified", {
-      name: "isVerified",
+    guardRegistry.register('isVerified', {
+      name: 'isVerified',
       evaluate: () => false, // always reject
     });
 
@@ -214,7 +220,7 @@ describe("WorkflowRuntime guards", () => {
       compiler: new WorkflowCompiler(),
       validationOptions: {
         knownCommandNames: new Set<string>(),
-        knownGuardNames: new Set(["isVerified"]),
+        knownGuardNames: new Set(['isVerified']),
       },
     });
     definitionRegistry.register(timeoutDefinition);
@@ -231,10 +237,10 @@ describe("WorkflowRuntime guards", () => {
       clock,
     });
 
-    const created = await runtime.createInstance({ workflowName: "timeout-guarded-wf" });
+    const created = await runtime.createInstance({ workflowName: 'timeout-guarded-wf' });
 
     // Advance clock past the 1-minute timeout deadline.
-    clockTime = new Date("2026-04-27T00:02:00Z");
+    clockTime = new Date('2026-04-27T00:02:00Z');
 
     const firstResult = await runtime.processExpiredWorkflows();
     expect(firstResult.processed).toBe(0);
@@ -244,7 +250,7 @@ describe("WorkflowRuntime guards", () => {
     // expiresAt must be disarmed and state unchanged.
     const afterFirst = await instanceStore.findByUuid(created.uuid);
     expect(afterFirst?.expiresAt).toBeNull();
-    expect(afterFirst?.currentState).toBe("waiting");
+    expect(afterFirst?.currentState).toBe('waiting');
     // The timeout guard-rejected branch still stamps definitionVersion on the
     // instance update it performs (timeoutDefinition omits `version`, so it
     // defaults to 1).
@@ -252,10 +258,10 @@ describe("WorkflowRuntime guards", () => {
 
     // Exactly one guard-rejected history row.
     const historyAfterFirst = await historyStore.findByInstanceUuid(created.uuid);
-    const rejectedRows = historyAfterFirst.filter((h) => h.outcome === "guard-rejected");
+    const rejectedRows = historyAfterFirst.filter((h) => h.outcome === 'guard-rejected');
     expect(rejectedRows).toHaveLength(1);
-    expect(rejectedRows[0].eventName).toBe("expire");
-    expect(rejectedRows[0].rejectedBy).toBe("isVerified");
+    expect(rejectedRows[0].eventName).toBe('expire');
+    expect(rejectedRows[0].rejectedBy).toBe('isVerified');
     expect(rejectedRows[0].definitionVersion).toBe(1);
 
     // Second sweep must NOT pick up the instance again (expiresAt is null).
@@ -264,23 +270,25 @@ describe("WorkflowRuntime guards", () => {
     expect(secondResult.rejected).toBe(0);
 
     const historyAfterSecond = await historyStore.findByInstanceUuid(created.uuid);
-    const rejectedRowsAfterSecond = historyAfterSecond.filter((h) => h.outcome === "guard-rejected");
+    const rejectedRowsAfterSecond = historyAfterSecond.filter(
+      (h) => h.outcome === 'guard-rejected',
+    );
     expect(rejectedRowsAfterSecond).toHaveLength(1); // still just one, no new row
   });
 
-  it("processExpiredWorkflows tallies processed and rejected separately across mixed outcomes", async () => {
-    let clockTime = new Date("2026-04-27T00:00:00Z");
+  it('processExpiredWorkflows tallies processed and rejected separately across mixed outcomes', async () => {
+    let clockTime = new Date('2026-04-27T00:00:00Z');
     const clock = { now: () => clockTime };
 
     const mixedDefinition: WorkflowDefinition = {
-      name: "mixed-timeout-wf",
-      initialState: "waiting",
+      name: 'mixed-timeout-wf',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              guard: { name: "canExpire" },
-              targetState: "expired",
+              guard: { name: 'canExpire' },
+              targetState: 'expired',
               timeout: { afterMinutes: 1 },
             },
           },
@@ -292,8 +300,8 @@ describe("WorkflowRuntime guards", () => {
     const cmdRegistry = new InMemoryCommandRegistry();
     const guardRegistry = new InMemoryGuardRegistry();
     // Guard passes only when context.canPass === true.
-    guardRegistry.register("canExpire", {
-      name: "canExpire",
+    guardRegistry.register('canExpire', {
+      name: 'canExpire',
       evaluate: (_subject, ctx) => ctx.context.canPass === true,
     });
 
@@ -302,7 +310,7 @@ describe("WorkflowRuntime guards", () => {
       compiler: new WorkflowCompiler(),
       validationOptions: {
         knownCommandNames: new Set<string>(),
-        knownGuardNames: new Set(["canExpire"]),
+        knownGuardNames: new Set(['canExpire']),
       },
     });
     definitionRegistry.register(mixedDefinition);
@@ -321,20 +329,20 @@ describe("WorkflowRuntime guards", () => {
 
     // Two instances will pass, one will be rejected.
     const passA = await runtime.createInstance({
-      workflowName: "mixed-timeout-wf",
+      workflowName: 'mixed-timeout-wf',
       context: { canPass: true },
     });
     const rejectB = await runtime.createInstance({
-      workflowName: "mixed-timeout-wf",
+      workflowName: 'mixed-timeout-wf',
       context: { canPass: false },
     });
     const passC = await runtime.createInstance({
-      workflowName: "mixed-timeout-wf",
+      workflowName: 'mixed-timeout-wf',
       context: { canPass: true },
     });
 
     // Advance clock past the 1-minute timeout deadline for all three.
-    clockTime = new Date("2026-04-27T00:02:00Z");
+    clockTime = new Date('2026-04-27T00:02:00Z');
 
     const result = await runtime.processExpiredWorkflows();
 
@@ -346,32 +354,32 @@ describe("WorkflowRuntime guards", () => {
     const afterA = await instanceStore.findByUuid(passA.uuid);
     const afterB = await instanceStore.findByUuid(rejectB.uuid);
     const afterC = await instanceStore.findByUuid(passC.uuid);
-    expect(afterA?.currentState).toBe("expired");
-    expect(afterB?.currentState).toBe("waiting");
-    expect(afterC?.currentState).toBe("expired");
+    expect(afterA?.currentState).toBe('expired');
+    expect(afterB?.currentState).toBe('waiting');
+    expect(afterC?.currentState).toBe('expired');
     expect(afterB?.expiresAt).toBeNull(); // rejected instance had its deadline disarmed
   });
 
-  it("when guard passes and a command fails, normal failure path still routes to errorState", async () => {
+  it('when guard passes and a command fails, normal failure path still routes to errorState', async () => {
     // Regression: ensure the new short-circuit didn't break the existing failure path.
     const cmdRegistry = new InMemoryCommandRegistry();
-    cmdRegistry.register("notify", {
-      execute: async () => ({ ok: false, code: "BOOM", message: "kaboom" }),
+    cmdRegistry.register('notify', {
+      execute: async () => ({ ok: false, code: 'BOOM', message: 'kaboom' }),
     });
     const guardRegistry = new InMemoryGuardRegistry();
-    guardRegistry.register("isVerified", { name: "isVerified", evaluate: () => true });
+    guardRegistry.register('isVerified', { name: 'isVerified', evaluate: () => true });
 
     const definitionWithErrorState: WorkflowDefinition = {
-      name: "guarded-err",
-      initialState: "draft",
+      name: 'guarded-err',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
-              errorState: "submitFailed",
-              commands: [{ name: "notify" }],
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
+              errorState: 'submitFailed',
+              commands: [{ name: 'notify' }],
             },
           },
         },
@@ -384,8 +392,8 @@ describe("WorkflowRuntime guards", () => {
       validator: new WorkflowValidator(),
       compiler: new WorkflowCompiler(),
       validationOptions: {
-        knownCommandNames: new Set(["notify"]),
-        knownGuardNames: new Set(["isVerified"]),
+        knownCommandNames: new Set(['notify']),
+        knownGuardNames: new Set(['isVerified']),
       },
     });
     definitionRegistry.register(definitionWithErrorState);
@@ -395,17 +403,17 @@ describe("WorkflowRuntime guards", () => {
       commandRegistry: cmdRegistry,
       guardRegistry,
       ...createInMemoryPersistence(),
-      clock: { now: () => new Date("2026-04-27T00:00:00Z") },
+      clock: { now: () => new Date('2026-04-27T00:00:00Z') },
     });
 
-    const created = await runtime.createInstance({ workflowName: "guarded-err" });
+    const created = await runtime.createInstance({ workflowName: 'guarded-err' });
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: created.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
-    expect(result.outcome).toBe("failure");
-    expect(result.toState).toBe("submitFailed");
+    expect(result.outcome).toBe('failure');
+    expect(result.toState).toBe('submitFailed');
     expect(result.commandResults).toHaveLength(1);
     expect(result.commandResults[0].ok).toBe(false);
   });

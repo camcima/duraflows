@@ -1,0 +1,31 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  // The shared rules live in .oxlint/standard.json, byte-copied from the standard. This file
+  // adds only what is specific to this repo: `ignorePatterns` (oxlint already skips what
+  // .gitignore lists) and `overrides`, each disable with its reason.
+  "extends": ["./.oxlint/standard.json"],
+  "options": {
+    "typeAware": true
+  },
+  "ignorePatterns": [
+    // Example workflows shipped with the duraflows-builder skill. They are copy-and-adapt
+    // snippets for consumers of the published packages, outside every tsconfig, with
+    // deliberately unused placeholders; the lint script never linted them.
+    "skills/*/assets/**"
+  ],
+  "overrides": [
+    {
+      // Tests inspect vitest mock call records (`vi.fn().mock.calls`, `ReturnType<typeof vi.fn>`),
+      // `expect.objectContaining(...)` matchers and pg row fixtures, all typed `any`, and pass
+      // deliberately malformed input to the validator. Source code stays under the full rules.
+      "files": ["packages/*/tests/**"],
+      "rules": {
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    }
+  ]
+}

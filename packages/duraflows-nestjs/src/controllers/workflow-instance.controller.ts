@@ -9,13 +9,13 @@ import {
   ValidationPipe,
   NotFoundException,
   ParseUUIDPipe,
-} from "@nestjs/common";
-import type { WorkflowInstance } from "@duraflows/core";
-import { WorkflowService } from "../services/workflow.service.js";
-import { CreateInstanceDto } from "./dto/index.js";
-import { WorkflowExceptionFilter } from "../filters/workflow-exception.filter.js";
+} from '@nestjs/common';
+import type { WorkflowInstance } from '@duraflows/core';
+import { WorkflowService } from '../services/workflow.service.js';
+import { CreateInstanceDto } from './dto/index.js';
+import { WorkflowExceptionFilter } from '../filters/workflow-exception.filter.js';
 
-@Controller("workflows")
+@Controller('workflows')
 @UseFilters(WorkflowExceptionFilter)
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
 export class WorkflowInstanceController {
@@ -31,8 +31,8 @@ export class WorkflowInstanceController {
     });
   }
 
-  @Get(":uuid")
-  async getInstance(@Param("uuid", new ParseUUIDPipe()) uuid: string): Promise<WorkflowInstance> {
+  @Get(':uuid')
+  async getInstance(@Param('uuid', new ParseUUIDPipe()) uuid: string): Promise<WorkflowInstance> {
     const instance = await this.workflowService.getInstance(uuid);
     if (!instance) {
       throw new NotFoundException(`Workflow instance "${uuid}" not found`);

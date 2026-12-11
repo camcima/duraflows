@@ -1,17 +1,17 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { WorkflowRuntime } from "../../src/runtime/workflow-runtime.js";
-import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
-import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
-import { WorkflowValidator } from "../../src/validation/workflow-validator.js";
-import { WorkflowCompiler } from "../../src/compilation/workflow-compiler.js";
-import { WorkflowError } from "../../src/errors/index.js";
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { WorkflowRuntime } from '../../src/runtime/workflow-runtime.js';
+import { InMemoryDefinitionRegistry } from '../../src/registry/definition-registry.js';
+import { InMemoryCommandRegistry } from '../../src/registry/command-registry.js';
+import { WorkflowValidator } from '../../src/validation/workflow-validator.js';
+import { WorkflowCompiler } from '../../src/compilation/workflow-compiler.js';
+import { WorkflowError } from '../../src/errors/index.js';
 import {
   createInMemoryPersistence,
   type InMemoryHistoryStore,
   type InMemoryInstanceStore,
-} from "../helpers/in-memory-persistence.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
-import type { WorkflowClock } from "../../src/types/persistence.js";
+} from '../helpers/in-memory-persistence.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
+import type { WorkflowClock } from '../../src/types/persistence.js';
 
 // ---------------------------------------------------------------------------
 // Workflow definitions
@@ -23,25 +23,25 @@ import type { WorkflowClock } from "../../src/types/persistence.js";
  * hop throws. Everything the first hop wrote must disappear with the rollback.
  */
 const CHAIN_DEFINITION: WorkflowDefinition = {
-  name: "atomicity-chain",
-  initialState: "draft",
+  name: 'atomicity-chain',
+  initialState: 'draft',
   states: {
     draft: {
-      context: { step: "initial" },
+      context: { step: 'initial' },
       events: {
-        submit: { targetState: "step1" },
+        submit: { targetState: 'step1' },
       },
     },
     step1: {
       onEnter: {
-        targetState: "step2",
-        commands: [{ name: "markStep1" }],
+        targetState: 'step2',
+        commands: [{ name: 'markStep1' }],
       },
     },
     step2: {
       onEnter: {
-        targetState: "step3",
-        commands: [{ name: "boom" }],
+        targetState: 'step3',
+        commands: [{ name: 'boom' }],
       },
     },
     step3: {},
@@ -49,15 +49,15 @@ const CHAIN_DEFINITION: WorkflowDefinition = {
 };
 
 const SIMPLE_DEFINITION: WorkflowDefinition = {
-  name: "atomicity-simple",
-  initialState: "draft",
+  name: 'atomicity-simple',
+  initialState: 'draft',
   states: {
     draft: {
-      context: { step: "initial" },
+      context: { step: 'initial' },
       events: {
         submit: {
-          targetState: "submitted",
-          commands: [{ name: "markSubmitted" }],
+          targetState: 'submitted',
+          commands: [{ name: 'markSubmitted' }],
         },
       },
     },
@@ -66,13 +66,13 @@ const SIMPLE_DEFINITION: WorkflowDefinition = {
 };
 
 const CREATE_DEFINITION: WorkflowDefinition = {
-  name: "atomicity-create",
-  initialState: "initializing",
+  name: 'atomicity-create',
+  initialState: 'initializing',
   states: {
     initializing: {
       onEnter: {
-        targetState: "ready",
-        commands: [{ name: "boom" }],
+        targetState: 'ready',
+        commands: [{ name: 'boom' }],
       },
     },
     ready: {},
@@ -80,16 +80,16 @@ const CREATE_DEFINITION: WorkflowDefinition = {
 };
 
 const TIMEOUT_DEFINITION: WorkflowDefinition = {
-  name: "atomicity-timeout",
-  initialState: "waiting",
+  name: 'atomicity-timeout',
+  initialState: 'waiting',
   states: {
     waiting: {
-      context: { step: "initial" },
+      context: { step: 'initial' },
       events: {
         expire: {
-          targetState: "expired",
+          targetState: 'expired',
           timeout: { afterMinutes: 30 },
-          commands: [{ name: "boom" }],
+          commands: [{ name: 'boom' }],
         },
       },
     },
@@ -101,8 +101,8 @@ const TIMEOUT_DEFINITION: WorkflowDefinition = {
 // Test suite
 // ---------------------------------------------------------------------------
 
-describe("WorkflowRuntime transactional atomicity", () => {
-  const fixedDate = new Date("2025-06-15T12:00:00.000Z");
+describe('WorkflowRuntime transactional atomicity', () => {
+  const fixedDate = new Date('2025-06-15T12:00:00.000Z');
   const clock: WorkflowClock = { now: () => fixedDate };
 
   let runtime: WorkflowRuntime;
@@ -124,22 +124,22 @@ describe("WorkflowRuntime transactional atomicity", () => {
     definitionRegistry.register(TIMEOUT_DEFINITION);
 
     commandRegistry = new InMemoryCommandRegistry();
-    commandRegistry.register("markStep1", {
+    commandRegistry.register('markStep1', {
       execute: async (_subject, ctx) => {
-        ctx.context["step"] = "step1-ran";
+        ctx.context['step'] = 'step1-ran';
         return { ok: true };
       },
     });
-    commandRegistry.register("markSubmitted", {
+    commandRegistry.register('markSubmitted', {
       execute: async (_subject, ctx) => {
-        ctx.context["step"] = "submitted";
+        ctx.context['step'] = 'submitted';
         return { ok: true };
       },
     });
-    commandRegistry.register("boom", {
+    commandRegistry.register('boom', {
       execute: async () => {
         if (boomThrows) {
-          throw new Error("command exploded");
+          throw new Error('command exploded');
         }
         return { ok: true };
       },
@@ -157,62 +157,67 @@ describe("WorkflowRuntime transactional atomicity", () => {
     });
   });
 
-  it("commits instance state, context and history when nothing throws (control)", async () => {
-    const instance = await runtime.createInstance({ workflowName: "atomicity-simple" });
+  it('commits instance state, context and history when nothing throws (control)', async () => {
+    const instance = await runtime.createInstance({ workflowName: 'atomicity-simple' });
 
-    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "submit" });
+    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'submit' });
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    expect(stored!.currentState).toBe("submitted");
-    expect(stored!.context).toEqual({ step: "submitted" });
+    expect(stored!.currentState).toBe('submitted');
+    expect(stored!.context).toEqual({ step: 'submitted' });
     expect(stored!.version).toBe(1);
     expect(await historyStore.findByInstanceUuid(instance.uuid)).toHaveLength(1);
   });
 
-  it("a command throwing mid-chain leaves instance state, context and history untouched", async () => {
-    const instance = await runtime.createInstance({ workflowName: "atomicity-chain" });
+  it('a command throwing mid-chain leaves instance state, context and history untouched', async () => {
+    const instance = await runtime.createInstance({ workflowName: 'atomicity-chain' });
     const before = await instanceStore.findByUuid(instance.uuid);
 
-    await expect(runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "submit" })).rejects.toThrow(
-      "command exploded",
-    );
+    await expect(
+      runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'submit' }),
+    ).rejects.toThrow('command exploded');
 
     const after = await instanceStore.findByUuid(instance.uuid);
     // The first onEnter hop had already advanced the state to step2 and written a
     // history row before the second hop threw — the rollback must undo all of it.
-    expect(after!.currentState).toBe("draft");
-    expect(after!.context).toEqual({ step: "initial" });
+    expect(after!.currentState).toBe('draft');
+    expect(after!.context).toEqual({ step: 'initial' });
     expect(after!.version).toBe(before!.version);
     expect(after!.lastTransitionAt).toEqual(before!.lastTransitionAt);
     expect(await historyStore.findByInstanceUuid(instance.uuid)).toHaveLength(0);
   });
 
-  it("a rolled-back transition leaves the instance writable by the next event", async () => {
+  it('a rolled-back transition leaves the instance writable by the next event', async () => {
     // Guards against a rollback that reverts the store but leaves the version
     // counter drifting, which would poison every later write.
-    const instance = await runtime.createInstance({ workflowName: "atomicity-chain" });
+    const instance = await runtime.createInstance({ workflowName: 'atomicity-chain' });
 
-    await expect(runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "submit" })).rejects.toThrow(
-      "command exploded",
-    );
+    await expect(
+      runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'submit' }),
+    ).rejects.toThrow('command exploded');
 
     boomThrows = false;
 
-    const result = await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "submit" });
+    const result = await runtime.triggerEvent({
+      workflowInstanceUuid: instance.uuid,
+      eventName: 'submit',
+    });
 
-    expect(result.outcome).toBe("success");
-    expect(result.toState).toBe("step3");
+    expect(result.outcome).toBe('success');
+    expect(result.toState).toBe('step3');
   });
 
-  it("createInstance persists nothing when an initial onEnter command throws", async () => {
+  it('createInstance persists nothing when an initial onEnter command throws', async () => {
     const createdUuids: string[] = [];
     const originalCreate = instanceStore.create.bind(instanceStore);
-    const createSpy = vi.spyOn(instanceStore, "create").mockImplementation(async (instance) => {
+    const createSpy = vi.spyOn(instanceStore, 'create').mockImplementation(async (instance) => {
       createdUuids.push(instance.uuid);
       return originalCreate(instance);
     });
 
-    await expect(runtime.createInstance({ workflowName: "atomicity-create" })).rejects.toThrow("command exploded");
+    await expect(runtime.createInstance({ workflowName: 'atomicity-create' })).rejects.toThrow(
+      'command exploded',
+    );
 
     // The row was inserted inside the same transaction, so the rollback must
     // remove it: no half-created instance may survive.
@@ -223,12 +228,12 @@ describe("WorkflowRuntime transactional atomicity", () => {
     createSpy.mockRestore();
   });
 
-  it("processExpiredWorkflows reports the failure, records retry state, and leaves state and context untouched", async () => {
-    const instance = await runtime.createInstance({ workflowName: "atomicity-timeout" });
+  it('processExpiredWorkflows reports the failure, records retry state, and leaves state and context untouched', async () => {
+    const instance = await runtime.createInstance({ workflowName: 'atomicity-timeout' });
 
     // Force the deadline into the past (the clock is fixed at 12:00).
     const armed = await instanceStore.findByUuid(instance.uuid);
-    armed!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    armed!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     armed!.version++;
     await instanceStore.update(armed!);
     const before = await instanceStore.findByUuid(instance.uuid);
@@ -238,20 +243,27 @@ describe("WorkflowRuntime transactional atomicity", () => {
     expect(result.processed).toBe(0);
     // The failing attempt's own transaction rolled back, but the *separate*
     // failure-recording transaction commits the first retry attempt.
-    const retryAt = new Date("2025-06-15T12:01:00.000Z");
-    expect(result.failed).toEqual([{ uuid: instance.uuid, error: "command exploded", attempts: 1, retryAt }]);
+    const retryAt = new Date('2025-06-15T12:01:00.000Z');
+    expect(result.failed).toEqual([
+      { uuid: instance.uuid, error: 'command exploded', attempts: 1, retryAt },
+    ]);
 
     const after = await instanceStore.findByUuid(instance.uuid);
-    expect(after!.currentState).toBe("waiting");
-    expect(after!.context).toEqual({ step: "initial" });
+    expect(after!.currentState).toBe('waiting');
+    expect(after!.context).toEqual({ step: 'initial' });
     expect(after!.version).toBe(before!.version + 1);
-    expect(after!.timeoutRetry).toEqual({ attempts: 1, lastError: "command exploded", retryAt, parkedAt: null });
+    expect(after!.timeoutRetry).toEqual({
+      attempts: 1,
+      lastError: 'command exploded',
+      retryAt,
+      parkedAt: null,
+    });
     expect(await historyStore.findByInstanceUuid(instance.uuid)).toHaveLength(0);
   });
 
-  describe("optimistic locking", () => {
-    it("the store rejects a write whose expected version no longer matches", async () => {
-      const instance = await runtime.createInstance({ workflowName: "atomicity-simple" });
+  describe('optimistic locking', () => {
+    it('the store rejects a write whose expected version no longer matches', async () => {
+      const instance = await runtime.createInstance({ workflowName: 'atomicity-simple' });
       const stale = await instanceStore.findByUuid(instance.uuid);
 
       stale!.version++;
@@ -262,12 +274,12 @@ describe("WorkflowRuntime transactional atomicity", () => {
       await expect(instanceStore.update(stale!)).rejects.toThrow(/Optimistic locking failure/);
     });
 
-    it("the store rejects a write for an instance that does not exist", async () => {
+    it('the store rejects a write for an instance that does not exist', async () => {
       await expect(
         instanceStore.update({
-          uuid: "00000000-0000-0000-0000-000000000404",
-          workflowName: "atomicity-simple",
-          currentState: "draft",
+          uuid: '00000000-0000-0000-0000-000000000404',
+          workflowName: 'atomicity-simple',
+          currentState: 'draft',
           version: 1,
           definitionVersion: null,
           expiresAt: null,
@@ -281,42 +293,44 @@ describe("WorkflowRuntime transactional atomicity", () => {
       ).rejects.toThrow(/Optimistic locking failure/);
     });
 
-    it("update never overwrites metadata", async () => {
+    it('update never overwrites metadata', async () => {
       const instance = await runtime.createInstance({
-        workflowName: "atomicity-simple",
-        metadata: { tenant: "alice" },
+        workflowName: 'atomicity-simple',
+        metadata: { tenant: 'alice' },
       });
 
       const locked = await instanceStore.findByUuid(instance.uuid);
       locked!.version++;
-      locked!.metadata = { tenant: "mallory" };
+      locked!.metadata = { tenant: 'mallory' };
       await instanceStore.update(locked!);
 
       const stored = await instanceStore.findByUuid(instance.uuid);
-      expect(stored!.metadata).toEqual({ tenant: "alice" });
+      expect(stored!.metadata).toEqual({ tenant: 'alice' });
     });
 
-    it("surfaces a version conflict from triggerEvent and rolls the transition back", async () => {
-      const instance = await runtime.createInstance({ workflowName: "atomicity-simple" });
+    it('surfaces a version conflict from triggerEvent and rolls the transition back', async () => {
+      const instance = await runtime.createInstance({ workflowName: 'atomicity-simple' });
 
       // Another writer commits between our lock and our update, so the version the
       // runtime carries is stale by the time it writes.
       const originalLock = instanceStore.lockByUuid.bind(instanceStore);
-      const lockSpy = vi.spyOn(instanceStore, "lockByUuid").mockImplementationOnce(async (uuid: string) => {
-        const locked = await originalLock(uuid);
-        const concurrent = await originalLock(uuid);
-        concurrent!.version++;
-        await instanceStore.update(concurrent!);
-        return locked;
-      });
+      const lockSpy = vi
+        .spyOn(instanceStore, 'lockByUuid')
+        .mockImplementationOnce(async (uuid: string) => {
+          const locked = await originalLock(uuid);
+          const concurrent = await originalLock(uuid);
+          concurrent!.version++;
+          await instanceStore.update(concurrent!);
+          return locked;
+        });
 
-      await expect(runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "submit" })).rejects.toThrow(
-        /Optimistic locking failure/,
-      );
+      await expect(
+        runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'submit' }),
+      ).rejects.toThrow(/Optimistic locking failure/);
 
       const after = await instanceStore.findByUuid(instance.uuid);
-      expect(after!.currentState).toBe("draft");
-      expect(after!.context).toEqual({ step: "initial" });
+      expect(after!.currentState).toBe('draft');
+      expect(after!.context).toEqual({ step: 'initial' });
       expect(await historyStore.findByInstanceUuid(instance.uuid)).toHaveLength(0);
 
       lockSpy.mockRestore();

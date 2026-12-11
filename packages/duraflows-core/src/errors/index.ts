@@ -1,5 +1,5 @@
-import type { CommandResult, MigrateInstancesResult } from "../types/runtime.js";
-import type { DurableWorkflowExecution } from "../types/durable.js";
+import type { CommandResult, MigrateInstancesResult } from '../types/runtime.js';
+import type { DurableWorkflowExecution } from '../types/durable.js';
 
 /**
  * A thrown value as text: an `Error`'s `message`, otherwise `String(value)`,
@@ -18,14 +18,14 @@ export function describeThrown(value: unknown): string {
       return Object.prototype.toString.call(value);
     }
   } catch {
-    return "unknown error";
+    return 'unknown error';
   }
 }
 
 export class WorkflowError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message, { cause });
-    this.name = "WorkflowError";
+    this.name = 'WorkflowError';
   }
 }
 
@@ -34,7 +34,7 @@ export class WorkflowDefinitionError extends WorkflowError {
 
   constructor(workflowName: string, message: string) {
     super(`Workflow "${workflowName}": ${message}`);
-    this.name = "WorkflowDefinitionError";
+    this.name = 'WorkflowDefinitionError';
     this.workflowName = workflowName;
   }
 }
@@ -42,7 +42,7 @@ export class WorkflowDefinitionError extends WorkflowError {
 export class InvalidArgumentError extends WorkflowError {
   constructor(message: string) {
     super(message);
-    this.name = "InvalidArgumentError";
+    this.name = 'InvalidArgumentError';
   }
 }
 
@@ -53,29 +53,33 @@ export class InvalidArgumentError extends WorkflowError {
  */
 export class WorkflowNotFoundError extends WorkflowDefinitionError {
   constructor(workflowName: string) {
-    super(workflowName, "Workflow not found in registry");
-    this.name = "WorkflowNotFoundError";
+    super(workflowName, 'Workflow not found in registry');
+    this.name = 'WorkflowNotFoundError';
   }
 }
 
 export class IdempotencyConflictError extends WorkflowError {
   constructor(public readonly workflowInstanceUuid: string) {
-    super(`Idempotency key was reused with a different event or fingerprint for instance "${workflowInstanceUuid}"`);
-    this.name = "IdempotencyConflictError";
+    super(
+      `Idempotency key was reused with a different event or fingerprint for instance "${workflowInstanceUuid}"`,
+    );
+    this.name = 'IdempotencyConflictError';
   }
 }
 
 export class IdempotencyInProgressError extends WorkflowError {
   constructor(public readonly workflowInstanceUuid: string) {
-    super(`Idempotent event is already executing in this transaction for instance "${workflowInstanceUuid}"`);
-    this.name = "IdempotencyInProgressError";
+    super(
+      `Idempotent event is already executing in this transaction for instance "${workflowInstanceUuid}"`,
+    );
+    this.name = 'IdempotencyInProgressError';
   }
 }
 
 export class IdempotencyNotSupportedError extends WorkflowError {
   constructor() {
-    super("An idempotency key requires a configured WorkflowIdempotencyStore");
-    this.name = "IdempotencyNotSupportedError";
+    super('An idempotency key requires a configured WorkflowIdempotencyStore');
+    this.name = 'IdempotencyNotSupportedError';
   }
 }
 
@@ -84,7 +88,7 @@ export class WorkflowInstanceNotFoundError extends WorkflowError {
 
   constructor(workflowInstanceUuid: string) {
     super(`Workflow instance "${workflowInstanceUuid}" not found`);
-    this.name = "WorkflowInstanceNotFoundError";
+    this.name = 'WorkflowInstanceNotFoundError';
     this.workflowInstanceUuid = workflowInstanceUuid;
   }
 }
@@ -95,8 +99,10 @@ export class InvalidEventError extends WorkflowError {
   public readonly eventName: string;
 
   constructor(workflowInstanceUuid: string, currentState: string, eventName: string) {
-    super(`Event "${eventName}" is not available on state "${currentState}" for instance "${workflowInstanceUuid}"`);
-    this.name = "InvalidEventError";
+    super(
+      `Event "${eventName}" is not available on state "${currentState}" for instance "${workflowInstanceUuid}"`,
+    );
+    this.name = 'InvalidEventError';
     this.workflowInstanceUuid = workflowInstanceUuid;
     this.currentState = currentState;
     this.eventName = eventName;
@@ -114,12 +120,17 @@ export class IncompatibleDefinitionError extends WorkflowError {
   public readonly currentState: string;
   public readonly version: number;
 
-  constructor(workflowInstanceUuid: string, workflowName: string, currentState: string, version: number) {
+  constructor(
+    workflowInstanceUuid: string,
+    workflowName: string,
+    currentState: string,
+    version: number,
+  ) {
     super(
       `Instance "${workflowInstanceUuid}" is in state "${currentState}", ` +
         `which version ${version} of workflow "${workflowName}" does not define`,
     );
-    this.name = "IncompatibleDefinitionError";
+    this.name = 'IncompatibleDefinitionError';
     this.workflowInstanceUuid = workflowInstanceUuid;
     this.workflowName = workflowName;
     this.currentState = currentState;
@@ -136,7 +147,7 @@ export class OnEnterDepthExceededError extends WorkflowError {
     super(
       `onEnter chain exceeded maximum depth of ${depth} at state "${stateName}" for instance "${workflowInstanceUuid}"`,
     );
-    this.name = "OnEnterDepthExceededError";
+    this.name = 'OnEnterDepthExceededError';
     this.workflowInstanceUuid = workflowInstanceUuid;
     this.stateName = stateName;
     this.depth = depth;
@@ -149,11 +160,16 @@ export class CommandFailureError extends WorkflowError {
   public readonly commandName: string;
   public readonly result: CommandResult;
 
-  constructor(workflowInstanceUuid: string, eventName: string, commandName: string, result: CommandResult) {
+  constructor(
+    workflowInstanceUuid: string,
+    eventName: string,
+    commandName: string,
+    result: CommandResult,
+  ) {
     super(
-      `Command "${commandName}" failed for event "${eventName}" on instance "${workflowInstanceUuid}": ${result.message ?? result.code ?? "unknown"}`,
+      `Command "${commandName}" failed for event "${eventName}" on instance "${workflowInstanceUuid}": ${result.message ?? result.code ?? 'unknown'}`,
     );
-    this.name = "CommandFailureError";
+    this.name = 'CommandFailureError';
     this.workflowInstanceUuid = workflowInstanceUuid;
     this.eventName = eventName;
     this.commandName = commandName;
@@ -170,16 +186,19 @@ export class MigrationInterruptedError extends WorkflowError {
   public readonly result: MigrateInstancesResult;
 
   constructor(result: MigrateInstancesResult, examined: number, cause: unknown) {
-    super(`migrateInstances was interrupted after examining ${examined} candidates: ${describeThrown(cause)}`, cause);
-    this.name = "MigrationInterruptedError";
+    super(
+      `migrateInstances was interrupted after examining ${examined} candidates: ${describeThrown(cause)}`,
+      cause,
+    );
+    this.name = 'MigrationInterruptedError';
     this.result = result;
   }
 }
 
 export class DurableExecutionNotSupportedError extends WorkflowError {
   constructor() {
-    super("Durable execution requires a configured WorkflowExecutionStore");
-    this.name = "DurableExecutionNotSupportedError";
+    super('Durable execution requires a configured WorkflowExecutionStore');
+    this.name = 'DurableExecutionNotSupportedError';
   }
 }
 
@@ -190,8 +209,8 @@ export class DurableExecutionNotSupportedError extends WorkflowError {
  */
 export class DurableExecutionNotFoundError extends InvalidArgumentError {
   constructor(public readonly executionUuid: string) {
-    super("Durable execution not found");
-    this.name = "DurableExecutionNotFoundError";
+    super('Durable execution not found');
+    this.name = 'DurableExecutionNotFoundError';
   }
 }
 
@@ -203,24 +222,24 @@ export class DurableExecutionNotFoundError extends InvalidArgumentError {
 export class DurableExecutionStateError extends InvalidArgumentError {
   constructor(
     public readonly executionUuid: string,
-    public readonly status: DurableWorkflowExecution["status"],
+    public readonly status: DurableWorkflowExecution['status'],
     message: string,
   ) {
     super(message);
-    this.name = "DurableExecutionStateError";
+    this.name = 'DurableExecutionStateError';
   }
 }
 
 export class WorkflowInstanceBusyError extends WorkflowError {
   constructor(public readonly workflowInstanceUuid: string) {
     super(`Instance "${workflowInstanceUuid}" has an active durable execution`);
-    this.name = "WorkflowInstanceBusyError";
+    this.name = 'WorkflowInstanceBusyError';
   }
 }
 
 export class ExecutionLeaseLostError extends WorkflowError {
   constructor() {
-    super("Durable execution lease expired or changed owner");
-    this.name = "ExecutionLeaseLostError";
+    super('Durable execution lease expired or changed owner');
+    this.name = 'ExecutionLeaseLostError';
   }
 }

@@ -35,10 +35,10 @@ Deploy the migration first, then upgrade and enable all runtimes before acceptin
 ```typescript
 const execution = await runtime.enqueueEvent({
   workflowInstanceUuid,
-  eventName: "Submit",
-  idempotencyKey: "order-42:submit",
-  idempotencyFingerprint: "order-42:revision-3",
-  subject: { orderId: "order-42" },
+  eventName: 'Submit',
+  idempotencyKey: 'order-42:submit',
+  idempotencyFingerprint: 'order-42:revision-3',
+  subject: { orderId: 'order-42' },
 });
 
 // Run periodically in your own worker/scheduler, outside any transaction.
@@ -79,7 +79,7 @@ A crash after the external service succeeds but before checkpoint commit can cau
 For short database-only commands, set `transactional: true` on the command reference:
 
 ```typescript
-commands: [{ name: "reserveInventory", transactional: true }, { name: "sendConfirmation" }];
+commands: [{ name: 'reserveInventory', transactional: true }, { name: 'sendConfirmation' }];
 ```
 
 The first command runs in the same transaction and connection as its checkpoint. Use `PgTransactionContext.getClient(pool)` or `KyselyTransactionContext.getTransaction(db)` with the **same** pool/database used by the provider. An error propagated out of command execution, or a checkpoint/finalization failure, rolls those database writes back together. A returned `{ ok: false }` is a recorded business outcome: its database writes commit with that checkpoint, whether it routes to `errorState` or parks for a missing error route. A best-effort handler's thrown JavaScript error is converted into a recorded failure, so any earlier writes may commit too. Earlier successful commands remain committed. Avoid external calls or long computation in transactional commands: their instance lock remains held throughout. The flag also works on `onEnter` command references; synchronous events already execute all their commands transactionally.

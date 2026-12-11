@@ -14,7 +14,7 @@ Apply `007_event_idempotency.sql` from `@duraflows/pg` before enabling the featu
 not enable idempotency do not need this migration.
 
 ```ts
-import { pgWorkflowProviders, generateIdempotencyMigrationSql } from "@duraflows/pg";
+import { pgWorkflowProviders, generateIdempotencyMigrationSql } from '@duraflows/pg';
 
 const { up, down } = generateIdempotencyMigrationSql(); // Put in your migration tool.
 const persistence = pgWorkflowProviders(pool, { idempotency: true });
@@ -32,11 +32,11 @@ an unkeyed call never accesses the optional table, even when the store is config
 ## Give each occurrence a stable key
 
 ```ts
-const result = await handle.triggerEvent("PaymentReceived", {
+const result = await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  idempotencyKey: "payment-provider:event_123",
-  idempotencyFingerprint: "payment:pay_456:amount:2500:currency:USD", // Optional.
-  triggerMetadata: { source: "webhook" },
+  idempotencyKey: 'payment-provider:event_123',
+  idempotencyFingerprint: 'payment:pay_456:amount:2500:currency:USD', // Optional.
+  triggerMetadata: { source: 'webhook' },
 });
 ```
 
@@ -117,7 +117,11 @@ the same active transaction/connection as the workflow instance lock, state upda
 interface WorkflowIdempotencyStore {
   find(workflowInstanceUuid: string, key: string): Promise<WorkflowIdempotencyRecord | null>;
   reserve(input: WorkflowIdempotencyReservation): Promise<void>;
-  complete(workflowInstanceUuid: string, key: string, result: WorkflowExecutionResult): Promise<void>;
+  complete(
+    workflowInstanceUuid: string,
+    key: string,
+    result: WorkflowExecutionResult,
+  ): Promise<void>;
 }
 ```
 

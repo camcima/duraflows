@@ -10,7 +10,7 @@ name: Release
 # runs while the OIDC token is available.
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -52,7 +52,7 @@ jobs:
         # No cache: these tarballs get published, so install clean rather than
         # restore a cache other (PR) runs could have written.
         with:
-          node-version: "24"
+          node-version: '24'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -132,7 +132,7 @@ jobs:
         # placeholder token that turns `npm view` 404s into 401s; npm defaults
         # to registry.npmjs.org and OIDC needs no token.
         with:
-          node-version: "24"
+          node-version: '24'
 
       - name: Require npm >= 11.5.1 for trusted publishing
         run: |

@@ -10,7 +10,7 @@ A workflow definition is a plain TypeScript object that describes the states, ev
 interface WorkflowDefinition {
   name: string;
   version?: number;
-  versionPolicy?: "pinned" | "latest";
+  versionPolicy?: 'pinned' | 'latest';
   initialState: string;
   states: Record<string, WorkflowStateDefinition>;
 }
@@ -28,8 +28,8 @@ interface WorkflowDefinition {
 
 ```ts
 const workflow: WorkflowDefinition = {
-  name: "order",
-  initialState: "new",
+  name: 'order',
+  initialState: 'new',
   states: {
     new: {/* ... */},
     processing: {/* ... */},
@@ -45,9 +45,9 @@ to `1` when omitted):
 
 ```ts
 const orderWorkflow: WorkflowDefinition = {
-  name: "order",
+  name: 'order',
   version: 2,
-  initialState: "new",
+  initialState: 'new',
   states: {/* ... */},
 };
 ```
@@ -88,19 +88,18 @@ content changed. Recompute the stored hashes with the exported
 is needed, and instances pinned to older Date-bearing versions resolve again:
 
 ```ts
-import { computeDefinitionHash, type WorkflowDefinition } from "@duraflows/core";
+import { computeDefinitionHash, type WorkflowDefinition } from '@duraflows/core';
 
 const { rows } = await pool.query(
-  "SELECT workflow_name, version, content_hash, definition_json FROM workflow_definitions",
+  'SELECT workflow_name, version, content_hash, definition_json FROM workflow_definitions',
 );
 for (const row of rows) {
   const contentHash = computeDefinitionHash(row.definition_json as WorkflowDefinition);
   if (contentHash !== row.content_hash) {
-    await pool.query("UPDATE workflow_definitions SET content_hash = $1 WHERE workflow_name = $2 AND version = $3", [
-      contentHash,
-      row.workflow_name,
-      row.version,
-    ]);
+    await pool.query(
+      'UPDATE workflow_definitions SET content_hash = $1 WHERE workflow_name = $2 AND version = $3',
+      [contentHash, row.workflow_name, row.version],
+    );
   }
 }
 ```
@@ -141,10 +140,10 @@ behavior of releases before 7.0.0:
 
 ```ts
 const orderWorkflow: WorkflowDefinition = {
-  name: "order",
+  name: 'order',
   version: 3,
-  versionPolicy: "latest",
-  initialState: "new",
+  versionPolicy: 'latest',
+  initialState: 'new',
   states: {/* ... */},
 };
 ```
@@ -171,7 +170,7 @@ longer exists on a state it does have keeps surfacing as the existing
    can be retired. Check with `runtime.listDefinitionVersions(name)`:
 
 ```ts
-const versions = await runtime.listDefinitionVersions("order");
+const versions = await runtime.listDefinitionVersions('order');
 // [{ version: 1, activeInstances: 0, ... }, { version: 2, activeInstances: 42, ... }]
 const drained = versions.filter((v) => v.version < 2 && v.activeInstances === 0);
 ```
@@ -248,22 +247,22 @@ Dry run first, then migrate in batches with a cursor, collecting what didn't
 migrate:
 
 ```ts
-import { MigrationInterruptedError, type MigrateInstancesResult } from "@duraflows/core";
+import { MigrationInterruptedError, type MigrateInstancesResult } from '@duraflows/core';
 
 const input = {
-  workflowName: "order",
+  workflowName: 'order',
   fromVersion: 3,
   toVersion: 4,
-  stateMapping: { awaiting_review: "awaiting_approval" },
-  excludeStates: ["completed", "cancelled"], // leave finished instances alone
+  stateMapping: { awaiting_review: 'awaiting_approval' },
+  excludeStates: ['completed', 'cancelled'], // leave finished instances alone
 };
 
 // See what would happen first -- with the same filter as the real run.
 const preview = await runtime.migrateInstances({ ...input, dryRun: true });
 console.log(preview.migrated.length, preview.skipped, preview.failed, preview.warnings);
 
-const skipped: MigrateInstancesResult["skipped"] = [];
-const failed: MigrateInstancesResult["failed"] = [];
+const skipped: MigrateInstancesResult['skipped'] = [];
+const failed: MigrateInstancesResult['failed'] = [];
 let cursor: string | undefined;
 let interruptions = 0;
 for (;;) {
@@ -284,14 +283,17 @@ for (;;) {
 
 // The cursor never re-examines a failure: retry those once by UUID.
 if (failed.length > 0) {
-  const retry = await runtime.migrateInstances({ ...input, instanceUuids: failed.map((f) => f.uuid) });
+  const retry = await runtime.migrateInstances({
+    ...input,
+    instanceUuids: failed.map((f) => f.uuid),
+  });
   skipped.push(...retry.skipped);
   failed.splice(0, failed.length, ...retry.failed);
 }
-console.warn("left on v3:", skipped, failed);
+console.warn('left on v3:', skipped, failed);
 
 // Confirm the version drained (see below for what one pass can't see).
-const v3 = (await runtime.listDefinitionVersions("order")).find((v) => v.version === 3);
+const v3 = (await runtime.listDefinitionVersions('order')).find((v) => v.version === 3);
 console.log(`v3 active instances: ${v3?.activeInstances ?? 0}`);
 ```
 
@@ -734,15 +736,15 @@ A guard is a pure predicate that decides whether an event may fire. Register a `
 
 ```ts
 const definition: WorkflowDefinition = {
-  name: "lifecycle-wf",
-  initialState: "draft",
+  name: 'lifecycle-wf',
+  initialState: 'draft',
   states: {
     draft: {
       events: {
         submit: {
-          guard: { name: "submitterIsVerified" },
-          targetState: "submitted",
-          commands: [{ name: "validate" }],
+          guard: { name: 'submitterIsVerified' },
+          targetState: 'submitted',
+          commands: [{ name: 'validate' }],
         },
       },
     },
@@ -843,7 +845,7 @@ interface WorkflowCommandRef {
 ### Example
 
 ```ts
-commands: [{ name: "chargePayment" }, { name: "sendReceipt", metadata: { template: "premium" } }];
+commands: [{ name: 'chargePayment' }, { name: 'sendReceipt', metadata: { template: 'premium' } }];
 ```
 
 ## WorkflowTimeoutDefinition
@@ -903,8 +905,8 @@ Every workflow instance carries two data stores. Understanding the difference is
 
 ```ts
 const instance = await runtime.createInstance({
-  workflowName: "order",
-  metadata: { orderId: "ORD-123", customerId: "CUST-456" },
+  workflowName: 'order',
+  metadata: { orderId: 'ORD-123', customerId: 'CUST-456' },
 });
 
 // instance.metadata → { orderId: "ORD-123", customerId: "CUST-456" }
@@ -1087,48 +1089,48 @@ flowchart TB
 ```
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/core";
+import type { WorkflowDefinition } from '@duraflows/core';
 
 export const orderWorkflow: WorkflowDefinition = {
-  name: "order",
-  initialState: "new",
+  name: 'order',
+  initialState: 'new',
   states: {
     new: {
-      context: { paymentStatus: "pending", shipmentStatus: "reserved", isActive: true },
+      context: { paymentStatus: 'pending', shipmentStatus: 'reserved', isActive: true },
       events: {
         PaymentReceived: {
-          targetState: "exportable",
+          targetState: 'exportable',
         },
         Cancel: {
-          targetState: "cancelled",
+          targetState: 'cancelled',
         },
       },
     },
     exportable: {
-      context: { paymentStatus: "paid", shipmentStatus: "exportable" },
+      context: { paymentStatus: 'paid', shipmentStatus: 'exportable' },
       events: {
         Export: {
-          targetState: "exported",
-          errorState: "export_failed",
-          commands: [{ name: "exportToWarehouse" }, { name: "issueVoucher" }],
+          targetState: 'exported',
+          errorState: 'export_failed',
+          commands: [{ name: 'exportToWarehouse' }, { name: 'issueVoucher' }],
         },
       },
     },
     exported: {
-      context: { shipmentStatus: "shipped" },
+      context: { shipmentStatus: 'shipped' },
       events: {
-        Deliver: { targetState: "delivered" },
+        Deliver: { targetState: 'delivered' },
       },
     },
     delivered: {
-      context: { shipmentStatus: "delivered", isActive: false },
+      context: { shipmentStatus: 'delivered', isActive: false },
       events: {
         AutoClose: {
-          targetState: "closed",
+          targetState: 'closed',
           timeout: { afterDays: 14 },
         },
         ReturnRequested: {
-          targetState: "return_in_progress",
+          targetState: 'return_in_progress',
         },
       },
     },
@@ -1139,15 +1141,15 @@ export const orderWorkflow: WorkflowDefinition = {
     export_failed: {
       events: {
         RetryExport: {
-          targetState: "exportable",
+          targetState: 'exportable',
         },
       },
     },
     return_in_progress: {
       events: {
         ReturnCompleted: {
-          targetState: "returned",
-          commands: [{ name: "processRefund" }],
+          targetState: 'returned',
+          commands: [{ name: 'processRefund' }],
         },
       },
     },

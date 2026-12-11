@@ -24,11 +24,11 @@ or provide durable observer delivery. Those need downstream idempotency or a sep
 ## API
 
 ```ts
-await handle.triggerEvent("PaymentReceived", {
+await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  triggerMetadata: { source: "payment-webhook" },
-  idempotencyKey: "payment:event_123",
-  idempotencyFingerprint: "payment:pay_456:amount:2500:currency:USD", // optional
+  triggerMetadata: { source: 'payment-webhook' },
+  idempotencyKey: 'payment:event_123',
+  idempotencyFingerprint: 'payment:pay_456:amount:2500:currency:USD', // optional
 });
 
 const persistence = pgWorkflowProviders(pool, { idempotency: true });

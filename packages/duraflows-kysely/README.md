@@ -23,10 +23,14 @@ pnpm add @duraflows/core @duraflows/kysely kysely pg
 ## Quick Start
 
 ```ts
-import { WorkflowRuntime, InMemoryDefinitionRegistry, InMemoryCommandRegistry } from "@duraflows/core";
-import { kyselyWorkflowProviders } from "@duraflows/kysely";
-import { Kysely, PostgresDialect } from "kysely";
-import { Pool } from "pg";
+import {
+  WorkflowRuntime,
+  InMemoryDefinitionRegistry,
+  InMemoryCommandRegistry,
+} from '@duraflows/core';
+import { kyselyWorkflowProviders } from '@duraflows/kysely';
+import { Kysely, PostgresDialect } from 'kysely';
+import { Pool } from 'pg';
 
 const db = new Kysely({
   dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.DATABASE_URL }) }),
@@ -48,16 +52,16 @@ await runtime.initialize(); // surfaces definition/version errors at boot
 The primary use case for this package is running Duraflows workflow transitions and your own database writes in a single atomic transaction.
 
 ```ts
-import { KyselyTransactionContext } from "@duraflows/kysely";
+import { KyselyTransactionContext } from '@duraflows/kysely';
 
 await KyselyTransactionContext.transaction(db, async (trx) => {
   // Your own writes -- uses trx
-  await trx.insertInto("orders").values({ id: "ORD-1", status: "paid" }).execute();
+  await trx.insertInto('orders').values({ id: 'ORD-1', status: 'paid' }).execute();
 
   // Duraflows writes -- also uses trx (same transaction)
   await runtime.triggerEvent({
     workflowInstanceUuid: instanceUuid,
-    eventName: "PaymentReceived",
+    eventName: 'PaymentReceived',
   });
 });
 // Both commit or both roll back. Observers fire after COMMIT, never after a rollback.
@@ -74,7 +78,10 @@ If you already open the transaction yourself, you can still seed the context:
 ```ts
 await db.transaction().execute((trx) =>
   KyselyTransactionContext.run(db, trx, async () => {
-    await runtime.triggerEvent({ workflowInstanceUuid: instanceUuid, eventName: "PaymentReceived" });
+    await runtime.triggerEvent({
+      workflowInstanceUuid: instanceUuid,
+      eventName: 'PaymentReceived',
+    });
   }),
 );
 ```
@@ -112,7 +119,7 @@ A database type declared as `interface AppDb extends WorkflowDatabase` picks up 
 This package uses the same database schema as `@duraflows/pg`, including migration `006_definition_version_index.sql` (recommended, not required -- it keeps the 7.0.0 startup executability check and `listDefinitionVersions()` cheap on large tables). Use the migration generator from `@duraflows/pg` or copy the reference migration:
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 const { up, down } = generateMigrationSql();
 ```

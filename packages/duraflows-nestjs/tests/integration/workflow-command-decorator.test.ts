@@ -1,14 +1,14 @@
-import "reflect-metadata";
-import { describe, it, expect } from "vitest";
-import { Test } from "@nestjs/testing";
-import { Injectable, Scope } from "@nestjs/common";
+import 'reflect-metadata';
+import { describe, it, expect } from 'vitest';
+import { Test } from '@nestjs/testing';
+import { Injectable, Scope } from '@nestjs/common';
 import {
   WorkflowModule,
   WorkflowCommand,
   WorkflowService,
   WORKFLOW_COMMAND_REGISTRY,
   WORKFLOW_DEFINITION_REGISTRY,
-} from "@duraflows/nestjs";
+} from '@duraflows/nestjs';
 import {
   WorkflowError,
   WorkflowDefinitionError,
@@ -25,8 +25,8 @@ import {
   type WorkflowInstance,
   type WorkflowCommandRegistry,
   type WorkflowDefinitionRegistry as DefinitionRegistryType,
-} from "@duraflows/core";
-import { createInMemoryPersistence } from "../../../duraflows-core/tests/helpers/in-memory-persistence.js";
+} from '@duraflows/core';
+import { createInMemoryPersistence } from '../../../duraflows-core/tests/helpers/in-memory-persistence.js';
 
 // ---------------------------------------------------------------------------
 // Stubs
@@ -54,7 +54,7 @@ const stubInstanceStore: WorkflowInstanceStore = {
 
 const stubHistoryStore: WorkflowHistoryStore = {
   async append(_entry: WorkflowHistoryRecord): Promise<string> {
-    return "history-uuid";
+    return 'history-uuid';
   },
   async findByInstanceUuid(
     _uuid: string,
@@ -70,7 +70,7 @@ const stubTransactionRunner: WorkflowTransactionRunner = {
   },
 };
 
-const fixedClock: WorkflowClock = { now: () => new Date("2026-01-15T12:00:00.000Z") };
+const fixedClock: WorkflowClock = { now: () => new Date('2026-01-15T12:00:00.000Z') };
 
 const stubPersistence: WorkflowPersistenceProvider = {
   instanceStore: stubInstanceStore,
@@ -82,17 +82,17 @@ const stubPersistence: WorkflowPersistenceProvider = {
 // Decorated command classes
 // ---------------------------------------------------------------------------
 
-@WorkflowCommand("decorated-approve")
+@WorkflowCommand('decorated-approve')
 class DecoratedApproveCommand implements WorkflowCommandInterface {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
-    return { ok: true, code: "APPROVED" };
+    return { ok: true, code: 'APPROVED' };
   }
 }
 
-@WorkflowCommand("decorated-reject")
+@WorkflowCommand('decorated-reject')
 class DecoratedRejectCommand implements WorkflowCommandInterface {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
-    return { ok: true, code: "REJECTED" };
+    return { ok: true, code: 'REJECTED' };
   }
 }
 
@@ -100,7 +100,7 @@ class DecoratedRejectCommand implements WorkflowCommandInterface {
 @Injectable()
 class ExplicitShipCommand implements WorkflowCommandInterface {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
-    return { ok: true, code: "SHIPPED" };
+    return { ok: true, code: 'SHIPPED' };
   }
 }
 
@@ -109,14 +109,14 @@ class ExplicitShipCommand implements WorkflowCommandInterface {
 // ---------------------------------------------------------------------------
 
 const workflowWithDecoratedCommands: WorkflowDefinition = {
-  name: "decorated-wf",
-  initialState: "pending",
+  name: 'decorated-wf',
+  initialState: 'pending',
   states: {
     pending: {
       events: {
         approve: {
-          targetState: "approved",
-          commands: [{ name: "decorated-approve" }],
+          targetState: 'approved',
+          commands: [{ name: 'decorated-approve' }],
         },
       },
     },
@@ -125,18 +125,18 @@ const workflowWithDecoratedCommands: WorkflowDefinition = {
 };
 
 const workflowWithMixedCommands: WorkflowDefinition = {
-  name: "mixed-wf",
-  initialState: "pending",
+  name: 'mixed-wf',
+  initialState: 'pending',
   states: {
     pending: {
       events: {
         approve: {
-          targetState: "approved",
-          commands: [{ name: "decorated-approve" }],
+          targetState: 'approved',
+          commands: [{ name: 'decorated-approve' }],
         },
         ship: {
-          targetState: "shipped",
-          commands: [{ name: "explicit-ship" }],
+          targetState: 'shipped',
+          commands: [{ name: 'explicit-ship' }],
         },
       },
     },
@@ -146,14 +146,14 @@ const workflowWithMixedCommands: WorkflowDefinition = {
 };
 
 const workflowWithUnknownCommand: WorkflowDefinition = {
-  name: "unknown-cmd-wf",
-  initialState: "pending",
+  name: 'unknown-cmd-wf',
+  initialState: 'pending',
   states: {
     pending: {
       events: {
         doSomething: {
-          targetState: "done",
-          commands: [{ name: "nonexistent-command" }],
+          targetState: 'done',
+          commands: [{ name: 'nonexistent-command' }],
         },
       },
     },
@@ -165,8 +165,8 @@ const workflowWithUnknownCommand: WorkflowDefinition = {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("@WorkflowCommand decorator auto-discovery", () => {
-  it("discovers decorated commands without explicit commands array", async () => {
+describe('@WorkflowCommand decorator auto-discovery', () => {
+  it('discovers decorated commands without explicit commands array', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
@@ -179,13 +179,13 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     }).compile();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.has("decorated-approve")).toBe(true);
+    expect(registry.has('decorated-approve')).toBe(true);
 
-    const command = registry.get("decorated-approve");
+    const command = registry.get('decorated-approve');
     expect(command).toBeInstanceOf(DecoratedApproveCommand);
   });
 
-  it("decorator applies @Injectable automatically — no need for both decorators", async () => {
+  it('decorator applies @Injectable automatically — no need for both decorators', async () => {
     // DecoratedApproveCommand only has @WorkflowCommand, not @Injectable
     // It should still be resolvable via NestJS DI
     const moduleRef = await Test.createTestingModule({
@@ -203,12 +203,12 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     expect(command).toBeInstanceOf(DecoratedApproveCommand);
   });
 
-  it("supports mixed mode — some explicit, some decorated", async () => {
+  it('supports mixed mode — some explicit, some decorated', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
           workflows: [workflowWithMixedCommands],
-          commands: [{ name: "explicit-ship", useClass: ExplicitShipCommand }],
+          commands: [{ name: 'explicit-ship', useClass: ExplicitShipCommand }],
           persistence: stubPersistence,
           clock: fixedClock,
         }),
@@ -219,22 +219,22 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
 
     // Decorated command
-    expect(registry.has("decorated-approve")).toBe(true);
-    expect(registry.get("decorated-approve")).toBeInstanceOf(DecoratedApproveCommand);
+    expect(registry.has('decorated-approve')).toBe(true);
+    expect(registry.get('decorated-approve')).toBeInstanceOf(DecoratedApproveCommand);
 
     // Explicit command
-    expect(registry.has("explicit-ship")).toBe(true);
-    expect(registry.get("explicit-ship")).toBeInstanceOf(ExplicitShipCommand);
+    expect(registry.has('explicit-ship')).toBe(true);
+    expect(registry.get('explicit-ship')).toBeInstanceOf(ExplicitShipCommand);
   });
 
-  it("throws on name conflict between explicit and decorated", async () => {
+  it('throws on name conflict between explicit and decorated', async () => {
     // Register "decorated-approve" both ways
     await expect(
       Test.createTestingModule({
         imports: [
           WorkflowModule.forRoot({
             workflows: [],
-            commands: [{ name: "decorated-approve", useClass: ExplicitShipCommand }],
+            commands: [{ name: 'decorated-approve', useClass: ExplicitShipCommand }],
             persistence: stubPersistence,
             clock: fixedClock,
           }),
@@ -244,16 +244,16 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     ).rejects.toThrow(WorkflowError);
   });
 
-  it("backwards compatibility — explicit commands array still works without decorators", async () => {
+  it('backwards compatibility — explicit commands array still works without decorators', async () => {
     const simpleWorkflow: WorkflowDefinition = {
-      name: "explicit-wf",
-      initialState: "pending",
+      name: 'explicit-wf',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
             ship: {
-              targetState: "shipped",
-              commands: [{ name: "explicit-ship" }],
+              targetState: 'shipped',
+              commands: [{ name: 'explicit-ship' }],
             },
           },
         },
@@ -265,7 +265,7 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
       imports: [
         WorkflowModule.forRoot({
           workflows: [simpleWorkflow],
-          commands: [{ name: "explicit-ship", useClass: ExplicitShipCommand }],
+          commands: [{ name: 'explicit-ship', useClass: ExplicitShipCommand }],
           persistence: stubPersistence,
           clock: fixedClock,
         }),
@@ -273,11 +273,11 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     }).compile();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.has("explicit-ship")).toBe(true);
-    expect(registry.get("explicit-ship")).toBeInstanceOf(ExplicitShipCommand);
+    expect(registry.has('explicit-ship')).toBe(true);
+    expect(registry.get('explicit-ship')).toBeInstanceOf(ExplicitShipCommand);
   });
 
-  it("works with forRootAsync", async () => {
+  it('works with forRootAsync', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRootAsync({
@@ -292,24 +292,24 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     }).compile();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.has("decorated-approve")).toBe(true);
-    expect(registry.get("decorated-approve")).toBeInstanceOf(DecoratedApproveCommand);
+    expect(registry.has('decorated-approve')).toBe(true);
+    expect(registry.get('decorated-approve')).toBeInstanceOf(DecoratedApproveCommand);
   });
 
-  it("discovers multiple decorated commands", async () => {
+  it('discovers multiple decorated commands', async () => {
     const workflow: WorkflowDefinition = {
-      name: "multi-decorated-wf",
-      initialState: "pending",
+      name: 'multi-decorated-wf',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
             approve: {
-              targetState: "approved",
-              commands: [{ name: "decorated-approve" }],
+              targetState: 'approved',
+              commands: [{ name: 'decorated-approve' }],
             },
             reject: {
-              targetState: "rejected",
-              commands: [{ name: "decorated-reject" }],
+              targetState: 'rejected',
+              commands: [{ name: 'decorated-reject' }],
             },
           },
         },
@@ -330,11 +330,11 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     }).compile();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.has("decorated-approve")).toBe(true);
-    expect(registry.has("decorated-reject")).toBe(true);
+    expect(registry.has('decorated-approve')).toBe(true);
+    expect(registry.has('decorated-reject')).toBe(true);
   });
 
-  it("startup validation catches unknown command names in workflow definitions", async () => {
+  it('startup validation catches unknown command names in workflow definitions', async () => {
     await expect(
       Test.createTestingModule({
         imports: [
@@ -348,7 +348,7 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     ).rejects.toThrow(WorkflowDefinitionError);
   });
 
-  it("startup validation passes when all commands are registered", async () => {
+  it('startup validation passes when all commands are registered', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
@@ -361,7 +361,7 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
     }).compile();
 
     const registry = moduleRef.get<DefinitionRegistryType>(WORKFLOW_DEFINITION_REGISTRY);
-    expect(registry.has("decorated-wf")).toBe(true);
+    expect(registry.has('decorated-wf')).toBe(true);
   });
 });
 
@@ -371,7 +371,7 @@ describe("@WorkflowCommand decorator auto-discovery", () => {
 
 // Class decorators run bottom-up: here `@Injectable` runs first and
 // `@WorkflowCommand` second.
-@WorkflowCommand("scoped-above")
+@WorkflowCommand('scoped-above')
 @Injectable({ scope: Scope.TRANSIENT })
 class CommandAboveInjectable implements WorkflowCommandInterface {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
@@ -380,32 +380,41 @@ class CommandAboveInjectable implements WorkflowCommandInterface {
 }
 
 @Injectable({ scope: Scope.TRANSIENT })
-@WorkflowCommand("scoped-below")
+@WorkflowCommand('scoped-below')
 class CommandBelowInjectable implements WorkflowCommandInterface {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
     return { ok: true };
   }
 }
 
-describe("@WorkflowCommand combined with @Injectable({ scope })", () => {
+describe('@WorkflowCommand combined with @Injectable({ scope })', () => {
   it.each([
-    ["@WorkflowCommand above @Injectable", "scoped-above", CommandAboveInjectable],
-    ["@WorkflowCommand below @Injectable", "scoped-below", CommandBelowInjectable],
-  ] as const)("keeps the TRANSIENT scope so the registry rejects the command (%s)", async (_label, name, cls) => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [WorkflowModule.forRoot({ workflows: [], persistence: stubPersistence, clock: fixedClock })],
-      providers: [cls],
-    }).compile();
+    ['@WorkflowCommand above @Injectable', 'scoped-above', CommandAboveInjectable],
+    ['@WorkflowCommand below @Injectable', 'scoped-below', CommandBelowInjectable],
+  ] as const)(
+    'keeps the TRANSIENT scope so the registry rejects the command (%s)',
+    async (_label, name, cls) => {
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          WorkflowModule.forRoot({
+            workflows: [],
+            persistence: stubPersistence,
+            clock: fixedClock,
+          }),
+        ],
+        providers: [cls],
+      }).compile();
 
-    const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.has(name)).toBe(true);
-    // Scoped commands are unsupported: the loud singleton-scope error, never a
-    // silently shared instance.
-    expect(() => registry.get(name)).toThrow(WorkflowError);
-    expect(() => registry.get(name)).toThrow(/must be singleton-scoped/);
-  });
+      const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
+      expect(registry.has(name)).toBe(true);
+      // Scoped commands are unsupported: the loud singleton-scope error, never a
+      // silently shared instance.
+      expect(() => registry.get(name)).toThrow(WorkflowError);
+      expect(() => registry.get(name)).toThrow(/must be singleton-scoped/);
+    },
+  );
 
-  it("still resolves a plain @WorkflowCommand class as a singleton", async () => {
+  it('still resolves a plain @WorkflowCommand class as a singleton', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
@@ -418,9 +427,9 @@ describe("@WorkflowCommand combined with @Injectable({ scope })", () => {
     }).compile();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    const first = registry.get("decorated-approve");
+    const first = registry.get('decorated-approve');
     expect(first).toBeInstanceOf(DecoratedApproveCommand);
-    expect(registry.get("decorated-approve")).toBe(first);
+    expect(registry.get('decorated-approve')).toBe(first);
     expect(moduleRef.get(DecoratedApproveCommand)).toBe(first);
   });
 });
@@ -429,22 +438,22 @@ describe("@WorkflowCommand combined with @Injectable({ scope })", () => {
 // Provider shapes other than the plain class form
 // ---------------------------------------------------------------------------
 
-@WorkflowCommand("token-ship")
+@WorkflowCommand('token-ship')
 class TokenShipCommand implements WorkflowCommandInterface {
   static executions = 0;
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
     TokenShipCommand.executions++;
-    return { ok: true, code: "SHIPPED" };
+    return { ok: true, code: 'SHIPPED' };
   }
 }
 
 const tokenShipWorkflow: WorkflowDefinition = {
-  name: "token-ship-wf",
-  initialState: "pending",
+  name: 'token-ship-wf',
+  initialState: 'pending',
   states: {
     pending: {
       events: {
-        ship: { targetState: "shipped", commands: [{ name: "token-ship" }] },
+        ship: { targetState: 'shipped', commands: [{ name: 'token-ship' }] },
       },
     },
     shipped: {},
@@ -452,24 +461,32 @@ const tokenShipWorkflow: WorkflowDefinition = {
 };
 
 async function runShipTransition(service: WorkflowService) {
-  const instance = await service.createInstance({ workflowName: "token-ship-wf" });
-  return service.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "ship" });
+  const instance = await service.createInstance({ workflowName: 'token-ship-wf' });
+  return service.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'ship' });
 }
 
-describe("@WorkflowCommand discovery across provider shapes", () => {
-  it.each(["forRoot", "forRootAsync"] as const)(
-    "resolves a custom-token useClass provider when a transition runs the command (%s)",
+describe('@WorkflowCommand discovery across provider shapes', () => {
+  it.each(['forRoot', 'forRootAsync'] as const)(
+    'resolves a custom-token useClass provider when a transition runs the command (%s)',
     async (mode) => {
       const persistence = createInMemoryPersistence();
       const workflowModule =
-        mode === "forRoot"
-          ? WorkflowModule.forRoot({ workflows: [tokenShipWorkflow], persistence, clock: fixedClock })
+        mode === 'forRoot'
+          ? WorkflowModule.forRoot({
+              workflows: [tokenShipWorkflow],
+              persistence,
+              clock: fixedClock,
+            })
           : WorkflowModule.forRootAsync({
-              useFactory: () => ({ workflows: [tokenShipWorkflow], persistence, clock: fixedClock }),
+              useFactory: () => ({
+                workflows: [tokenShipWorkflow],
+                persistence,
+                clock: fixedClock,
+              }),
             });
       const moduleRef = await Test.createTestingModule({
         imports: [workflowModule],
-        providers: [{ provide: "SHIP_CMD", useClass: TokenShipCommand }],
+        providers: [{ provide: 'SHIP_CMD', useClass: TokenShipCommand }],
       }).compile();
 
       // Boot-time validation already accepted "token-ship"; the transition is
@@ -477,17 +494,17 @@ describe("@WorkflowCommand discovery across provider shapes", () => {
       const before = TokenShipCommand.executions;
       const result = await runShipTransition(moduleRef.get(WorkflowService));
 
-      expect(result.outcome).toBe("success");
-      expect(result.toState).toBe("shipped");
-      expect(result.commandResults).toEqual([{ ok: true, code: "SHIPPED" }]);
+      expect(result.outcome).toBe('success');
+      expect(result.toState).toBe('shipped');
+      expect(result.commandResults).toEqual([{ ok: true, code: 'SHIPPED' }]);
       expect(TokenShipCommand.executions).toBe(before + 1);
 
       const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-      expect(registry.get("token-ship")).toBe(moduleRef.get("SHIP_CMD"));
+      expect(registry.get('token-ship')).toBe(moduleRef.get('SHIP_CMD'));
     },
   );
 
-  it("does not double-register a command exposed through a useExisting alias", async () => {
+  it('does not double-register a command exposed through a useExisting alias', async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
@@ -496,19 +513,19 @@ describe("@WorkflowCommand discovery across provider shapes", () => {
           clock: fixedClock,
         }),
       ],
-      providers: [TokenShipCommand, { provide: "SHIP_ALIAS", useExisting: TokenShipCommand }],
+      providers: [TokenShipCommand, { provide: 'SHIP_ALIAS', useExisting: TokenShipCommand }],
     }).compile();
     await moduleRef.init();
 
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
-    expect(registry.get("token-ship")).toBe(moduleRef.get(TokenShipCommand));
-    expect(moduleRef.get("SHIP_ALIAS")).toBe(moduleRef.get(TokenShipCommand));
+    expect(registry.get('token-ship')).toBe(moduleRef.get(TokenShipCommand));
+    expect(moduleRef.get('SHIP_ALIAS')).toBe(moduleRef.get(TokenShipCommand));
 
     const result = await runShipTransition(moduleRef.get(WorkflowService));
-    expect(result.outcome).toBe("success");
+    expect(result.outcome).toBe('success');
   });
 
-  it("still rejects two distinct providers that claim the same command name", async () => {
+  it('still rejects two distinct providers that claim the same command name', async () => {
     // A class provider plus a custom-token useClass of the same class are two
     // separate singletons; picking one silently would be arbitrary.
     await expect(
@@ -520,7 +537,7 @@ describe("@WorkflowCommand discovery across provider shapes", () => {
             clock: fixedClock,
           }),
         ],
-        providers: [TokenShipCommand, { provide: "SHIP_CMD", useClass: TokenShipCommand }],
+        providers: [TokenShipCommand, { provide: 'SHIP_CMD', useClass: TokenShipCommand }],
       }).compile(),
     ).rejects.toThrow(/Command "token-ship" is already registered/);
   });

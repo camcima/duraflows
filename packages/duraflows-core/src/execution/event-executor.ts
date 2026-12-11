@@ -1,14 +1,14 @@
-import { FinitaError, Statemachine } from "@camcima/finita";
-import type { WorkflowEventDefinition } from "../types/definition.js";
-import type { CommandResult, WorkflowExecutionContext } from "../types/runtime.js";
-import type { CompiledWorkflow } from "../compilation/workflow-compiler.js";
-import type { CommandExecutor } from "./command-executor.js";
-import type { WorkflowGuardRegistry } from "../registry/guard-registry.js";
-import { InvalidEventError, CommandFailureError, WorkflowError } from "../errors/index.js";
-import { deepFreeze } from "../util/deep-freeze.js";
+import { FinitaError, Statemachine } from '@camcima/finita';
+import type { WorkflowEventDefinition } from '../types/definition.js';
+import type { CommandResult, WorkflowExecutionContext } from '../types/runtime.js';
+import type { CompiledWorkflow } from '../compilation/workflow-compiler.js';
+import type { CommandExecutor } from './command-executor.js';
+import type { WorkflowGuardRegistry } from '../registry/guard-registry.js';
+import { InvalidEventError, CommandFailureError, WorkflowError } from '../errors/index.js';
+import { deepFreeze } from '../util/deep-freeze.js';
 
 export interface EventExecutionResult {
-  outcome: "success" | "failure" | "guard-rejected";
+  outcome: 'success' | 'failure' | 'guard-rejected';
   fromState: string;
   toState: string;
   commandResults: CommandResult[];
@@ -32,7 +32,9 @@ export class EventExecutor {
     const definition = compiledWorkflow.definition;
     // Own-property checks: a plain-object lookup would also match inherited
     // Object.prototype members, letting a caller trigger "toString" et al.
-    const stateDef = Object.hasOwn(definition.states, currentState) ? definition.states[currentState] : undefined;
+    const stateDef = Object.hasOwn(definition.states, currentState)
+      ? definition.states[currentState]
+      : undefined;
 
     if (!stateDef?.events || !Object.hasOwn(stateDef.events, eventName)) {
       throw new InvalidEventError(instanceUuid, currentState, eventName);
@@ -60,7 +62,7 @@ export class EventExecutor {
       const passed = await guard.evaluate(subject, guardContext);
       if (!passed) {
         return {
-          outcome: "guard-rejected",
+          outcome: 'guard-rejected',
           fromState,
           toState: fromState,
           commandResults: [],
@@ -76,8 +78,9 @@ export class EventExecutor {
     const outcome = commandExecResult.outcome;
 
     // If failure and no errorState defined, throw CommandFailureError
-    if (outcome === "failure" && !eventDef.errorState) {
-      const failedResult = commandExecResult.commandResults[commandExecResult.commandResults.length - 1];
+    if (outcome === 'failure' && !eventDef.errorState) {
+      const failedResult =
+        commandExecResult.commandResults[commandExecResult.commandResults.length - 1];
       const failedCommandName = commands[commandExecResult.commandResults.length - 1].name;
       throw new CommandFailureError(instanceUuid, eventName, failedCommandName, failedResult);
     }
@@ -90,7 +93,7 @@ export class EventExecutor {
       toState = fromState;
     } else {
       const finitaContext = new Map<string, unknown>();
-      finitaContext.set("workflow:eventOutcome", outcome);
+      finitaContext.set('workflow:eventOutcome', outcome);
 
       const statemachine = new Statemachine(subject, compiledWorkflow.process, {
         initialStateName: currentState,

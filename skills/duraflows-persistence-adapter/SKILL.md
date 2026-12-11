@@ -1,6 +1,6 @@
 ---
 name: duraflows-persistence-adapter
-description: "Guides implementation of custom duraflows persistence adapters for Prisma, Drizzle, TypeORM, or other ORMs. Use when implementing WorkflowInstanceStore, WorkflowHistoryStore, or WorkflowTransactionRunner interfaces, or when the user wants to replace @duraflows/pg with a different database library."
+description: 'Guides implementation of custom duraflows persistence adapters for Prisma, Drizzle, TypeORM, or other ORMs. Use when implementing WorkflowInstanceStore, WorkflowHistoryStore, or WorkflowTransactionRunner interfaces, or when the user wants to replace @duraflows/pg with a different database library.'
 ---
 
 # duraflows Persistence Adapter Guide
@@ -32,7 +32,10 @@ interface WorkflowInstanceStore {
   lockByUuid(uuid: string): Promise<WorkflowInstance | null>;
   update(instance: WorkflowInstance): Promise<void>;
   findExpired(limit: number, now: Date): Promise<WorkflowInstance[]>;
-  findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]>; // v6.0.0
+  findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]>; // v6.0.0
   countInstances(options: {
     workflowName: string;
     definitionVersion: number;
@@ -79,7 +82,10 @@ interface WorkflowDefinitionStore {
     contentHash: string;
     definitionJson: WorkflowDefinition;
   }): Promise<StoredWorkflowDefinition>;
-  findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null>;
+  findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null>;
   listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]>; // v7.0.0
 }
 ```
@@ -118,7 +124,7 @@ await prisma.$queryRaw`SELECT * FROM workflow_instances WHERE uuid = ${uuid} FOR
 **Drizzle equivalent:**
 
 ```ts
-await db.select().from(workflowInstances).where(eq(workflowInstances.uuid, uuid)).for("update");
+await db.select().from(workflowInstances).where(eq(workflowInstances.uuid, uuid)).for('update');
 ```
 
 ### update -- Optimistic Concurrency Control
@@ -144,7 +150,7 @@ WHERE uuid = $1 AND version = $9   -- $9 is instance.version - 1
 **Error on mismatch:**
 
 ```ts
-import { WorkflowError } from "@duraflows/core";
+import { WorkflowError } from '@duraflows/core';
 
 if (affectedRows === 0) {
   throw new WorkflowError(
@@ -233,12 +239,12 @@ With an empty array bound to `$3`, `NOT (current_state = ANY('{}'))` evaluates t
 
 ```ts
 let query = db
-  .selectFrom("workflow_instances")
-  .select((eb) => eb.fn.countAll<number>().as("count"))
-  .where("workflow_name", "=", workflowName)
-  .where("definition_version", "=", definitionVersion);
+  .selectFrom('workflow_instances')
+  .select((eb) => eb.fn.countAll<number>().as('count'))
+  .where('workflow_name', '=', workflowName)
+  .where('definition_version', '=', definitionVersion);
 if (excludeStates.length > 0) {
-  query = query.where("current_state", "not in", [...excludeStates]);
+  query = query.where('current_state', 'not in', [...excludeStates]);
 }
 const row = await query.executeTakeFirst();
 return Number(row?.count ?? 0);
@@ -254,7 +260,9 @@ await db
     and(
       eq(workflowInstances.workflowName, workflowName),
       eq(workflowInstances.definitionVersion, definitionVersion),
-      excludeStates.length > 0 ? notInArray(workflowInstances.currentState, excludeStates) : undefined,
+      excludeStates.length > 0
+        ? notInArray(workflowInstances.currentState, excludeStates)
+        : undefined,
     ),
   );
 ```
@@ -294,20 +302,20 @@ if (states !== undefined && states.length === 0) {
   return []; // empty `states` matches nothing
 }
 let query = db
-  .selectFrom("workflow_instances")
-  .select("uuid")
-  .where("workflow_name", "=", workflowName)
-  .where("definition_version", "=", definitionVersion);
+  .selectFrom('workflow_instances')
+  .select('uuid')
+  .where('workflow_name', '=', workflowName)
+  .where('definition_version', '=', definitionVersion);
 if (afterUuid !== undefined) {
-  query = query.where("uuid", ">", afterUuid);
+  query = query.where('uuid', '>', afterUuid);
 }
 if (states !== undefined) {
-  query = query.where("current_state", "in", [...states]);
+  query = query.where('current_state', 'in', [...states]);
 }
 if (excludeStates !== undefined && excludeStates.length > 0) {
-  query = query.where("current_state", "not in", [...excludeStates]);
+  query = query.where('current_state', 'not in', [...excludeStates]);
 }
-const rows = await query.orderBy("uuid").limit(limit).execute();
+const rows = await query.orderBy('uuid').limit(limit).execute();
 return rows.map((row) => row.uuid);
 ```
 
@@ -328,9 +336,9 @@ Back it with the same `workflow_instances_definition_version_idx` recommended fo
 **Pattern (using AsyncLocalStorage; shown with the `pg` driver -- adapt the client calls to yours):**
 
 ```ts
-import { AsyncLocalStorage } from "node:async_hooks";
-import type { Pool, PoolClient } from "pg";
-import { WorkflowError, type WorkflowTransactionRunner } from "@duraflows/core";
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Pool, PoolClient } from 'pg';
+import { WorkflowError, type WorkflowTransactionRunner } from '@duraflows/core';
 
 const storage = new AsyncLocalStorage<{ client: PoolClient; savepoints: number }>();
 
@@ -357,22 +365,23 @@ class MyTransactionRunner implements WorkflowTransactionRunner {
     const client = await this.pool.connect();
     let brokenConnection: Error | undefined;
     try {
-      await client.query("BEGIN");
+      await client.query('BEGIN');
       const result = await storage.run({ client, savepoints: 0 }, callback);
-      const commit = await client.query("COMMIT");
+      const commit = await client.query('COMMIT');
       // A swallowed statement error turns COMMIT into a silent ROLLBACK
-      if (commit.command === "ROLLBACK") {
+      if (commit.command === 'ROLLBACK') {
         throw new WorkflowError(
-          "COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed",
+          'COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed',
         );
       }
       return result;
     } catch (error) {
       try {
-        await client.query("ROLLBACK");
+        await client.query('ROLLBACK');
       } catch (rollbackError) {
         // Never mask the original error; destroy the connection instead of pooling it
-        brokenConnection = rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
+        brokenConnection =
+          rollbackError instanceof Error ? rollbackError : new Error(String(rollbackError));
       }
       throw error;
     } finally {
@@ -426,7 +435,10 @@ const [stored] = await db
   .select()
   .from(workflowDefinitions)
   .where(
-    and(eq(workflowDefinitions.workflowName, record.workflowName), eq(workflowDefinitions.version, record.version)),
+    and(
+      eq(workflowDefinitions.workflowName, record.workflowName),
+      eq(workflowDefinitions.version, record.version),
+    ),
   );
 ```
 
@@ -821,13 +833,13 @@ WorkflowModule.forRootAsync({
 The shipped `runInstanceStoreConformance(label, harness)` from `@duraflows/core/testing` is the canonical contract test. Run it against your adapter and you can rely on the runtime working with it. `@duraflows/pg` and `@duraflows/kysely` both run this in CI.
 
 ```ts
-import { describe } from "vitest";
-import { runInstanceStoreConformance } from "@duraflows/core/testing";
-import { MyInstanceStore } from "../src/my-instance-store.js";
-import { MyTransactionRunner } from "../src/my-transaction-runner.js";
+import { describe } from 'vitest';
+import { runInstanceStoreConformance } from '@duraflows/core/testing';
+import { MyInstanceStore } from '../src/my-instance-store.js';
+import { MyTransactionRunner } from '../src/my-transaction-runner.js';
 
-describe("MyInstanceStore (conformance)", () => {
-  runInstanceStoreConformance("my-adapter", {
+describe('MyInstanceStore (conformance)', () => {
+  runInstanceStoreConformance('my-adapter', {
     setup: async () => {
       // Construct your store + transaction runner against a real database
       // (or an in-memory mock that supports transactions, e.g., pglite for postgres-shaped APIs).
@@ -856,12 +868,12 @@ The suite verifies the persistence contract: `create`/`findByUuid` round-trips (
 If you implement `WorkflowDefinitionStore`, verify it with `runDefinitionStoreConformance(label, harness)`, also from `@duraflows/core/testing`:
 
 ```ts
-import { describe } from "vitest";
-import { runDefinitionStoreConformance } from "@duraflows/core/testing";
-import { MyDefinitionStore } from "../src/my-definition-store.js";
+import { describe } from 'vitest';
+import { runDefinitionStoreConformance } from '@duraflows/core/testing';
+import { MyDefinitionStore } from '../src/my-definition-store.js';
 
-describe("MyDefinitionStore (conformance)", () => {
-  runDefinitionStoreConformance("my-adapter", {
+describe('MyDefinitionStore (conformance)', () => {
+  runDefinitionStoreConformance('my-adapter', {
     setup: async () => {
       const store = new MyDefinitionStore(db);
       return {
@@ -889,11 +901,11 @@ Both reference adapters are worth reading when you build a new one:
 If your adapter exposes adapter-specific behavior (custom indexes, materialized views, multi-schema support), keep targeted unit tests alongside the conformance suite:
 
 ```ts
-describe("MyInstanceStore (custom)", () => {
-  it("uses the configured schema", async () => {
+describe('MyInstanceStore (custom)', () => {
+  it('uses the configured schema', async () => {
     /* ... */
   });
-  it("handles connection-pool exhaustion gracefully", async () => {
+  it('handles connection-pool exhaustion gracefully', async () => {
     /* ... */
   });
 });
@@ -909,7 +921,11 @@ Add optional `idempotencyStore` to `WorkflowPersistenceProvider`; existing adapt
 interface WorkflowIdempotencyStore {
   find(workflowInstanceUuid: string, key: string): Promise<WorkflowIdempotencyRecord | null>;
   reserve(input: WorkflowIdempotencyReservation): Promise<void>;
-  complete(workflowInstanceUuid: string, key: string, result: WorkflowExecutionResult): Promise<void>;
+  complete(
+    workflowInstanceUuid: string,
+    key: string,
+    result: WorkflowExecutionResult,
+  ): Promise<void>;
 }
 ```
 

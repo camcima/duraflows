@@ -3,31 +3,35 @@
  * deliberately broken store, with its cases captured instead of registered, and
  * the case aimed at that defect must fail.
  */
-import { describe, it, expect, vi } from "vitest";
-import { runIdempotencyStoreConformance, runInstanceStoreConformance } from "../../src/testing/index.js";
+import { describe, it, expect, vi } from 'vitest';
+import {
+  runIdempotencyStoreConformance,
+  runInstanceStoreConformance,
+} from '../../src/testing/index.js';
 import type {
   WorkflowExecutionResult,
   WorkflowIdempotencyRecord,
   WorkflowIdempotencyReservation,
   WorkflowIdempotencyStore,
-} from "../../src/index.js";
-import { WorkflowError } from "../../src/errors/index.js";
+} from '../../src/index.js';
+import { WorkflowError } from '../../src/errors/index.js';
 import {
   createInMemoryPersistence,
   InMemoryInstanceStore,
   InMemoryTransactionRunner,
   type SnapshotableStore,
-} from "../helpers/in-memory-persistence.js";
+} from '../helpers/in-memory-persistence.js';
 
 type Case = (ctx: { skip: (note?: string) => never }) => Promise<void>;
 const capture = vi.hoisted(() => ({ cases: null as Map<string, Case> | null }));
 
-vi.mock("vitest", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("vitest")>();
+vi.mock('vitest', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vitest')>();
   return {
     ...actual,
     describe: (name: string, fn: () => void) => (capture.cases ? fn() : actual.describe(name, fn)),
-    it: (name: string, fn: Case) => (capture.cases ? capture.cases.set(name, fn) : actual.it(name, fn as never)),
+    it: (name: string, fn: Case) =>
+      capture.cases ? capture.cases.set(name, fn) : actual.it(name, fn as never),
   };
 });
 
@@ -51,7 +55,7 @@ class KeyOnlyIdempotencyStore implements WorkflowIdempotencyStore, SnapshotableS
   constructor(private readonly isActive: () => boolean) {}
 
   private requireTransaction(): void {
-    if (!this.isActive()) throw new WorkflowError("transaction required");
+    if (!this.isActive()) throw new WorkflowError('transaction required');
   }
 
   async find(_uuid: string, key: string): Promise<WorkflowIdempotencyRecord | null> {
@@ -61,14 +65,15 @@ class KeyOnlyIdempotencyStore implements WorkflowIdempotencyStore, SnapshotableS
 
   async reserve(input: WorkflowIdempotencyReservation): Promise<void> {
     this.requireTransaction();
-    if (this.records.has(input.key)) throw new WorkflowError("reservation exists");
+    if (this.records.has(input.key)) throw new WorkflowError('reservation exists');
     this.records.set(input.key, { ...input, result: null, createdAt: new Date() });
   }
 
   async complete(_uuid: string, key: string, result: WorkflowExecutionResult): Promise<void> {
     this.requireTransaction();
     const record = this.records.get(key);
-    if (!record || record.result !== null) throw new WorkflowError("reservation missing or completed");
+    if (!record || record.result !== null)
+      throw new WorkflowError('reservation missing or completed');
     record.result = structuredClone(result);
   }
 
@@ -81,37 +86,41 @@ class KeyOnlyIdempotencyStore implements WorkflowIdempotencyStore, SnapshotableS
   }
 }
 
-describe("conformance kits catch broken adapters", () => {
-  it("idempotency kit fails an adapter that looks keys up without the instance", async () => {
+describe('conformance kits catch broken adapters', () => {
+  it('idempotency kit fails an adapter that looks keys up without the instance', async () => {
     const cases = collect(() =>
-      runIdempotencyStoreConformance("key-only lookup", {
+      runIdempotencyStoreConformance('key-only lookup', {
         setup: async () => {
           const store = new KeyOnlyIdempotencyStore((): boolean => transactionRunner.isActive());
           const transactionRunner = new InMemoryTransactionRunner([store]);
-          const withInstanceLock = <T>(work: () => Promise<T>) => transactionRunner.runInTransaction(work);
+          const withInstanceLock = <T>(work: () => Promise<T>) =>
+            transactionRunner.runInTransaction(work);
           return {
             store,
             transactionRunner,
-            instanceUuid: "a",
+            instanceUuid: 'a',
             withInstanceLock,
-            secondInstance: { instanceUuid: "b", withInstanceLock },
+            secondInstance: { instanceUuid: 'b', withInstanceLock },
             teardown: async () => {},
           };
         },
       }),
     );
 
-    const scoping = cases.get("scopes keys to their workflow instance (needs setup().secondInstance)");
+    const scoping = cases.get(
+      'scopes keys to their workflow instance (needs setup().secondInstance)',
+    );
     expect(scoping).toBeDefined();
     await expect(scoping!({ skip })).rejects.toThrow();
     // The rest of the kit passes, so the scoping case is what catches the defect.
-    for (const [name, run] of cases) if (run !== scoping) await expect(run({ skip }), name).resolves.toBeUndefined();
+    for (const [name, run] of cases)
+      if (run !== scoping) await expect(run({ skip }), name).resolves.toBeUndefined();
   });
 
-  it("instance-store kit fails an adapter whose lockByUuid and findExpired work outside a transaction", async () => {
+  it('instance-store kit fails an adapter whose lockByUuid and findExpired work outside a transaction', async () => {
     const { transactionRunner } = createInMemoryPersistence();
     const cases = collect(() =>
-      runInstanceStoreConformance("lock-free reads", {
+      runInstanceStoreConformance('lock-free reads', {
         setup: async () => ({
           // Reports "always in a transaction", so it never refuses a lock-free call.
           store: new InMemoryInstanceStore(() => true),
@@ -121,16 +130,17 @@ describe("conformance kits catch broken adapters", () => {
       }),
     );
 
-    const lock = cases.get("lockByUuid and findExpired require an active transaction");
+    const lock = cases.get('lockByUuid and findExpired require an active transaction');
     expect(lock).toBeDefined();
     await expect(lock!({ skip })).rejects.toThrow();
-    for (const [name, run] of cases) if (run !== lock) await expect(run({ skip }), name).resolves.toBeUndefined();
+    for (const [name, run] of cases)
+      if (run !== lock) await expect(run({ skip }), name).resolves.toBeUndefined();
   });
 
-  it("instance-store kit fails an adapter whose findExpired returns fewer due rows than the limit", async () => {
+  it('instance-store kit fails an adapter whose findExpired returns fewer due rows than the limit', async () => {
     const { transactionRunner } = createInMemoryPersistence();
     const cases = collect(() =>
-      runInstanceStoreConformance("off-by-one findExpired limit", {
+      runInstanceStoreConformance('off-by-one findExpired limit', {
         setup: async () => {
           const store = new InMemoryInstanceStore((): boolean => transactionRunner.isActive());
           const findExpired = store.findExpired.bind(store);
@@ -140,9 +150,10 @@ describe("conformance kits catch broken adapters", () => {
       }),
     );
 
-    const limit = cases.get("findExpired respects limit");
+    const limit = cases.get('findExpired respects limit');
     expect(limit).toBeDefined();
     await expect(limit!({ skip })).rejects.toThrow();
-    for (const [name, run] of cases) if (run !== limit) await expect(run({ skip }), name).resolves.toBeUndefined();
+    for (const [name, run] of cases)
+      if (run !== limit) await expect(run({ skip }), name).resolves.toBeUndefined();
   });
 });
