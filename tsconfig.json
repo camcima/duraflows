@@ -1,9 +1,9 @@
 {
   "files": [],
   "references": [
-    { "path": "packages/duraflows-core" },
-    { "path": "packages/duraflows-pg" },
-    { "path": "packages/duraflows-nestjs" },
-    { "path": "packages/duraflows-kysely" }
+    { "path": "packages/duraflows-core/tsconfig.build.json" },
+    { "path": "packages/duraflows-pg/tsconfig.build.json" },
+    { "path": "packages/duraflows-nestjs/tsconfig.build.json" },
+    { "path": "packages/duraflows-kysely/tsconfig.build.json" }
   ]
 }

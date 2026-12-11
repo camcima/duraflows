@@ -1,8 +1,11 @@
 {
-  "extends": "../../tsconfig.base.json",
+  // Governs the package's src and tests: type-aware oxlint reads it, and it resolves
+  // @duraflows/* to source (tsconfig.workspace.json). Emit settings live in tsconfig.build.json.
+  "extends": ["../../tsconfig.base.json", "../../tsconfig.workspace.json"],
   "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src"
+    "composite": false,
+    "noEmit": true,
+    "rootDir": "../.."
   },
-  "include": ["src"]
+  "include": ["src", "tests"]
 }
