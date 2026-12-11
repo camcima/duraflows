@@ -51,7 +51,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
-    "@camcima/finita": "^4.3.0"
+    "@camcima/finita": "^5.0.0"
   },
   "peerDependencies": {
     "vitest": "^4.0.0 || ^5.0.0"
