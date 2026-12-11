@@ -5,7 +5,10 @@
   "compilerOptions": {
     "composite": false,
     "noEmit": true,
-    "rootDir": "../.."
+    "rootDir": "../..",
+    // @duraflows/nestjs compiles with legacy decorators; the other packages use none.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": ["src", "tests"]
 }

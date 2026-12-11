@@ -10,7 +10,7 @@
   "ignorePatterns": [
     // Example workflows shipped with the duraflows-builder skill. They are copy-and-adapt
     // snippets for consumers of the published packages, outside every tsconfig, with
-    // deliberately unused placeholders; ESLint never linted them either.
+    // deliberately unused placeholders; the lint script never linted them.
     "skills/*/assets/**"
   ],
   "overrides": [

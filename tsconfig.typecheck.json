@@ -17,7 +17,10 @@
     "declarationMap": false,
     "sourceMap": false,
     "noEmit": true,
-    "rootDir": "."
+    "rootDir": ".",
+    // @duraflows/nestjs compiles with legacy decorators; the other packages use none.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
   "include": ["packages/*/src", "packages/*/tests", "vitest.config.ts"]
 }
