@@ -1,0 +1,39 @@
+packages/duraflows-core/tsconfig.build.json
+  s_3ba5b4e6c24bc7::t_52227f9808e544 1-12
+packages/duraflows-core/tsconfig.json
+  s_3ba5b4e6c24bc7::t_7d5d7fb7a729f0 2-4,6-8,10
+packages/duraflows-kysely/tsconfig.build.json
+  s_3ba5b4e6c24bc7::t_21091059b40ca8 1-13
+packages/duraflows-kysely/tsconfig.json
+  s_3ba5b4e6c24bc7::t_fe10345a29ffad 2-4,6-8,10
+packages/duraflows-nestjs/tsconfig.build.json
+  s_3ba5b4e6c24bc7::t_2b341de0d6adf4 1-13
+packages/duraflows-nestjs/tsconfig.json
+  s_3ba5b4e6c24bc7::t_ba09fbf9cdb5f5 2-4,6-8,10
+packages/duraflows-pg/tsconfig.build.json
+  s_3ba5b4e6c24bc7::t_9694b8facc3c28 1-13
+packages/duraflows-pg/tsconfig.json
+  s_3ba5b4e6c24bc7::t_46e3901d297412 2-4,6-8,10
+tsconfig.json
+  s_3ba5b4e6c24bc7::t_bb85390195e697 4-7
+tsconfig.typecheck.json
+  s_3ba5b4e6c24bc7::t_af79570dbbee27 8,12,20
+tsconfig.workspace.json
+  s_3ba5b4e6c24bc7::t_07b8c363a3561f 1-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82878389169977fd6ecea9797338652b6a905933",
+  "prompts": {},
+  "sessions": {
+    "s_3ba5b4e6c24bc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "026b10e8-86f9-483c-a437-b1eb201e8c28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
