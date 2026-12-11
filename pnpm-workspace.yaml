@@ -69,5 +69,6 @@ overrides:
   # minimatch ~10.2.4, and no fixed 10.x exists (fixed in 11.0.1 / 11.0.8). Stryker
   # uses minimatch() and Minimatch's match() (also partial), negate and hasMagic(),
   # all kept in 11.x; `stryker run --dryRunOnly` selects the same 59 of 179 files as
-  # with 10.2.6. Local mutation testing only.
+  # with 10.2.6. Local mutation testing only. If `stryker run` misbehaves, drop this
+  # override and add a dated `[[IgnoredVulns]]` for the two GHSAs.
   "@stryker-mutator/core>minimatch": 11.0.10

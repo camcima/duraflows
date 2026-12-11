@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Packed-tarball verification: packs every publishable package, installs the
-// tarballs into a scratch consumer, require()/import()s each export subpath,
-// then runs publint and attw. Node built-ins only. Errors go to stderr, exit 1.
+// tarballs into a scratch consumer, checks that workspace siblings resolve to
+// the packed tarballs, require()/import()s each export subpath, then runs
+// publint and attw. Node built-ins only. Errors go to stderr, exit 1.
 //
 // Usage: node scripts/verify-pack.mjs [--attw-profile strict|node16|esm-only]
 //                                     [--skip-attw] [--with <pkg>]...
@@ -153,6 +154,40 @@ function checkPackage(pkgInfo, consumer, tool) {
   return failures;
 }
 
+/**
+ * In a multi-package repo, each package must see the packed tarball of every
+ * sibling it depends on. A range the packed sibling does not satisfy would make
+ * npm fetch another copy from the registry, and the import checks would then
+ * pass against code that is not being released.
+ */
+function checkSiblings(pkgs, consumer) {
+  const packed = new Map(pkgs.map((p) => [p.name, p.version]));
+  const readVersion = (file) => {
+    try {
+      return JSON.parse(readFileSync(file, "utf8")).version;
+    } catch {
+      return undefined;
+    }
+  };
+  const failures = [];
+  for (const pkg of pkgs) {
+    const base = join(consumer, "node_modules", pkg.name);
+    const manifest = JSON.parse(readFileSync(join(base, "package.json"), "utf8"));
+    const deps = { ...manifest.peerDependencies, ...manifest.optionalDependencies, ...manifest.dependencies };
+    for (const sib of Object.keys(deps).filter((d) => packed.has(d))) {
+      const version =
+        readVersion(join(base, "node_modules", sib, "package.json")) ??
+        readVersion(join(consumer, "node_modules", sib, "package.json"));
+      if (version === packed.get(sib)) {
+        process.stdout.write(`${pkg.name} -> ${sib}@${version} (packed)\n`);
+      } else {
+        failures.push(`${pkg.name} resolves ${sib}@${version ?? "nothing"}, not the packed ${sib}@${packed.get(sib)}`);
+      }
+    }
+  }
+  return failures;
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const pkgs = await listPublishable(cwd);
@@ -189,15 +224,18 @@ async function main() {
     if (install.status !== 0) throw new Error(`npm install of packed tarballs failed\n${output(install)}`);
 
     if (opts.with.length > 0) process.stdout.write(`consumer installed with: ${opts.with.join(", ")}\n`);
-    const failures = pkgs.flatMap((pkg) => {
-      try {
-        return checkPackage(pkg, consumer, opts);
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        process.stdout.write(`== ${pkg.name}@${pkg.version}\n  ERROR ${message}\n`);
-        return [`${pkg.name}: ${message}`];
-      }
-    });
+    const failures = checkSiblings(pkgs, consumer);
+    failures.push(
+      ...pkgs.flatMap((pkg) => {
+        try {
+          return checkPackage(pkg, consumer, opts);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          process.stdout.write(`== ${pkg.name}@${pkg.version}\n  ERROR ${message}\n`);
+          return [`${pkg.name}: ${message}`];
+        }
+      }),
+    );
     if (failures.length > 0) {
       process.stderr.write(`verify-pack: ${failures.length} check(s) failed:\n`);
       for (const f of failures) process.stderr.write(`  - ${f}\n`);
