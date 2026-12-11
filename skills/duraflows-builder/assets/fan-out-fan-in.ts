@@ -24,42 +24,47 @@
  * history but the pipeline still reaches `completed`.
  */
 
-import type { WorkflowDefinition, WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type {
+  WorkflowDefinition,
+  WorkflowCommand,
+  CommandResult,
+  WorkflowExecutionContext,
+} from '@duraflows/core';
 
 // ---------------------------------------------------------------------------
 // 1. Workflow Definition
 // ---------------------------------------------------------------------------
 
 export const enrichmentPipelineWorkflow: WorkflowDefinition = {
-  name: "enrichment-pipeline",
-  initialState: "pending",
+  name: 'enrichment-pipeline',
+  initialState: 'pending',
   states: {
     pending: {
-      context: { status: "pending", pipelineStage: null },
+      context: { status: 'pending', pipelineStage: null },
       events: {
         Submit: {
-          targetState: "enriching",
+          targetState: 'enriching',
         },
       },
     },
 
     // Gateway: auto-enrich on entry
     enriching: {
-      context: { pipelineStage: "enriching" },
+      context: { pipelineStage: 'enriching' },
       onEnter: {
-        targetState: "validating",
-        errorState: "enrich_failed",
-        commands: [{ name: "enrichFromSourceA" }, { name: "enrichFromSourceB" }],
+        targetState: 'validating',
+        errorState: 'enrich_failed',
+        commands: [{ name: 'enrichFromSourceA' }, { name: 'enrichFromSourceB' }],
       },
     },
 
     // Gateway: auto-validate on entry (chained from enriching)
     validating: {
-      context: { pipelineStage: "validating" },
+      context: { pipelineStage: 'validating' },
       onEnter: {
-        targetState: "notifying",
-        errorState: "validation_failed",
-        commands: [{ name: "validateEnrichedData" }],
+        targetState: 'notifying',
+        errorState: 'validation_failed',
+        commands: [{ name: 'validateEnrichedData' }],
       },
     },
 
@@ -68,37 +73,37 @@ export const enrichmentPipelineWorkflow: WorkflowDefinition = {
     // failure no longer blocks the pipeline from reaching `completed`. The
     // legacy `notification_failed` state is removed below.
     notifying: {
-      context: { pipelineStage: "notifying" },
+      context: { pipelineStage: 'notifying' },
       onEnter: {
-        targetState: "completed",
-        commands: [{ name: "sendCompletionNotification" }],
+        targetState: 'completed',
+        commands: [{ name: 'sendCompletionNotification' }],
       },
     },
 
     completed: {
-      context: { status: "completed", pipelineStage: "done" },
+      context: { status: 'completed', pipelineStage: 'done' },
       // terminal state
     },
 
     // Error states with retry capability
     enrich_failed: {
-      context: { status: "enrich_failed" },
+      context: { status: 'enrich_failed' },
       events: {
         Retry: {
-          targetState: "enriching", // re-enter the onEnter chain
+          targetState: 'enriching', // re-enter the onEnter chain
         },
       },
     },
 
     validation_failed: {
-      context: { status: "validation_failed" },
+      context: { status: 'validation_failed' },
       events: {
         Retry: {
-          targetState: "validating",
+          targetState: 'validating',
         },
         // Could also skip validation:
         ForceComplete: {
-          targetState: "notifying",
+          targetState: 'notifying',
         },
       },
     },
@@ -126,10 +131,10 @@ export class EnrichFromSourceACommand implements WorkflowCommand {
       // const data = await sourceAClient.enrich(recordId);
       // ctx.context.sourceAData = data;
       ctx.context.sourceAEnrichedAt = ctx.now.toISOString();
-      return { ok: true, code: "SOURCE_A_ENRICHED" };
+      return { ok: true, code: 'SOURCE_A_ENRICHED' };
     } catch (err) {
-      console.error("enrichFromSourceA failed", { recordId, err });
-      return { ok: false, code: "SOURCE_A_FAILED", message: "Source A enrichment failed" };
+      console.error('enrichFromSourceA failed', { recordId, err });
+      return { ok: false, code: 'SOURCE_A_FAILED', message: 'Source A enrichment failed' };
     }
   }
 }
@@ -142,10 +147,10 @@ export class EnrichFromSourceBCommand implements WorkflowCommand {
       // const data = await sourceBClient.enrich(recordId);
       // ctx.context.sourceBData = data;
       ctx.context.sourceBEnrichedAt = ctx.now.toISOString();
-      return { ok: true, code: "SOURCE_B_ENRICHED" };
+      return { ok: true, code: 'SOURCE_B_ENRICHED' };
     } catch (err) {
-      console.error("enrichFromSourceB failed", { recordId, err });
-      return { ok: false, code: "SOURCE_B_FAILED", message: "Source B enrichment failed" };
+      console.error('enrichFromSourceB failed', { recordId, err });
+      return { ok: false, code: 'SOURCE_B_FAILED', message: 'Source B enrichment failed' };
     }
   }
 }
@@ -157,11 +162,11 @@ export class ValidateEnrichedDataCommand implements WorkflowCommand {
     const hasSourceB = !!ctx.context.sourceBEnrichedAt;
 
     if (!hasSourceA || !hasSourceB) {
-      return { ok: false, code: "INCOMPLETE_ENRICHMENT", message: "Missing enrichment data" };
+      return { ok: false, code: 'INCOMPLETE_ENRICHMENT', message: 'Missing enrichment data' };
     }
 
     ctx.context.validatedAt = ctx.now.toISOString();
-    return { ok: true, code: "VALIDATION_PASSED" };
+    return { ok: true, code: 'VALIDATION_PASSED' };
   }
 }
 
@@ -179,7 +184,7 @@ export class SendCompletionNotificationCommand implements WorkflowCommand {
     // Let the call throw or return ok:false naturally — the runtime captures it.
     // await notificationService.send({ recordId, status: "enrichment_complete" });
     ctx.context.notifiedAt = ctx.now.toISOString();
-    return { ok: true, code: "NOTIFIED" };
+    return { ok: true, code: 'NOTIFIED' };
   }
 }
 

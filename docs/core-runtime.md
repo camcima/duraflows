@@ -9,7 +9,7 @@ The `@duraflows/core` package provides the framework-agnostic workflow runtime, 
 The main entry point for all workflow operations.
 
 ```ts
-import { WorkflowRuntime } from "@duraflows/core";
+import { WorkflowRuntime } from '@duraflows/core';
 ```
 
 ### Constructor
@@ -138,8 +138,8 @@ First, `context`, `metadata` or `triggerMetadata` that PostgreSQL `jsonb` cannot
 
 ```ts
 const instance = await runtime.createInstance({
-  workflowName: "order",
-  metadata: { orderId: "ORD-123", customerId: "CUST-456" },
+  workflowName: 'order',
+  metadata: { orderId: 'ORD-123', customerId: 'CUST-456' },
 });
 
 console.log(instance.uuid); // "a1b2c3d4-..."
@@ -186,7 +186,7 @@ First, before any store call, an invalid idempotency key or fingerprint, a NUL c
 
 ```ts
 interface WorkflowExecutionResult {
-  outcome: "success" | "failure" | "guard-rejected";
+  outcome: 'success' | 'failure' | 'guard-rejected';
   fromState: string;
   toState: string;
   commandResults: CommandResult[];
@@ -215,7 +215,7 @@ outcome = eventResult.outcome === "failure" || onEnterChain.outcome === "failure
 ```ts
 const result = await runtime.triggerEvent({
   workflowInstanceUuid: instance.uuid,
-  eventName: "Export",
+  eventName: 'Export',
   subject: orderEntity,
 });
 
@@ -263,11 +263,11 @@ A history row is appended (with `outcome = "guard-rejected"` and `rejectedBy` se
 Register guards via the `guardRegistry` option:
 
 ```ts
-import { InMemoryGuardRegistry, WorkflowRuntime } from "@duraflows/core";
+import { InMemoryGuardRegistry, WorkflowRuntime } from '@duraflows/core';
 
 const guardRegistry = new InMemoryGuardRegistry();
-guardRegistry.register("submitterIsVerified", {
-  name: "submitterIsVerified",
+guardRegistry.register('submitterIsVerified', {
+  name: 'submitterIsVerified',
   evaluate: (subject, ctx) => ctx.context.submitterVerified === true,
 });
 
@@ -345,10 +345,12 @@ The `error` text in `failed` and `parked` is the same string recorded as `timeou
 const result = await runtime.processExpiredWorkflows({ limit: 50 });
 console.log(`Processed ${result.processed}, guard-rejected ${result.rejected}`);
 if (result.businessFailed.length > 0) {
-  console.warn(`Business errors: ${result.businessFailed.map((f) => `${f.uuid} → ${f.finalState}`).join(", ")}`);
+  console.warn(
+    `Business errors: ${result.businessFailed.map((f) => `${f.uuid} → ${f.finalState}`).join(', ')}`,
+  );
 }
 if (result.failed.length > 0) {
-  console.warn(`Infrastructure failures: ${result.failed.map((f) => f.uuid).join(", ")}`);
+  console.warn(`Infrastructure failures: ${result.failed.map((f) => f.uuid).join(', ')}`);
 }
 ```
 
@@ -371,7 +373,7 @@ Any successful transition clears `timeoutRetry`, including a manual `triggerEven
 
 ```ts
 // Operators: list parked instances, fix the cause, then re-arm them.
-const parked = await runtime.findParkedTimeouts({ workflowName: "order", limit: 50 });
+const parked = await runtime.findParkedTimeouts({ workflowName: 'order', limit: 50 });
 for (const instance of parked) {
   console.warn(instance.uuid, instance.timeoutRetry?.attempts, instance.timeoutRetry?.lastError);
 }
@@ -429,7 +431,7 @@ async getInstance(uuid: string): Promise<WorkflowInstance | null>
 **Example:**
 
 ```ts
-const instance = await runtime.getInstance("a1b2c3d4-...");
+const instance = await runtime.getInstance('a1b2c3d4-...');
 if (instance) {
   console.log(instance.currentState); // "exportable"
   console.log(instance.context); // { paymentStatus: "paid" }
@@ -460,7 +462,9 @@ async getHistory(
 ```ts
 const history = await runtime.getHistory(instance.uuid, { limit: 50 });
 for (const record of history) {
-  console.log(`${record.fromState} → ${record.toState} via ${record.eventName} at ${record.createdAt}`);
+  console.log(
+    `${record.fromState} → ${record.toState} via ${record.eventName} at ${record.createdAt}`,
+  );
 }
 ```
 
@@ -499,7 +503,7 @@ A plain read: it does not call `initialize()`, so it can be used before or indep
 **Example:**
 
 ```ts
-const versions = await runtime.listDefinitionVersions("order");
+const versions = await runtime.listDefinitionVersions('order');
 // [{ version: 1, contentHash: "...", registeredAt: ..., activeInstances: 0 }, ...]
 const drained = versions.filter((v) => v.version < 2 && v.activeInstances === 0);
 ```
@@ -626,7 +630,7 @@ A lightweight proxy that binds a workflow instance UUID and delegates all operat
 The handle is the recommended way to interact with an existing workflow instance. It eliminates UUID repetition and provides a discoverable API.
 
 ```ts
-import { WorkflowHandle } from "@duraflows/core";
+import { WorkflowHandle } from '@duraflows/core';
 ```
 
 **Key properties:**
@@ -656,8 +660,8 @@ import { WorkflowHandle } from "@duraflows/core";
 ```ts
 // Create an instance, then get a handle
 const instance = await runtime.createInstance({
-  workflowName: "order",
-  metadata: { orderId: "ORD-123" },
+  workflowName: 'order',
+  metadata: { orderId: 'ORD-123' },
 });
 const handle = runtime.getHandle(instance.uuid);
 
@@ -670,9 +674,9 @@ const events = await handle.getAvailableEvents();
 console.log(events.map((e) => e.eventName)); // ["PaymentReceived", "Cancel"]
 
 // Trigger an event
-const result = await handle.triggerEvent("PaymentReceived", {
+const result = await handle.triggerEvent('PaymentReceived', {
   subject: orderEntity,
-  triggerMetadata: { source: "webhook" },
+  triggerMetadata: { source: 'webhook' },
 });
 console.log(result.toState); // "exportable"
 
@@ -685,7 +689,7 @@ const history = await handle.getHistory({ limit: 10 });
 Validates a workflow definition for structural correctness.
 
 ```ts
-import { WorkflowValidator } from "@duraflows/core";
+import { WorkflowValidator } from '@duraflows/core';
 
 const validator = new WorkflowValidator();
 const result = validator.validate(definition);
@@ -728,7 +732,7 @@ interface ValidationError {
 Compiles a `WorkflowDefinition` into a finita `Process` with `CallbackCondition` guards.
 
 ```ts
-import { WorkflowCompiler } from "@duraflows/core";
+import { WorkflowCompiler } from '@duraflows/core';
 
 const compiler = new WorkflowCompiler();
 const compiled = compiler.compile(definition);
@@ -763,7 +767,7 @@ interface CompiledWorkflow {
 Executes commands sequentially with a fail-fast policy.
 
 ```ts
-import { CommandExecutor } from "@duraflows/core";
+import { CommandExecutor } from '@duraflows/core';
 
 const executor = new CommandExecutor(commandRegistry);
 const result = await executor.execute(commands, subject, context);
@@ -800,7 +804,7 @@ async execute(
 
 ```ts
 interface CommandExecutionResult {
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
 }
 ```
@@ -810,10 +814,17 @@ interface CommandExecutionResult {
 Processes onEnter auto-transition chains. Given a starting state, it checks for `onEnter` definitions and follows the chain until reaching a state without `onEnter` (or hitting the depth limit).
 
 ```ts
-import { OnEnterExecutor } from "@duraflows/core";
+import { OnEnterExecutor } from '@duraflows/core';
 
 const executor = new OnEnterExecutor(commandExecutor);
-const result = await executor.executeChain(definition, startingState, instanceUuid, subject, context, maxDepth);
+const result = await executor.executeChain(
+  definition,
+  startingState,
+  instanceUuid,
+  subject,
+  context,
+  maxDepth,
+);
 ```
 
 ### Constructor
@@ -850,7 +861,7 @@ The `context` object is shared by reference -- command mutations accumulate acro
 ```ts
 interface OnEnterChainResult {
   finalState: string;
-  outcome: "success" | "failure"; // "failure" if ANY hop routed to errorState, else "success"
+  outcome: 'success' | 'failure'; // "failure" if ANY hop routed to errorState, else "success"
   hops: OnEnterHopResult[];
 }
 
@@ -858,7 +869,7 @@ interface OnEnterHopResult {
   fromState: string;
   toState: string;
   transitionUuid: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
 }
 ```
@@ -870,10 +881,17 @@ interface OnEnterHopResult {
 Orchestrates the full event lifecycle: validation, command execution, and finita state transition.
 
 ```ts
-import { EventExecutor } from "@duraflows/core";
+import { EventExecutor } from '@duraflows/core';
 
 const eventExecutor = new EventExecutor(commandExecutor);
-const result = await eventExecutor.execute(compiled, currentState, eventName, instanceUuid, subject, context);
+const result = await eventExecutor.execute(
+  compiled,
+  currentState,
+  eventName,
+  instanceUuid,
+  subject,
+  context,
+);
 ```
 
 ### Constructor
@@ -909,7 +927,7 @@ async execute(
 
 ```ts
 interface EventExecutionResult {
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   fromState: string;
   toState: string;
   commandResults: CommandResult[];
@@ -921,7 +939,7 @@ interface EventExecutionResult {
 Computes timeout deadlines and finds timeout event names.
 
 ```ts
-import { TimeoutResolver } from "@duraflows/core";
+import { TimeoutResolver } from '@duraflows/core';
 
 const resolver = new TimeoutResolver();
 ```
@@ -954,7 +972,7 @@ Returns the name of the event that has a `timeout` definition on the given state
 Generates a [Mermaid](https://mermaid.js.org/) flowchart diagram from a workflow definition. The output visualizes states, events, error paths, timeouts, onEnter auto-transitions, and optionally command names.
 
 ```ts
-import { toMermaidDiagram } from "@duraflows/core";
+import { toMermaidDiagram } from '@duraflows/core';
 ```
 
 ### Signature
@@ -990,7 +1008,7 @@ const diagram = toMermaidDiagram(orderWorkflow);
 const detailed = toMermaidDiagram(orderWorkflow, { showCommands: true });
 
 // Left-to-right layout
-const horizontal = toMermaidDiagram(orderWorkflow, { direction: "LR" });
+const horizontal = toMermaidDiagram(orderWorkflow, { direction: 'LR' });
 ```
 
 The returned string is valid Mermaid `flowchart` syntax. Paste it into any Mermaid-compatible renderer (GitHub markdown, mermaid.live, Docusaurus, etc.).
@@ -1004,7 +1022,10 @@ Command handlers implement this interface:
 ```ts
 interface WorkflowCommand<TSubject = unknown> {
   readonly bestEffort?: boolean;
-  execute(subject: TSubject, context: WorkflowExecutionContext): Promise<CommandResult> | CommandResult;
+  execute(
+    subject: TSubject,
+    context: WorkflowExecutionContext,
+  ): Promise<CommandResult> | CommandResult;
 }
 ```
 
@@ -1030,10 +1051,10 @@ class EmitMetricsCommand implements WorkflowCommand {
 
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     try {
-      await metrics.increment("transition", { to: ctx.toState });
+      await metrics.increment('transition', { to: ctx.toState });
       return { ok: true };
     } catch (error) {
-      return { ok: false, code: "METRICS_DOWN", error };
+      return { ok: false, code: 'METRICS_DOWN', error };
     }
   }
 }
@@ -1112,7 +1133,7 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
 
       return {
         ok: true,
-        code: "CHARGED",
+        code: 'CHARGED',
         metadata: { chargeId: charge.id },
       };
     } catch (err) {
@@ -1123,11 +1144,11 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
       // CommandResult is stored in history and the optional NestJS REST controllers
       // return it verbatim: log the raw error server-side and return a fixed code
       // and a non-sensitive message instead of err.message or the error object.
-      console.error("chargePayment failed", { customerId, err });
+      console.error('chargePayment failed', { customerId, err });
       return {
         ok: false,
-        code: "PAYMENT_FAILED",
-        message: "Payment charge failed",
+        code: 'PAYMENT_FAILED',
+        message: 'Payment charge failed',
       };
     }
   }
@@ -1151,7 +1172,7 @@ interface WorkflowDefinitionRegistry {
 **InMemoryDefinitionRegistry** is the built-in implementation. It accepts an optional `WorkflowValidator` and `WorkflowCompiler` as constructor dependencies. When provided, `register()` validates and pre-compiles the definition eagerly -- so invalid definitions fail at startup, not at runtime. You can also pass `validationOptions` (e.g., `knownCommandNames`) to enable command name cross-validation.
 
 ```ts
-import { InMemoryDefinitionRegistry, WorkflowValidator, WorkflowCompiler } from "@duraflows/core";
+import { InMemoryDefinitionRegistry, WorkflowValidator, WorkflowCompiler } from '@duraflows/core';
 
 const registry = new InMemoryDefinitionRegistry({
   validator: new WorkflowValidator(),
@@ -1164,8 +1185,8 @@ const registry = new InMemoryDefinitionRegistry({
 registry.register(orderWorkflow); // validates + compiles immediately
 registry.register(ticketWorkflow);
 
-const def = registry.get("order"); // returns the definition
-registry.has("order"); // true
+const def = registry.get('order'); // returns the definition
+registry.has('order'); // true
 registry.getAll(); // [orderWorkflow, ticketWorkflow]
 ```
 
@@ -1185,14 +1206,14 @@ interface WorkflowCommandRegistry {
 **InMemoryCommandRegistry** is the built-in implementation. Throws `WorkflowError` on duplicate registration or unknown lookup.
 
 ```ts
-import { InMemoryCommandRegistry } from "@duraflows/core";
+import { InMemoryCommandRegistry } from '@duraflows/core';
 
 const registry = new InMemoryCommandRegistry();
 // register() is on the concrete class, not the interface
-registry.register("chargePayment", new ChargePaymentCommand(gateway));
-registry.register("sendEmail", new SendEmailCommand(mailer));
+registry.register('chargePayment', new ChargePaymentCommand(gateway));
+registry.register('sendEmail', new SendEmailCommand(mailer));
 
-const cmd = registry.get("chargePayment"); // returns the command instance
+const cmd = registry.get('chargePayment'); // returns the command instance
 ```
 
 ## WorkflowClock
@@ -1206,7 +1227,7 @@ interface WorkflowClock {
 The clock is used for all timestamps (creation, transitions, timeout deadlines). Inject a custom clock for deterministic testing:
 
 ```ts
-let currentTime = new Date("2025-01-01T00:00:00Z");
+let currentTime = new Date('2025-01-01T00:00:00Z');
 
 const testClock: WorkflowClock = {
   now: () => currentTime,
@@ -1218,7 +1239,7 @@ const runtime = new WorkflowRuntime({
 });
 
 // Advance time for testing
-currentTime = new Date("2025-01-15T00:00:00Z");
+currentTime = new Date('2025-01-15T00:00:00Z');
 ```
 
 ## Observers
@@ -1256,7 +1277,7 @@ Pass observers at construction time via `WorkflowRuntimeOptions.observers`, or r
 
 ```ts
 const auditObserver: WorkflowObserver = {
-  name: "audit-trail",
+  name: 'audit-trail',
   onEnter: async (event) => {
     await auditLog.record({
       instance: event.instanceUuid,

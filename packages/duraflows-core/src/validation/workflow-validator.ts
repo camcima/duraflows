@@ -3,10 +3,10 @@ import type {
   WorkflowEventDefinition,
   WorkflowOnEnterDefinition,
   WorkflowTimeoutDefinition,
-} from "../types/definition.js";
-import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS, timeoutDurationMs } from "../util/duration.js";
+} from '../types/definition.js';
+import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS, timeoutDurationMs } from '../util/duration.js';
 
-export { MAX_TIMEOUT_MS } from "../util/duration.js";
+export { MAX_TIMEOUT_MS } from '../util/duration.js';
 
 export interface ValidationError {
   path: string;
@@ -35,7 +35,7 @@ function hasState(definition: WorkflowDefinition, name: string): boolean {
 
 /** A plain object: not `null`, not an array, not a primitive. */
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -49,26 +49,30 @@ export class WorkflowValidator {
     const warnings: ValidationError[] = [];
 
     if (!isRecord(definition)) {
-      return { valid: false, errors: [{ path: "", message: "Workflow definition must be an object" }], warnings };
+      return {
+        valid: false,
+        errors: [{ path: '', message: 'Workflow definition must be an object' }],
+        warnings,
+      };
     }
 
-    if (typeof definition.name !== "string" || definition.name.trim() === "") {
-      errors.push({ path: "name", message: "Workflow name must be a non-empty string" });
+    if (typeof definition.name !== 'string' || definition.name.trim() === '') {
+      errors.push({ path: 'name', message: 'Workflow name must be a non-empty string' });
     }
 
     if (!isRecord(definition.states)) {
-      errors.push({ path: "states", message: "states must be an object" });
+      errors.push({ path: 'states', message: 'states must be an object' });
       return { valid: false, errors, warnings };
     }
 
     const stateNames = Object.keys(definition.states);
     if (stateNames.length === 0) {
-      errors.push({ path: "states", message: "Workflow must have at least one state" });
+      errors.push({ path: 'states', message: 'Workflow must have at least one state' });
     }
 
     if (!hasState(definition, definition.initialState)) {
       errors.push({
-        path: "initialState",
+        path: 'initialState',
         message: `Initial state "${definition.initialState}" does not exist in states`,
       });
     }
@@ -77,13 +81,13 @@ export class WorkflowValidator {
       const state: unknown = definition.states[stateName];
       const statePath = `states.${stateName}`;
       if (!isRecord(state)) {
-        errors.push({ path: statePath, message: "State definition must be an object" });
+        errors.push({ path: statePath, message: 'State definition must be an object' });
         continue;
       }
 
       // Validate onEnter
       if (state.onEnter != null && !isRecord(state.onEnter)) {
-        errors.push({ path: `${statePath}.onEnter`, message: "onEnter must be an object" });
+        errors.push({ path: `${statePath}.onEnter`, message: 'onEnter must be an object' });
       } else if (state.onEnter) {
         const onEnter = state.onEnter as WorkflowOnEnterDefinition;
         const onEnterPath = `${statePath}.onEnter`;
@@ -107,7 +111,7 @@ export class WorkflowValidator {
 
       if (state.events == null) continue;
       if (!isRecord(state.events)) {
-        errors.push({ path: `${statePath}.events`, message: "events must be an object" });
+        errors.push({ path: `${statePath}.events`, message: 'events must be an object' });
         continue;
       }
 
@@ -120,22 +124,26 @@ export class WorkflowValidator {
 
         // Reserved for system events (e.g. the "$migrated" history rows of the
         // planned migration API), so user events can never collide with them.
-        if (eventName.startsWith("$")) {
+        if (eventName.startsWith('$')) {
           errors.push({ path: eventPath, message: 'Event names starting with "$" are reserved' });
         }
 
         if (!isRecord(rawEvent)) {
-          errors.push({ path: eventPath, message: "Event definition must be an object" });
+          errors.push({ path: eventPath, message: 'Event definition must be an object' });
           continue;
         }
         const event = rawEvent as WorkflowEventDefinition;
 
         // An event must do something: transition state, route on error, or run commands.
         // A completely empty event is a declarative no-op and is rejected.
-        if (!event.targetState && !event.errorState && (!event.commands || event.commands.length === 0)) {
+        if (
+          !event.targetState &&
+          !event.errorState &&
+          (!event.commands || event.commands.length === 0)
+        ) {
           errors.push({
             path: eventPath,
-            message: "Event must define at least one of: targetState, errorState, or commands",
+            message: 'Event must define at least one of: targetState, errorState, or commands',
           });
         }
 
@@ -174,7 +182,7 @@ export class WorkflowValidator {
       if (timeoutCount > 1) {
         errors.push({
           path: statePath,
-          message: "At most one event per state may define a timeout",
+          message: 'At most one event per state may define a timeout',
         });
       }
     }
@@ -191,12 +199,17 @@ export class WorkflowValidator {
         const state: unknown = definition.states[current];
         if (!isRecord(state)) continue;
         const targets: unknown[] = [];
-        if (isRecord(state.onEnter)) targets.push(state.onEnter.targetState, state.onEnter.errorState);
+        if (isRecord(state.onEnter))
+          targets.push(state.onEnter.targetState, state.onEnter.errorState);
         for (const event of Object.values(isRecord(state.events) ? state.events : {})) {
           if (isRecord(event)) targets.push(event.targetState, event.errorState);
         }
         for (const target of targets) {
-          if (typeof target === "string" && hasState(definition, target) && !reachable.has(target)) {
+          if (
+            typeof target === 'string' &&
+            hasState(definition, target) &&
+            !reachable.has(target)
+          ) {
             reachable.add(target);
             queue.push(target);
           }
@@ -224,19 +237,19 @@ export class WorkflowValidator {
   ): void {
     if (commands == null) return;
     if (!Array.isArray(commands)) {
-      errors.push({ path, message: "commands must be an array" });
+      errors.push({ path, message: 'commands must be an array' });
       return;
     }
     for (let i = 0; i < commands.length; i++) {
       const cmdRef: unknown = commands[i];
       if (!isRecord(cmdRef)) {
-        errors.push({ path: `${path}[${i}]`, message: "Command reference must be an object" });
+        errors.push({ path: `${path}[${i}]`, message: 'Command reference must be an object' });
         continue;
       }
-      if (cmdRef.transactional !== undefined && typeof cmdRef.transactional !== "boolean")
+      if (cmdRef.transactional !== undefined && typeof cmdRef.transactional !== 'boolean')
         errors.push({
           path: `${path}[${i}].transactional`,
-          message: "transactional must be a boolean",
+          message: 'transactional must be a boolean',
         });
       if (options?.knownCommandNames && !options.knownCommandNames.has(cmdRef.name as string)) {
         errors.push({
@@ -253,8 +266,8 @@ export class WorkflowValidator {
     for (const [stateName, state] of Object.entries(definition.states as Record<string, unknown>)) {
       if (!isRecord(state) || !isRecord(state.onEnter)) continue;
       const targets: string[] = [];
-      if (typeof state.onEnter.targetState === "string") targets.push(state.onEnter.targetState);
-      if (typeof state.onEnter.errorState === "string") targets.push(state.onEnter.errorState);
+      if (typeof state.onEnter.targetState === 'string') targets.push(state.onEnter.targetState);
+      if (typeof state.onEnter.errorState === 'string') targets.push(state.onEnter.errorState);
       if (targets.length > 0) edges.set(stateName, targets);
     }
 
@@ -290,8 +303,8 @@ export class WorkflowValidator {
       const cycle = dfs(startNode, []);
       if (cycle) {
         errors.push({
-          path: "states",
-          message: `Cycle detected in onEnter chain: ${cycle.join(" -> ")}`,
+          path: 'states',
+          message: `Cycle detected in onEnter chain: ${cycle.join(' -> ')}`,
         });
         return; // Report first cycle only
       }
@@ -299,16 +312,16 @@ export class WorkflowValidator {
   }
 
   private validateTimeout(timeout: unknown, path: string): ValidationError[] {
-    if (!isRecord(timeout)) return [{ path, message: "Timeout must be an object" }];
+    if (!isRecord(timeout)) return [{ path, message: 'Timeout must be an object' }];
     const errors: ValidationError[] = [];
-    const fields: (keyof WorkflowTimeoutDefinition)[] = ["afterMinutes", "afterHours", "afterDays"];
+    const fields: (keyof WorkflowTimeoutDefinition)[] = ['afterMinutes', 'afterHours', 'afterDays'];
 
     let hasField = false;
     for (const field of fields) {
       const value = timeout[field];
       if (value !== undefined) {
         hasField = true;
-        if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+        if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
           errors.push({
             path: `${path}.${field}`,
             message: `Timeout field "${field}" must be a positive finite number`,
@@ -320,7 +333,7 @@ export class WorkflowValidator {
     if (!hasField) {
       errors.push({
         path,
-        message: "Timeout must define at least one duration field",
+        message: 'Timeout must define at least one duration field',
       });
     } else if (errors.length === 0 && timeoutDurationMs(timeout) > MAX_TIMEOUT_MS) {
       // Bounded so `now + duration` is always a valid Date: an Invalid Date

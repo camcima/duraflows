@@ -4,8 +4,8 @@ function throwMutation(type: string): () => never {
   };
 }
 
-const MAP_MUTATORS = ["set", "delete", "clear"] as const;
-const SET_MUTATORS = ["add", "delete", "clear"] as const;
+const MAP_MUTATORS = ['set', 'delete', 'clear'] as const;
+const SET_MUTATORS = ['add', 'delete', 'clear'] as const;
 
 export function deepFreeze<T>(obj: T): Readonly<T> {
   return freezeRecursive(obj, new WeakSet());
@@ -15,7 +15,7 @@ function freezeRecursive<T>(obj: T, seen: WeakSet<object>): Readonly<T> {
   // `seen` alone terminates cycles. An object that is already frozen is still walked: being
   // frozen says nothing about its children (Object.freeze is shallow), so skipping it would
   // leave a frozen container's mutable children mutable.
-  if (obj === null || typeof obj !== "object" || seen.has(obj)) {
+  if (obj === null || typeof obj !== 'object' || seen.has(obj)) {
     return obj;
   }
   seen.add(obj);
@@ -28,7 +28,7 @@ function freezeRecursive<T>(obj: T, seen: WeakSet<object>): Readonly<T> {
   // mutators stay callable — in practice unreachable from the runtime, which
   // always clones via structuredClone first (clones are never frozen).
   if (obj instanceof Map) {
-    neutralizeMutators(obj, MAP_MUTATORS, "Map");
+    neutralizeMutators(obj, MAP_MUTATORS, 'Map');
     Object.freeze(obj);
     for (const [key, value] of obj) {
       freezeRecursive(key, seen);
@@ -37,7 +37,7 @@ function freezeRecursive<T>(obj: T, seen: WeakSet<object>): Readonly<T> {
     return obj;
   }
   if (obj instanceof Set) {
-    neutralizeMutators(obj, SET_MUTATORS, "Set");
+    neutralizeMutators(obj, SET_MUTATORS, 'Set');
     Object.freeze(obj);
     for (const value of obj) {
       freezeRecursive(value, seen);

@@ -1,4 +1,4 @@
-import type { WorkflowExecutionStore, DurableWorkflowExecution } from "../../src/types/durable.js";
+import type { WorkflowExecutionStore, DurableWorkflowExecution } from '../../src/types/durable.js';
 /**
  * Shared in-memory persistence doubles for the core integration suites.
  *
@@ -12,12 +12,15 @@ import type { WorkflowExecutionStore, DurableWorkflowExecution } from "../../src
  * Without the second point, rollback-on-partial-failure — the durability
  * promise the whole runtime is built on — would have no core-level coverage.
  */
-import { randomUUID } from "node:crypto";
-import { AsyncLocalStorage } from "node:async_hooks";
-import { WorkflowError } from "../../src/errors/index.js";
-import { runAfterCommitCallbacks, type AfterCommitCallback } from "../../src/transaction/scoped-transaction-context.js";
-import type { WorkflowInstance, WorkflowExecutionResult } from "../../src/types/runtime.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
+import { randomUUID } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { WorkflowError } from '../../src/errors/index.js';
+import {
+  runAfterCommitCallbacks,
+  type AfterCommitCallback,
+} from '../../src/transaction/scoped-transaction-context.js';
+import type { WorkflowInstance, WorkflowExecutionResult } from '../../src/types/runtime.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
 import type {
   WorkflowHistoryRecord,
   WorkflowHistoryStore,
@@ -28,7 +31,7 @@ import type {
   WorkflowIdempotencyStore,
   WorkflowIdempotencyRecord,
   WorkflowIdempotencyReservation,
-} from "../../src/types/persistence.js";
+} from '../../src/types/persistence.js';
 
 /** A store whose entire state can be captured and put back by the transaction runner. */
 export interface SnapshotableStore {
@@ -57,7 +60,7 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
   }
 
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
-    this.requireTransaction("lockByUuid");
+    this.requireTransaction('lockByUuid');
     return this.findByUuid(uuid);
   }
 
@@ -75,7 +78,10 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
         `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${expectedVersion})`,
       );
     }
-    this.instances.set(instance.uuid, structuredClone({ ...instance, metadata: existing.metadata }));
+    this.instances.set(
+      instance.uuid,
+      structuredClone({ ...instance, metadata: existing.metadata }),
+    );
   }
 
   /**
@@ -87,7 +93,7 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
     now: Date,
     options?: { excludeActiveExecutions?: boolean },
   ): Promise<WorkflowInstance[]> {
-    this.requireTransaction("findExpired");
+    this.requireTransaction('findExpired');
     const dueAt = (instance: WorkflowInstance): number =>
       (instance.timeoutRetry?.retryAt ?? instance.expiresAt!).getTime();
     const excluded = new Set<string>();
@@ -109,7 +115,10 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
       .map((instance) => structuredClone(instance));
   }
 
-  async findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]> {
+  async findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]> {
     return [...this.instances.values()]
       .filter(
         (instance) =>
@@ -118,7 +127,8 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
       )
       .sort(
         (a, b) =>
-          a.timeoutRetry!.parkedAt!.getTime() - b.timeoutRetry!.parkedAt!.getTime() || a.uuid.localeCompare(b.uuid),
+          a.timeoutRetry!.parkedAt!.getTime() - b.timeoutRetry!.parkedAt!.getTime() ||
+          a.uuid.localeCompare(b.uuid),
       )
       .slice(0, options.limit)
       .map((instance) => structuredClone(instance));
@@ -157,7 +167,8 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
           instance.definitionVersion === options.definitionVersion &&
           (options.afterUuid === undefined || instance.uuid > options.afterUuid) &&
           (options.states === undefined || options.states.includes(instance.currentState)) &&
-          (options.excludeStates === undefined || !options.excludeStates.includes(instance.currentState)),
+          (options.excludeStates === undefined ||
+            !options.excludeStates.includes(instance.currentState)),
       )
       .map((instance) => instance.uuid)
       .sort()
@@ -165,7 +176,9 @@ export class InMemoryInstanceStore implements WorkflowInstanceStore, Snapshotabl
   }
 
   snapshot(): unknown {
-    return new Map([...this.instances.entries()].map(([uuid, instance]) => [uuid, structuredClone(instance)]));
+    return new Map(
+      [...this.instances.entries()].map(([uuid, instance]) => [uuid, structuredClone(instance)]),
+    );
   }
 
   restore(snapshot: unknown): void {
@@ -249,7 +262,7 @@ export class InMemoryTransactionRunner implements WorkflowTransactionRunner {
   afterCommit(callback: AfterCommitCallback): void {
     const scope = this.scopes.getStore();
     if (!scope) {
-      throw new WorkflowError("afterCommit requires an active transaction");
+      throw new WorkflowError('afterCommit requires an active transaction');
     }
     scope.callbacks.push(callback);
   }
@@ -261,7 +274,9 @@ export class InMemoryTransactionRunner implements WorkflowTransactionRunner {
  * the runner is already bound to both stores, so a throw anywhere inside a
  * transaction reverts instance state and history together.
  */
-export function createInMemoryPersistence(options: { idempotency?: boolean; durableExecution?: boolean } = {}): {
+export function createInMemoryPersistence(
+  options: { idempotency?: boolean; durableExecution?: boolean } = {},
+): {
   instanceStore: InMemoryInstanceStore;
   historyStore: InMemoryHistoryStore;
   transactionRunner: InMemoryTransactionRunner;
@@ -270,8 +285,13 @@ export function createInMemoryPersistence(options: { idempotency?: boolean; dura
 } {
   const instanceStore = new InMemoryInstanceStore((): boolean => transactionRunner.isActive());
   const historyStore = new InMemoryHistoryStore();
-  const idempotencyStore = new InMemoryIdempotencyStore((): boolean => transactionRunner.isActive());
-  const executionStore = new InMemoryExecutionStore((): boolean => transactionRunner.isActive(), instanceStore);
+  const idempotencyStore = new InMemoryIdempotencyStore((): boolean =>
+    transactionRunner.isActive(),
+  );
+  const executionStore = new InMemoryExecutionStore(
+    (): boolean => transactionRunner.isActive(),
+    instanceStore,
+  );
   if (options.durableExecution) instanceStore.executionStore = executionStore;
   const transactionRunner = new InMemoryTransactionRunner([
     instanceStore,
@@ -293,7 +313,8 @@ export class InMemoryIdempotencyStore implements WorkflowIdempotencyStore, Snaps
   constructor(private readonly isActive: () => boolean) {}
 
   private identity(uuid: string, key: string): string {
-    if (!this.isActive()) throw new WorkflowError("WorkflowIdempotencyStore requires an active transaction");
+    if (!this.isActive())
+      throw new WorkflowError('WorkflowIdempotencyStore requires an active transaction');
     return JSON.stringify([uuid, key]);
   }
 
@@ -304,14 +325,14 @@ export class InMemoryIdempotencyStore implements WorkflowIdempotencyStore, Snaps
 
   async reserve(input: WorkflowIdempotencyReservation): Promise<void> {
     const key = this.identity(input.workflowInstanceUuid, input.key);
-    if (this.records.has(key)) throw new WorkflowError("Idempotency reservation already exists");
+    if (this.records.has(key)) throw new WorkflowError('Idempotency reservation already exists');
     this.records.set(key, { ...input, result: null, createdAt: new Date() });
   }
 
   async complete(uuid: string, key: string, result: WorkflowExecutionResult): Promise<void> {
     const record = this.records.get(this.identity(uuid, key));
     if (!record || record.result !== null)
-      throw new WorkflowError("Idempotency reservation is missing or already completed");
+      throw new WorkflowError('Idempotency reservation is missing or already completed');
     record.result = JSON.parse(JSON.stringify(result)) as WorkflowExecutionResult;
   }
 
@@ -352,7 +373,10 @@ export class InMemoryDefinitionStore implements WorkflowDefinitionStore {
     return structuredClone(stored);
   }
 
-  async findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null> {
+  async findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null> {
     const row = this.rows.get(`${workflowName}@${version}`);
     return row ? structuredClone(row) : null;
   }
@@ -391,7 +415,7 @@ export class InMemoryExecutionStore implements WorkflowExecutionStore, Snapshota
       if (
         e.workflowName === options.workflowName &&
         (e.definition.version ?? 1) === options.definitionVersion &&
-        ["pending", "running", "parked"].includes(e.status)
+        ['pending', 'running', 'parked'].includes(e.status)
       )
         uuids.add(e.workflowInstanceUuid);
     }
@@ -405,22 +429,23 @@ export class InMemoryExecutionStore implements WorkflowExecutionStore, Snapshota
       (e) =>
         e.workflowName === options.workflowName &&
         (e.definition.version ?? 1) === options.definitionVersion &&
-        ["pending", "running", "parked"].includes(e.status),
+        ['pending', 'running', 'parked'].includes(e.status),
     ).length;
   }
   async create(e: DurableWorkflowExecution): Promise<void> {
-    if (!this.isActive()) throw new WorkflowError("transaction required");
+    if (!this.isActive()) throw new WorkflowError('transaction required');
     if (
       this.records.has(e.uuid) ||
       (await this.findByKey(e.workflowInstanceUuid, e.idempotencyKey)) ||
       (await this.findActive(e.workflowInstanceUuid))
     )
-      throw new WorkflowError("execution exists");
+      throw new WorkflowError('execution exists');
     this.records.set(e.uuid, JSON.parse(JSON.stringify(e)) as DurableWorkflowExecution);
   }
   async update(e: DurableWorkflowExecution): Promise<void> {
-    if (!this.isActive()) throw new WorkflowError("transaction required");
-    if (this.records.get(e.uuid)?.revision !== e.revision - 1) throw new WorkflowError("revision conflict");
+    if (!this.isActive()) throw new WorkflowError('transaction required');
+    if (this.records.get(e.uuid)?.revision !== e.revision - 1)
+      throw new WorkflowError('revision conflict');
     this.records.set(e.uuid, JSON.parse(JSON.stringify(e)) as DurableWorkflowExecution);
   }
   async findByUuid(uuid: string): Promise<DurableWorkflowExecution | null> {
@@ -428,13 +453,16 @@ export class InMemoryExecutionStore implements WorkflowExecutionStore, Snapshota
   }
   async findByKey(uuid: string, key: string): Promise<DurableWorkflowExecution | null> {
     return structuredClone(
-      [...this.records.values()].find((e) => e.workflowInstanceUuid === uuid && e.idempotencyKey === key) ?? null,
+      [...this.records.values()].find(
+        (e) => e.workflowInstanceUuid === uuid && e.idempotencyKey === key,
+      ) ?? null,
     );
   }
   async findActive(uuid: string): Promise<DurableWorkflowExecution | null> {
     return structuredClone(
       [...this.records.values()].find(
-        (e) => e.workflowInstanceUuid === uuid && ["pending", "running", "parked"].includes(e.status),
+        (e) =>
+          e.workflowInstanceUuid === uuid && ['pending', 'running', 'parked'].includes(e.status),
       ) ?? null,
     );
   }
@@ -443,7 +471,7 @@ export class InMemoryExecutionStore implements WorkflowExecutionStore, Snapshota
       [...this.records.values()]
         .filter(
           (e) =>
-            ["pending", "running"].includes(e.status) &&
+            ['pending', 'running'].includes(e.status) &&
             new Date(e.availableAt) <= now &&
             (e.leaseUntil === null || new Date(e.leaseUntil) <= now),
         )

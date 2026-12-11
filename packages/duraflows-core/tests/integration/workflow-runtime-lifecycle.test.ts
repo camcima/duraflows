@@ -1,46 +1,46 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { WorkflowRuntime } from "../../src/runtime/workflow-runtime.js";
-import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
-import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
-import { WorkflowValidator } from "../../src/validation/workflow-validator.js";
-import { WorkflowCompiler } from "../../src/compilation/workflow-compiler.js";
+import { describe, it, expect, beforeEach } from 'vitest';
+import { WorkflowRuntime } from '../../src/runtime/workflow-runtime.js';
+import { InMemoryDefinitionRegistry } from '../../src/registry/definition-registry.js';
+import { InMemoryCommandRegistry } from '../../src/registry/command-registry.js';
+import { WorkflowValidator } from '../../src/validation/workflow-validator.js';
+import { WorkflowCompiler } from '../../src/compilation/workflow-compiler.js';
 import {
   createInMemoryPersistence,
   type InMemoryHistoryStore,
   type InMemoryInstanceStore,
-} from "../helpers/in-memory-persistence.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
-import type { WorkflowClock } from "../../src/types/persistence.js";
+} from '../helpers/in-memory-persistence.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
+import type { WorkflowClock } from '../../src/types/persistence.js';
 
 // ---------------------------------------------------------------------------
 // Workflow definition for lifecycle tests
 // ---------------------------------------------------------------------------
 
 const DEFINITION: WorkflowDefinition = {
-  name: "lifecycle-wf",
-  initialState: "draft",
+  name: 'lifecycle-wf',
+  initialState: 'draft',
   states: {
     draft: {
-      context: { step: "initial", attempts: 0 },
+      context: { step: 'initial', attempts: 0 },
       events: {
         submit: {
-          targetState: "submitted",
-          errorState: "submitFailed",
-          commands: [{ name: "validate" }, { name: "enrich" }],
+          targetState: 'submitted',
+          errorState: 'submitFailed',
+          commands: [{ name: 'validate' }, { name: 'enrich' }],
         },
       },
     },
     submitted: {
-      context: { step: "submitted" },
+      context: { step: 'submitted' },
       events: {
         approve: {
-          targetState: "approved",
-          commands: [{ name: "notifyApproval" }],
+          targetState: 'approved',
+          commands: [{ name: 'notifyApproval' }],
         },
       },
     },
     submitFailed: {
-      context: { step: "error" },
+      context: { step: 'error' },
     },
     approved: {},
   },
@@ -50,8 +50,8 @@ const DEFINITION: WorkflowDefinition = {
 // Test suite
 // ---------------------------------------------------------------------------
 
-describe("WorkflowRuntime full lifecycle", () => {
-  const fixedDate = new Date("2025-06-15T12:00:00.000Z");
+describe('WorkflowRuntime full lifecycle', () => {
+  const fixedDate = new Date('2025-06-15T12:00:00.000Z');
   const clock: WorkflowClock = { now: () => fixedDate };
 
   let runtime: WorkflowRuntime;
@@ -79,65 +79,65 @@ describe("WorkflowRuntime full lifecycle", () => {
     });
   });
 
-  it("creates an instance with correct initial state and context", async () => {
-    commandRegistry.register("validate", {
+  it('creates an instance with correct initial state and context', async () => {
+    commandRegistry.register('validate', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
-      context: { customField: "hello" },
-      metadata: { createdBy: "test-actor" },
+      workflowName: 'lifecycle-wf',
+      context: { customField: 'hello' },
+      metadata: { createdBy: 'test-actor' },
     });
 
-    expect(instance.workflowName).toBe("lifecycle-wf");
-    expect(instance.currentState).toBe("draft");
+    expect(instance.workflowName).toBe('lifecycle-wf');
+    expect(instance.currentState).toBe('draft');
     expect(instance.version).toBe(0);
     expect(instance.createdAt).toEqual(fixedDate);
     expect(instance.updatedAt).toEqual(fixedDate);
 
     // State context is merged first, then user context wins on top
     expect(instance.context).toEqual({
-      step: "initial",
+      step: 'initial',
       attempts: 0,
-      customField: "hello",
+      customField: 'hello',
     });
 
-    expect(instance.metadata).toEqual({ createdBy: "test-actor" });
+    expect(instance.metadata).toEqual({ createdBy: 'test-actor' });
   });
 
-  it("transitions to target state on success event with commands", async () => {
-    commandRegistry.register("validate", {
-      execute: async () => ({ ok: true, code: "VALID" }),
+  it('transitions to target state on success event with commands', async () => {
+    commandRegistry.register('validate', {
+      execute: async () => ({ ok: true, code: 'VALID' }),
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async (_subject, ctx) => {
-        ctx.context["enriched"] = true;
+        ctx.context['enriched'] = true;
         return { ok: true };
       },
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
+      workflowName: 'lifecycle-wf',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
-    expect(result.outcome).toBe("success");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("submitted");
+    expect(result.outcome).toBe('success');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('submitted');
     expect(result.commandResults).toHaveLength(2);
     expect(result.commandResults[0].ok).toBe(true);
     expect(result.commandResults[1].ok).toBe(true);
@@ -145,121 +145,121 @@ describe("WorkflowRuntime full lifecycle", () => {
     // Verify persisted instance state
     const updated = await instanceStore.findByUuid(instance.uuid);
     expect(updated).not.toBeNull();
-    expect(updated!.currentState).toBe("submitted");
+    expect(updated!.currentState).toBe('submitted');
     expect(updated!.version).toBe(1);
   });
 
-  it("transitions to error state on failure event", async () => {
-    commandRegistry.register("validate", {
+  it('transitions to error state on failure event', async () => {
+    commandRegistry.register('validate', {
       execute: async () => ({
         ok: false,
-        code: "VALIDATION_FAILED",
-        message: "Invalid data",
+        code: 'VALIDATION_FAILED',
+        message: 'Invalid data',
       }),
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
+      workflowName: 'lifecycle-wf',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
-    expect(result.outcome).toBe("failure");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("submitFailed");
+    expect(result.outcome).toBe('failure');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('submitFailed');
     expect(result.commandResults).toHaveLength(1);
     expect(result.commandResults[0].ok).toBe(false);
-    expect(result.commandResults[0].code).toBe("VALIDATION_FAILED");
+    expect(result.commandResults[0].code).toBe('VALIDATION_FAILED');
 
     // Verify persisted instance state
     const updated = await instanceStore.findByUuid(instance.uuid);
     expect(updated).not.toBeNull();
-    expect(updated!.currentState).toBe("submitFailed");
+    expect(updated!.currentState).toBe('submitFailed');
   });
 
-  it("records full history with correct from/to states and outcomes", async () => {
-    commandRegistry.register("validate", {
+  it('records full history with correct from/to states and outcomes', async () => {
+    commandRegistry.register('validate', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
+      workflowName: 'lifecycle-wf',
     });
 
     // First transition: draft -> submitted
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
     // Second transition: submitted -> approved
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "approve",
+      eventName: 'approve',
     });
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
 
     // First record
-    expect(history[0].fromState).toBe("draft");
-    expect(history[0].eventName).toBe("submit");
-    expect(history[0].toState).toBe("submitted");
-    expect(history[0].outcome).toBe("success");
+    expect(history[0].fromState).toBe('draft');
+    expect(history[0].eventName).toBe('submit');
+    expect(history[0].toState).toBe('submitted');
+    expect(history[0].outcome).toBe('success');
 
     // Second record
-    expect(history[1].fromState).toBe("submitted");
-    expect(history[1].eventName).toBe("approve");
-    expect(history[1].toState).toBe("approved");
-    expect(history[1].outcome).toBe("success");
+    expect(history[1].fromState).toBe('submitted');
+    expect(history[1].eventName).toBe('approve');
+    expect(history[1].toState).toBe('approved');
+    expect(history[1].outcome).toBe('success');
   });
 
-  it("merges state context on transition", async () => {
-    commandRegistry.register("validate", {
+  it('merges state context on transition', async () => {
+    commandRegistry.register('validate', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async (_subject, ctx) => {
         // Command writes a value to the context
-        ctx.context["enrichedData"] = "fromCommand";
+        ctx.context['enrichedData'] = 'fromCommand';
         return { ok: true };
       },
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
-      context: { userProvided: "value1" },
+      workflowName: 'lifecycle-wf',
+      context: { userProvided: 'value1' },
     });
 
     // Verify initial context: state context merged with user context
     expect(instance.context).toEqual({
-      step: "initial",
+      step: 'initial',
       attempts: 0,
-      userProvided: "value1",
+      userProvided: 'value1',
     });
 
     // Transition: draft -> submitted
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
     // After transition:
@@ -270,62 +270,62 @@ describe("WorkflowRuntime full lifecycle", () => {
     expect(updated).not.toBeNull();
 
     // State-defined context for "submitted" overrides "step"
-    expect(updated!.context["step"]).toBe("submitted");
+    expect(updated!.context['step']).toBe('submitted');
     // Command-written context persists
-    expect(updated!.context["enrichedData"]).toBe("fromCommand");
+    expect(updated!.context['enrichedData']).toBe('fromCommand');
     // User-provided context carries forward
-    expect(updated!.context["userProvided"]).toBe("value1");
+    expect(updated!.context['userProvided']).toBe('value1');
     // "attempts" from the draft state context was in the instance context and
     // carries forward because it is part of the execution context
-    expect(updated!.context["attempts"]).toBe(0);
+    expect(updated!.context['attempts']).toBe(0);
   });
 
-  it("keeps metadata immutable (deep frozen) during execution", async () => {
+  it('keeps metadata immutable (deep frozen) during execution', async () => {
     let capturedMetadata: Readonly<Record<string, unknown>> | undefined;
 
-    commandRegistry.register("validate", {
+    commandRegistry.register('validate', {
       execute: async (_subject, ctx) => {
         capturedMetadata = ctx.metadata;
 
         // Attempting to mutate should throw because metadata is deep-frozen
         expect(() => {
-          (ctx.metadata as Record<string, unknown>)["injected"] = "value";
+          (ctx.metadata as Record<string, unknown>)['injected'] = 'value';
         }).toThrow();
 
         return { ok: true };
       },
     });
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async () => ({ ok: true }),
     });
-    commandRegistry.register("notifyApproval", {
+    commandRegistry.register('notifyApproval', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "lifecycle-wf",
-      metadata: { createdBy: "actor-1", nested: { key: "value" } },
+      workflowName: 'lifecycle-wf',
+      metadata: { createdBy: 'actor-1', nested: { key: 'value' } },
     });
 
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
     // Verify the metadata was captured and is frozen
     expect(capturedMetadata).toBeDefined();
     expect(Object.isFrozen(capturedMetadata)).toBe(true);
-    expect(capturedMetadata!["createdBy"]).toBe("actor-1");
+    expect(capturedMetadata!['createdBy']).toBe('actor-1');
 
     // Verify nested objects are also frozen
-    const nested = capturedMetadata!["nested"] as Record<string, unknown>;
+    const nested = capturedMetadata!['nested'] as Record<string, unknown>;
     expect(Object.isFrozen(nested)).toBe(true);
 
     // Verify the stored instance metadata is unchanged
     const updated = await instanceStore.findByUuid(instance.uuid);
     expect(updated!.metadata).toEqual({
-      createdBy: "actor-1",
-      nested: { key: "value" },
+      createdBy: 'actor-1',
+      nested: { key: 'value' },
     });
   });
 });

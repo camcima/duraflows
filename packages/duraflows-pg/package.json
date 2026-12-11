@@ -3,29 +3,33 @@
   "version": "8.1.0",
   "description": "PostgreSQL persistence adapter for duraflows using `pg`. Provides transaction runner, workflow instance store, and history store with row-level locking for safe concurrent access.",
   "keywords": [
-    "duraflows",
-    "workflow",
-    "postgresql",
-    "pg",
-    "persistence",
     "durable",
-    "state-machine"
+    "duraflows",
+    "persistence",
+    "pg",
+    "postgresql",
+    "state-machine",
+    "workflow"
   ],
-  "author": "Carlos Cima",
-  "license": "MIT",
-  "engines": {
-    "node": ">=22.12"
-  },
   "homepage": "https://github.com/camcima/duraflows#readme",
+  "bugs": {
+    "url": "https://github.com/camcima/duraflows/issues"
+  },
+  "license": "MIT",
+  "author": "Carlos Cima",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/camcima/duraflows.git",
     "directory": "packages/duraflows-pg"
   },
-  "bugs": {
-    "url": "https://github.com/camcima/duraflows/issues"
-  },
+  "files": [
+    "dist",
+    "sql",
+    "!dist/**/*.tsbuildinfo",
+    "!dist/**/*.map"
+  ],
   "type": "module",
+  "sideEffects": false,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
@@ -35,26 +39,22 @@
     },
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
-  "files": [
-    "dist",
-    "sql",
-    "!dist/**/*.tsbuildinfo",
-    "!dist/**/*.map"
-  ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "build": "tsc --build"
   },
-  "peerDependencies": {
-    "@duraflows/core": "^8.1.0",
-    "pg": "^8.13.0"
-  },
   "devDependencies": {
     "@duraflows/core": "workspace:*",
     "@types/pg": "^8.23.1",
     "pg": "^8.23.1"
+  },
+  "peerDependencies": {
+    "@duraflows/core": "^8.1.0",
+    "pg": "^8.13.0"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

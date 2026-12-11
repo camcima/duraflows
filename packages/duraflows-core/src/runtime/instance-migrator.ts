@@ -1,17 +1,30 @@
-import { randomUUID } from "node:crypto";
-import type { WorkflowDefinition } from "../types/definition.js";
-import type { WorkflowInstanceStore, WorkflowHistoryStore, WorkflowClock } from "../types/persistence.js";
-import type { MigrateInstancesInput, MigrateInstancesResult, WorkflowInstance } from "../types/runtime.js";
-import type { StateEnterEvent } from "../types/observer.js";
-import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
-import type { WorkflowGuardRegistry } from "../registry/guard-registry.js";
-import type { DefinitionResolver } from "./definition-resolver.js";
-import type { TimeoutResolver } from "../execution/timeout-resolver.js";
-import { buildStateEnterEvent } from "./state-enter-event.js";
-import { referencedNames } from "./definition-executability.js";
-import { deepFreeze } from "../util/deep-freeze.js";
-import { assertPositiveSafeInteger } from "../util/assert.js";
-import { describeThrown, InvalidArgumentError, MigrationInterruptedError, WorkflowError } from "../errors/index.js";
+import { randomUUID } from 'node:crypto';
+import type { WorkflowDefinition } from '../types/definition.js';
+import type {
+  WorkflowInstanceStore,
+  WorkflowHistoryStore,
+  WorkflowClock,
+} from '../types/persistence.js';
+import type {
+  MigrateInstancesInput,
+  MigrateInstancesResult,
+  WorkflowInstance,
+} from '../types/runtime.js';
+import type { StateEnterEvent } from '../types/observer.js';
+import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
+import type { WorkflowGuardRegistry } from '../registry/guard-registry.js';
+import type { DefinitionResolver } from './definition-resolver.js';
+import type { TimeoutResolver } from '../execution/timeout-resolver.js';
+import { buildStateEnterEvent } from './state-enter-event.js';
+import { referencedNames } from './definition-executability.js';
+import { deepFreeze } from '../util/deep-freeze.js';
+import { assertPositiveSafeInteger } from '../util/assert.js';
+import {
+  describeThrown,
+  InvalidArgumentError,
+  MigrationInterruptedError,
+  WorkflowError,
+} from '../errors/index.js';
 
 /** Candidates fetched per findInstanceUuids call. */
 const PAGE_SIZE = 100;
@@ -32,8 +45,8 @@ export interface InstanceMigratorDeps {
 }
 
 type Plan =
-  | { kind: "migrate"; fromState: string; toState: string; context: Record<string, unknown> }
-  | { kind: "skip"; reason: string };
+  | { kind: 'migrate'; fromState: string; toState: string; context: Record<string, unknown> }
+  | { kind: 'skip'; reason: string };
 
 /** Paging progress shared between the candidate generator and `migrate`. */
 interface PagingState {
@@ -42,12 +55,16 @@ interface PagingState {
   stoppedAtLimit: boolean;
 }
 
-function assertStateList(list: readonly string[] | undefined, name: string, nonEmpty: boolean): void {
+function assertStateList(
+  list: readonly string[] | undefined,
+  name: string,
+  nonEmpty: boolean,
+): void {
   if (list === undefined) return;
   if (nonEmpty && Array.isArray(list) && list.length === 0) {
     throw new InvalidArgumentError(`${name} must not be empty`);
   }
-  if (!Array.isArray(list) || list.some((state) => typeof state !== "string")) {
+  if (!Array.isArray(list) || list.some((state) => typeof state !== 'string')) {
     throw new InvalidArgumentError(`${name} must contain only strings`);
   }
 }
@@ -65,7 +82,7 @@ function passesStateFilter(state: string, input: MigrateInstancesInput): boolean
  * Maps and class instances do not.
  */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object") return false;
+  if (value === null || typeof value !== 'object') return false;
   const prototype: unknown = Object.getPrototypeOf(value);
   return prototype === null || Object.getPrototypeOf(prototype) === null;
 }
@@ -79,25 +96,28 @@ export class InstanceMigrator {
   constructor(private readonly deps: InstanceMigratorDeps) {}
 
   async migrate(input: MigrateInstancesInput): Promise<MigrateInstancesResult> {
-    assertPositiveSafeInteger(input.fromVersion, "fromVersion");
-    assertPositiveSafeInteger(input.toVersion, "toVersion");
+    assertPositiveSafeInteger(input.fromVersion, 'fromVersion');
+    assertPositiveSafeInteger(input.toVersion, 'toVersion');
     if (input.fromVersion === input.toVersion) {
-      throw new InvalidArgumentError("fromVersion and toVersion must differ");
+      throw new InvalidArgumentError('fromVersion and toVersion must differ');
     }
     if (input.limit !== undefined) {
-      assertPositiveSafeInteger(input.limit, "limit");
+      assertPositiveSafeInteger(input.limit, 'limit');
     }
-    assertStateList(input.states, "states", true);
-    assertStateList(input.excludeStates, "excludeStates", false);
+    assertStateList(input.states, 'states', true);
+    assertStateList(input.excludeStates, 'excludeStates', false);
     if (input.cursor !== undefined) {
-      if (typeof input.cursor !== "string" || input.cursor.length === 0) {
-        throw new InvalidArgumentError("cursor must be a non-empty string");
+      if (typeof input.cursor !== 'string' || input.cursor.length === 0) {
+        throw new InvalidArgumentError('cursor must be a non-empty string');
       }
       if (input.instanceUuids !== undefined) {
-        throw new InvalidArgumentError("cursor cannot be combined with instanceUuids");
+        throw new InvalidArgumentError('cursor cannot be combined with instanceUuids');
       }
     }
-    const { definition: target } = await this.deps.definitionResolver.forVersion(input.workflowName, input.toVersion);
+    const { definition: target } = await this.deps.definitionResolver.forVersion(
+      input.workflowName,
+      input.toVersion,
+    );
     for (const [from, to] of Object.entries(input.stateMapping ?? {})) {
       if (!Object.hasOwn(target.states, to)) {
         throw new InvalidArgumentError(
@@ -107,13 +127,13 @@ export class InstanceMigrator {
       if (target.states[to].onEnter) {
         throw new InvalidArgumentError(
           `stateMapping maps "${from}" to "${to}", which has an onEnter in version ${input.toVersion}; ` +
-            "migration never runs onEnter",
+            'migration never runs onEnter',
         );
       }
     }
     if (input.instanceUuids === undefined && !this.deps.instanceStore.findInstanceUuids) {
       throw new WorkflowError(
-        "migrateInstances without instanceUuids requires an instance store that implements findInstanceUuids",
+        'migrateInstances without instanceUuids requires an instance store that implements findInstanceUuids',
       );
     }
 
@@ -125,7 +145,11 @@ export class InstanceMigrator {
       nextCursor: null,
       warnings: this.targetWarnings(target, input.toVersion),
     };
-    const paging: PagingState = { examined: 0, lastExamined: input.cursor ?? null, stoppedAtLimit: false };
+    const paging: PagingState = {
+      examined: 0,
+      lastExamined: input.cursor ?? null,
+      stoppedAtLimit: false,
+    };
     try {
       for await (const uuid of this.candidates(input, paging)) {
         try {
@@ -134,13 +158,13 @@ export class InstanceMigrator {
             : await this.deps.runWithObservers(async (eventsToFire) => {
                 const instance = await this.deps.instanceStore.lockByUuid(uuid);
                 const planned = this.plan(instance, input, target);
-                if (planned.kind === "migrate") {
+                if (planned.kind === 'migrate') {
                   await this.deps.assertIdle?.(uuid);
                   await this.apply(instance!, planned, input, target, eventsToFire);
                 }
                 return planned;
               });
-          if (plan.kind === "migrate") {
+          if (plan.kind === 'migrate') {
             result.migrated.push({ uuid, fromState: plan.fromState, toState: plan.toState });
           } else {
             result.skipped.push({ uuid, reason: plan.reason });
@@ -166,10 +190,12 @@ export class InstanceMigrator {
     const commands = refs.commands.filter((name) => !this.deps.commandRegistry.has(name));
     const guards = refs.guards.filter((name) => !this.deps.guardRegistry?.has(name));
     const missing = [
-      ...(commands.length > 0 ? [`commands [${commands.join(", ")}]`] : []),
-      ...(guards.length > 0 ? [`guards [${guards.join(", ")}]`] : []),
+      ...(commands.length > 0 ? [`commands [${commands.join(', ')}]`] : []),
+      ...(guards.length > 0 ? [`guards [${guards.join(', ')}]`] : []),
     ];
-    return missing.length > 0 ? [`version ${toVersion} references unregistered ${missing.join(", ")}`] : [];
+    return missing.length > 0
+      ? [`version ${toVersion} references unregistered ${missing.join(', ')}`]
+      : [];
   }
 
   /**
@@ -177,7 +203,10 @@ export class InstanceMigrator {
    * starting after `input.cursor`, capped by `limit`. Records progress in
    * `paging` so `migrate` can report a cursor, including when this throws.
    */
-  private async *candidates(input: MigrateInstancesInput, paging: PagingState): AsyncGenerator<string> {
+  private async *candidates(
+    input: MigrateInstancesInput,
+    paging: PagingState,
+  ): AsyncGenerator<string> {
     const limit = input.limit ?? Number.POSITIVE_INFINITY;
     if (input.instanceUuids !== undefined) {
       for (const uuid of new Set(input.instanceUuids)) {
@@ -204,16 +233,18 @@ export class InstanceMigrator {
       if (page.length === 0) return;
       let previous = afterUuid;
       for (const uuid of page) {
-        if (typeof uuid !== "string" || uuid.length === 0) {
-          throw new WorkflowError("findInstanceUuids returned a page with an entry that is not a UUID string");
+        if (typeof uuid !== 'string' || uuid.length === 0) {
+          throw new WorkflowError(
+            'findInstanceUuids returned a page with an entry that is not a UUID string',
+          );
         }
         // `typeof previous === "string"`, not `previous !== undefined`: a page
         // entry that is itself `undefined` must never be mistaken for "no
         // lower bound yet" — that would let a non-conforming page reset the
         // lower bound to nothing and pass forever.
-        if (typeof previous === "string" && !(uuid > previous)) {
+        if (typeof previous === 'string' && !(uuid > previous)) {
           throw new WorkflowError(
-            `findInstanceUuids returned a page that does not advance past ${afterUuid ?? "the start"}`,
+            `findInstanceUuids returned a page that does not advance past ${afterUuid ?? 'the start'}`,
           );
         }
         previous = uuid;
@@ -228,18 +259,25 @@ export class InstanceMigrator {
     paging.stoppedAtLimit = true;
   }
 
-  private plan(instance: WorkflowInstance | null, input: MigrateInstancesInput, target: WorkflowDefinition): Plan {
-    if (!instance) return { kind: "skip", reason: "not found" };
+  private plan(
+    instance: WorkflowInstance | null,
+    input: MigrateInstancesInput,
+    target: WorkflowDefinition,
+  ): Plan {
+    if (!instance) return { kind: 'skip', reason: 'not found' };
     if (instance.workflowName !== input.workflowName) {
-      return { kind: "skip", reason: `belongs to workflow ${instance.workflowName}` };
+      return { kind: 'skip', reason: `belongs to workflow ${instance.workflowName}` };
     }
-    if (instance.definitionVersion === null) return { kind: "skip", reason: "unstamped" };
+    if (instance.definitionVersion === null) return { kind: 'skip', reason: 'unstamped' };
     if (instance.definitionVersion !== input.fromVersion) {
-      return { kind: "skip", reason: `on version ${instance.definitionVersion}, not ${input.fromVersion}` };
+      return {
+        kind: 'skip',
+        reason: `on version ${instance.definitionVersion}, not ${input.fromVersion}`,
+      };
     }
     const fromState = instance.currentState;
     if (!passesStateFilter(fromState, input)) {
-      return { kind: "skip", reason: `state ${fromState} is excluded by the state filter` };
+      return { kind: 'skip', reason: `state ${fromState} is excluded by the state filter` };
     }
     const mapping = input.stateMapping;
     let toState: string;
@@ -247,39 +285,50 @@ export class InstanceMigrator {
       toState = mapping[fromState];
     } else if (Object.hasOwn(target.states, fromState)) {
       if (target.states[fromState].onEnter) {
-        return { kind: "skip", reason: `state ${fromState} has an onEnter in version ${input.toVersion}` };
+        return {
+          kind: 'skip',
+          reason: `state ${fromState} has an onEnter in version ${input.toVersion}`,
+        };
       }
       toState = fromState;
     } else {
       return {
-        kind: "skip",
+        kind: 'skip',
         reason: `state ${fromState} has no mapping and does not exist in version ${input.toVersion}`,
       };
     }
-    return { kind: "migrate", fromState, toState, context: this.transformedContext(instance, input) };
+    return {
+      kind: 'migrate',
+      fromState,
+      toState,
+      context: this.transformedContext(instance, input),
+    };
   }
 
-  private transformedContext(instance: WorkflowInstance, input: MigrateInstancesInput): Record<string, unknown> {
+  private transformedContext(
+    instance: WorkflowInstance,
+    input: MigrateInstancesInput,
+  ): Record<string, unknown> {
     if (!input.transformContext) return instance.context;
     const transformed: unknown = input.transformContext(
       structuredClone(instance.context),
       deepFreeze(structuredClone(instance)),
     );
     if (!isPlainObject(transformed)) {
-      throw new InvalidArgumentError("transformContext must return a plain object");
+      throw new InvalidArgumentError('transformContext must return a plain object');
     }
     // Checked again after the JSON round trip: a `toJSON` can turn a plain object into a non-object.
     const json = JSON.stringify(transformed) as string | undefined;
     const stored: unknown = json === undefined ? undefined : JSON.parse(json);
     if (!isPlainObject(stored)) {
-      throw new InvalidArgumentError("transformContext must return a plain object");
+      throw new InvalidArgumentError('transformContext must return a plain object');
     }
     return stored;
   }
 
   private async apply(
     instance: WorkflowInstance,
-    plan: Extract<Plan, { kind: "migrate" }>,
+    plan: Extract<Plan, { kind: 'migrate' }>,
     input: MigrateInstancesInput,
     target: WorkflowDefinition,
     eventsToFire: StateEnterEvent[],
@@ -290,19 +339,27 @@ export class InstanceMigrator {
     instance.definitionVersion = input.toVersion;
     instance.context = plan.context;
     // Elapsed time is preserved: the deadline counts from the last real transition.
-    instance.expiresAt = this.deps.timeoutResolver.computeDeadline(target, plan.toState, instance.lastTransitionAt);
+    instance.expiresAt = this.deps.timeoutResolver.computeDeadline(
+      target,
+      plan.toState,
+      instance.lastTransitionAt,
+    );
     instance.timeoutRetry = null;
     instance.version++;
     instance.updatedAt = now;
     await this.deps.instanceStore.update(instance);
 
-    const triggerMetadata = { source: "migration", fromVersion: input.fromVersion, toVersion: input.toVersion };
+    const triggerMetadata = {
+      source: 'migration',
+      fromVersion: input.fromVersion,
+      toVersion: input.toVersion,
+    };
     await this.deps.historyStore.append({
       workflowInstanceUuid: instance.uuid,
       fromState: plan.fromState,
-      eventName: "$migrated",
+      eventName: '$migrated',
       toState: plan.toState,
-      outcome: "success",
+      outcome: 'success',
       commandResultsJson: [],
       triggerMetadata: { ...triggerMetadata },
       definitionVersion: input.toVersion,
@@ -312,7 +369,7 @@ export class InstanceMigrator {
         fromState: plan.fromState,
         toState: plan.toState,
         transitionUuid: randomUUID(),
-        triggerEvent: "$migrated",
+        triggerEvent: '$migrated',
         triggerMetadata: { ...triggerMetadata },
         occurredAt: now,
       }),

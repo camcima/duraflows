@@ -1,7 +1,7 @@
-import { CallbackCondition, FinitaError, ProcessBuilder } from "@camcima/finita";
-import type { ProcessInterface } from "@camcima/finita";
-import type { WorkflowDefinition } from "../types/definition.js";
-import { WorkflowDefinitionError } from "../errors/index.js";
+import { CallbackCondition, FinitaError, ProcessBuilder } from '@camcima/finita';
+import type { ProcessInterface } from '@camcima/finita';
+import type { WorkflowDefinition } from '../types/definition.js';
+import { WorkflowDefinitionError } from '../errors/index.js';
 
 export interface CompiledWorkflow {
   definition: WorkflowDefinition;
@@ -71,8 +71,8 @@ export class WorkflowCompiler {
             const anyOutcomeCondition = new CallbackCondition(
               `workflow:any:${stateName}:${eventName}`,
               (_subject: unknown, context: Map<string, unknown>) => {
-                const outcome = context.get("workflow:eventOutcome");
-                return outcome === "success" || outcome === "failure";
+                const outcome = context.get('workflow:eventOutcome');
+                return outcome === 'success' || outcome === 'failure';
               },
             );
             builder.addTransition(stateName, target, {
@@ -85,7 +85,8 @@ export class WorkflowCompiler {
           if (target) {
             const successCondition = new CallbackCondition(
               `workflow:success:${stateName}:${eventName}`,
-              (_subject: unknown, context: Map<string, unknown>) => context.get("workflow:eventOutcome") === "success",
+              (_subject: unknown, context: Map<string, unknown>) =>
+                context.get('workflow:eventOutcome') === 'success',
             );
             builder.addTransition(stateName, target, {
               event: eventName,
@@ -96,7 +97,8 @@ export class WorkflowCompiler {
           if (error) {
             const failureCondition = new CallbackCondition(
               `workflow:failure:${stateName}:${eventName}`,
-              (_subject: unknown, context: Map<string, unknown>) => context.get("workflow:eventOutcome") === "failure",
+              (_subject: unknown, context: Map<string, unknown>) =>
+                context.get('workflow:eventOutcome') === 'failure',
             );
             builder.addTransition(stateName, error, {
               event: eventName,

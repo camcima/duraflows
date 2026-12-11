@@ -1,8 +1,8 @@
-import { describe, it, expect, vi } from "vitest";
-import { WorkflowError } from "@duraflows/core";
-import { PgTransactionRunner } from "../../src/pg-transaction-runner.js";
-import { PgTransactionContext } from "../../src/pg-transaction-context.js";
-import type { Pool, PoolClient } from "pg";
+import { describe, it, expect, vi } from 'vitest';
+import { WorkflowError } from '@duraflows/core';
+import { PgTransactionRunner } from '../../src/pg-transaction-runner.js';
+import { PgTransactionContext } from '../../src/pg-transaction-context.js';
+import type { Pool, PoolClient } from 'pg';
 
 function createMocks() {
   const client = {
@@ -21,8 +21,8 @@ function queriedSql(client: PoolClient): string[] {
   return (client.query as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0] as string);
 }
 
-describe("PgTransactionRunner", () => {
-  it("detects only its own active transaction and clears the scope after commit", async () => {
+describe('PgTransactionRunner', () => {
+  it('detects only its own active transaction and clears the scope after commit', async () => {
     const { pool } = createMocks();
     const runner = new PgTransactionRunner(pool);
     expect(runner.isTransactionActive()).toBe(false);
@@ -34,37 +34,37 @@ describe("PgTransactionRunner", () => {
     expect(runner.isTransactionActive()).toBe(false);
   });
 
-  it("begins, runs callback, commits, and releases client on success", async () => {
+  it('begins, runs callback, commits, and releases client on success', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
 
-    const result = await runner.runInTransaction(async () => "done");
+    const result = await runner.runInTransaction(async () => 'done');
 
-    expect(result).toBe("done");
+    expect(result).toBe('done');
     const queryCalls = (client.query as ReturnType<typeof vi.fn>).mock.calls;
-    expect(queryCalls[0][0]).toBe("BEGIN");
-    expect(queryCalls[1][0]).toBe("COMMIT");
+    expect(queryCalls[0][0]).toBe('BEGIN');
+    expect(queryCalls[1][0]).toBe('COMMIT');
     expect(client.release).toHaveBeenCalled();
   });
 
-  it("begins, rolls back, releases client, and rethrows on error", async () => {
+  it('begins, rolls back, releases client, and rethrows on error', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
-    const error = new Error("boom");
+    const error = new Error('boom');
 
     await expect(
       runner.runInTransaction(async () => {
         throw error;
       }),
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow('boom');
 
     const queryCalls = (client.query as ReturnType<typeof vi.fn>).mock.calls;
-    expect(queryCalls[0][0]).toBe("BEGIN");
-    expect(queryCalls[1][0]).toBe("ROLLBACK");
+    expect(queryCalls[0][0]).toBe('BEGIN');
+    expect(queryCalls[1][0]).toBe('ROLLBACK');
     expect(client.release).toHaveBeenCalled();
   });
 
-  it("runs a nested call in a savepoint on the existing client (no nested BEGIN)", async () => {
+  it('runs a nested call in a savepoint on the existing client (no nested BEGIN)', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const existingClient = {
@@ -73,16 +73,19 @@ describe("PgTransactionRunner", () => {
     } as unknown as PoolClient;
 
     const result = await PgTransactionContext.run(pool, existingClient, () =>
-      runner.runInTransaction(async () => "nested"),
+      runner.runInTransaction(async () => 'nested'),
     );
 
-    expect(result).toBe("nested");
+    expect(result).toBe('nested');
     expect(pool.connect).not.toHaveBeenCalled();
     expect(client.query).not.toHaveBeenCalled();
-    expect(queriedSql(existingClient)).toEqual(["SAVEPOINT duraflows_sp_1", "RELEASE SAVEPOINT duraflows_sp_1"]);
+    expect(queriedSql(existingClient)).toEqual([
+      'SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+    ]);
   });
 
-  it("rolls a failed nested call back to its savepoint and rethrows", async () => {
+  it('rolls a failed nested call back to its savepoint and rethrows', async () => {
     const { pool } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const existingClient = {
@@ -93,56 +96,58 @@ describe("PgTransactionRunner", () => {
     await expect(
       PgTransactionContext.run(pool, existingClient, () =>
         runner.runInTransaction(async () => {
-          throw new Error("inner boom");
+          throw new Error('inner boom');
         }),
       ),
-    ).rejects.toThrow("inner boom");
+    ).rejects.toThrow('inner boom');
 
     expect(queriedSql(existingClient)).toEqual([
-      "SAVEPOINT duraflows_sp_1",
-      "ROLLBACK TO SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
+      'SAVEPOINT duraflows_sp_1',
+      'ROLLBACK TO SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
     ]);
   });
 
-  it("gives sibling nested calls distinct savepoint names", async () => {
+  it('gives sibling nested calls distinct savepoint names', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
 
     await runner.runInTransaction(async () => {
-      await runner.runInTransaction(async () => "first");
-      await runner.runInTransaction(async () => "second");
+      await runner.runInTransaction(async () => 'first');
+      await runner.runInTransaction(async () => 'second');
     });
 
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
-      "SAVEPOINT duraflows_sp_2",
-      "RELEASE SAVEPOINT duraflows_sp_2",
-      "COMMIT",
+      'BEGIN',
+      'SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+      'SAVEPOINT duraflows_sp_2',
+      'RELEASE SAVEPOINT duraflows_sp_2',
+      'COMMIT',
     ]);
   });
 
-  it("runs afterCommit callbacks after COMMIT and after releasing the client", async () => {
+  it('runs afterCommit callbacks after COMMIT and after releasing the client', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const seen: string[] = [];
 
     await runner.runInTransaction(async () => {
       runner.afterCommit(async () => {
-        seen.push(`callback (released: ${(client.release as ReturnType<typeof vi.fn>).mock.calls.length > 0})`);
+        seen.push(
+          `callback (released: ${(client.release as ReturnType<typeof vi.fn>).mock.calls.length > 0})`,
+        );
       });
     });
 
-    expect(queriedSql(client)).toEqual(["BEGIN", "COMMIT"]);
-    expect(seen).toEqual(["callback (released: true)"]);
+    expect(queriedSql(client)).toEqual(['BEGIN', 'COMMIT']);
+    expect(seen).toEqual(['callback (released: true)']);
   });
 
-  it("does not run afterCommit callbacks when COMMIT fails", async () => {
+  it('does not run afterCommit callbacks when COMMIT fails', async () => {
     const { pool, client } = createMocks();
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
-      if (sql === "COMMIT") throw new Error("could not serialize access");
+      if (sql === 'COMMIT') throw new Error('could not serialize access');
       return { rows: [] };
     });
     const runner = new PgTransactionRunner(pool);
@@ -152,16 +157,16 @@ describe("PgTransactionRunner", () => {
       runner.runInTransaction(async () => {
         runner.afterCommit(callback);
       }),
-    ).rejects.toThrow("could not serialize access");
+    ).rejects.toThrow('could not serialize access');
 
     expect(callback).not.toHaveBeenCalled();
     expect(client.release).toHaveBeenCalled();
   });
 
-  it("rejects when PostgreSQL answers COMMIT with ROLLBACK, without running callbacks", async () => {
+  it('rejects when PostgreSQL answers COMMIT with ROLLBACK, without running callbacks', async () => {
     const { pool, client } = createMocks();
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) =>
-      sql === "COMMIT" ? { command: "ROLLBACK", rows: [] } : { rows: [] },
+      sql === 'COMMIT' ? { command: 'ROLLBACK', rows: [] } : { rows: [] },
     );
     const runner = new PgTransactionRunner(pool);
     const callback = vi.fn(async () => {});
@@ -172,13 +177,13 @@ describe("PgTransactionRunner", () => {
 
     await expect(outcome).rejects.toThrow(WorkflowError);
     await expect(outcome).rejects.toThrow(
-      "COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed",
+      'COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed',
     );
     expect(callback).not.toHaveBeenCalled();
     expect(client.release).toHaveBeenCalledOnce();
   });
 
-  it("PgTransactionContext.transaction inside an active transaction joins it in a savepoint", async () => {
+  it('PgTransactionContext.transaction inside an active transaction joins it in a savepoint', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const order: string[] = [];
@@ -187,25 +192,25 @@ describe("PgTransactionRunner", () => {
       const value = await PgTransactionContext.transaction(pool, async (txClient) => {
         expect(txClient).toBe(client);
         runner.afterCommit(async () => {
-          order.push("callback");
+          order.push('callback');
         });
-        return "inner";
+        return 'inner';
       });
-      expect(value).toBe("inner");
+      expect(value).toBe('inner');
       expect(order).toEqual([]);
     });
 
     expect(pool.connect).toHaveBeenCalledOnce();
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
-      "COMMIT",
+      'BEGIN',
+      'SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+      'COMMIT',
     ]);
-    expect(order).toEqual(["callback"]);
+    expect(order).toEqual(['callback']);
   });
 
-  it("PgTransactionContext.transaction inside an active transaction rolls back only its savepoint", async () => {
+  it('PgTransactionContext.transaction inside an active transaction rolls back only its savepoint', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const callback = vi.fn(async () => {});
@@ -214,23 +219,23 @@ describe("PgTransactionRunner", () => {
       await expect(
         PgTransactionContext.transaction(pool, async () => {
           runner.afterCommit(callback);
-          throw new Error("inner failure");
+          throw new Error('inner failure');
         }),
-      ).rejects.toThrow("inner failure");
+      ).rejects.toThrow('inner failure');
     });
 
     expect(pool.connect).toHaveBeenCalledOnce();
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SAVEPOINT duraflows_sp_1",
-      "ROLLBACK TO SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
-      "COMMIT",
+      'BEGIN',
+      'SAVEPOINT duraflows_sp_1',
+      'ROLLBACK TO SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+      'COMMIT',
     ]);
     expect(callback).not.toHaveBeenCalled();
   });
 
-  it("PgTransactionContext.transaction owns BEGIN/COMMIT and fires callbacks after commit", async () => {
+  it('PgTransactionContext.transaction owns BEGIN/COMMIT and fires callbacks after commit', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const order: string[] = [];
@@ -239,24 +244,24 @@ describe("PgTransactionRunner", () => {
       expect(txClient).toBe(client);
       await runner.runInTransaction(async () => {
         runner.afterCommit(async () => {
-          order.push("callback");
+          order.push('callback');
         });
       });
-      order.push("body done");
-      return "value";
+      order.push('body done');
+      return 'value';
     });
 
-    expect(result).toBe("value");
-    expect(order).toEqual(["body done", "callback"]);
+    expect(result).toBe('value');
+    expect(order).toEqual(['body done', 'callback']);
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
-      "COMMIT",
+      'BEGIN',
+      'SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+      'COMMIT',
     ]);
   });
 
-  it("PgTransactionContext.transaction rolls back and drops callbacks on error", async () => {
+  it('PgTransactionContext.transaction rolls back and drops callbacks on error', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
     const callback = vi.fn(async () => {});
@@ -264,39 +269,39 @@ describe("PgTransactionRunner", () => {
     await expect(
       PgTransactionContext.transaction(pool, async () => {
         await runner.runInTransaction(async () => runner.afterCommit(callback));
-        throw new Error("app failure");
+        throw new Error('app failure');
       }),
-    ).rejects.toThrow("app failure");
+    ).rejects.toThrow('app failure');
 
-    expect(queriedSql(client)).toContain("ROLLBACK");
+    expect(queriedSql(client)).toContain('ROLLBACK');
     expect(callback).not.toHaveBeenCalled();
     expect(client.release).toHaveBeenCalled();
   });
 
-  it("rethrows the callback error even when ROLLBACK fails, and still releases the client", async () => {
+  it('rethrows the callback error even when ROLLBACK fails, and still releases the client', async () => {
     const { pool, client } = createMocks();
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
-      if (sql === "ROLLBACK") throw new Error("rollback failed");
+      if (sql === 'ROLLBACK') throw new Error('rollback failed');
       return { rows: [] };
     });
     const runner = new PgTransactionRunner(pool);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await expect(
       runner.runInTransaction(async () => {
-        throw new Error("boom");
+        throw new Error('boom');
       }),
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow('boom');
 
     expect(client.release).toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("rollback failed"));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('rollback failed'));
     warnSpy.mockRestore();
   });
 
-  it("runs afterCommit callbacks outside the finished transaction (no active client)", async () => {
+  it('runs afterCommit callbacks outside the finished transaction (no active client)', async () => {
     const { pool } = createMocks();
     const runner = new PgTransactionRunner(pool);
-    let clientSeenByCallback: PoolClient | undefined | "unset" = "unset";
+    let clientSeenByCallback: PoolClient | undefined | 'unset' = 'unset';
 
     await runner.runInTransaction(async () => {
       runner.afterCommit(async () => {
@@ -307,84 +312,87 @@ describe("PgTransactionRunner", () => {
     expect(clientSeenByCallback).toBeUndefined();
   });
 
-  it("evicts the client from the pool when ROLLBACK fails, instead of returning it", async () => {
+  it('evicts the client from the pool when ROLLBACK fails, instead of returning it', async () => {
     const { pool, client } = createMocks();
-    const rollbackError = new Error("rollback failed");
+    const rollbackError = new Error('rollback failed');
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
-      if (sql === "ROLLBACK") throw rollbackError;
+      if (sql === 'ROLLBACK') throw rollbackError;
       return { rows: [] };
     });
     const runner = new PgTransactionRunner(pool);
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await expect(
       runner.runInTransaction(async () => {
-        throw new Error("boom");
+        throw new Error('boom');
       }),
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow('boom');
 
     // pg destroys a client released with an error rather than pooling it.
     expect(client.release).toHaveBeenCalledWith(rollbackError);
     warnSpy.mockRestore();
   });
 
-  it("returns the client to the pool (no error) after a successful ROLLBACK", async () => {
+  it('returns the client to the pool (no error) after a successful ROLLBACK', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
 
     await expect(
       runner.runInTransaction(async () => {
-        throw new Error("boom");
+        throw new Error('boom');
       }),
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow('boom');
 
     expect(client.release).toHaveBeenCalledWith(undefined);
   });
 });
 
-describe("PgTransactionRunner timeouts", () => {
-  it("emits no SET LOCAL when no timeouts are configured", async () => {
+describe('PgTransactionRunner timeouts', () => {
+  it('emits no SET LOCAL when no timeouts are configured', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
 
-    await runner.runInTransaction(async () => "done");
+    await runner.runInTransaction(async () => 'done');
 
-    expect(queriedSql(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(queriedSql(client)).toEqual(['BEGIN', 'COMMIT']);
   });
 
-  it("emits no SET LOCAL when an empty options object is passed", async () => {
+  it('emits no SET LOCAL when an empty options object is passed', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool, {});
 
-    await runner.runInTransaction(async () => "done");
+    await runner.runInTransaction(async () => 'done');
 
-    expect(queriedSql(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(queriedSql(client)).toEqual(['BEGIN', 'COMMIT']);
   });
 
-  it("emits SET LOCAL lock_timeout inside the transaction, after BEGIN and before the callback", async () => {
+  it('emits SET LOCAL lock_timeout inside the transaction, after BEGIN and before the callback', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool, { lockTimeoutMs: 3000 });
 
     await runner.runInTransaction(async () => {
       // The setting must already be in force by the time the callback's own
       // statements (lockByUuid's FOR UPDATE) run.
-      expect(queriedSql(client)).toEqual(["BEGIN", "SET LOCAL lock_timeout = 3000"]);
+      expect(queriedSql(client)).toEqual(['BEGIN', 'SET LOCAL lock_timeout = 3000']);
     });
 
-    expect(queriedSql(client)).toEqual(["BEGIN", "SET LOCAL lock_timeout = 3000", "COMMIT"]);
+    expect(queriedSql(client)).toEqual(['BEGIN', 'SET LOCAL lock_timeout = 3000', 'COMMIT']);
   });
 
-  it("emits both SET LOCAL statements when both timeouts are configured", async () => {
+  it('emits both SET LOCAL statements when both timeouts are configured', async () => {
     const { pool, client } = createMocks();
-    const runner = new PgTransactionRunner(pool, { lockTimeoutMs: 3000, statementTimeoutMs: 30000 });
+    const runner = new PgTransactionRunner(pool, {
+      lockTimeoutMs: 3000,
+      statementTimeoutMs: 30000,
+    });
 
-    await runner.runInTransaction(async () => "done");
+    await runner.runInTransaction(async () => 'done');
 
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SET LOCAL lock_timeout = 3000",
-      "SET LOCAL statement_timeout = 30000",
-      "COMMIT",
+      'BEGIN',
+      'SET LOCAL lock_timeout = 3000',
+      'SET LOCAL statement_timeout = 30000',
+      'COMMIT',
     ]);
   });
 
@@ -392,12 +400,12 @@ describe("PgTransactionRunner timeouts", () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool, { statementTimeoutMs: 0 });
 
-    await runner.runInTransaction(async () => "done");
+    await runner.runInTransaction(async () => 'done');
 
-    expect(queriedSql(client)).toEqual(["BEGIN", "SET LOCAL statement_timeout = 0", "COMMIT"]);
+    expect(queriedSql(client)).toEqual(['BEGIN', 'SET LOCAL statement_timeout = 0', 'COMMIT']);
   });
 
-  it("does not re-emit SET LOCAL when reusing an existing transaction", async () => {
+  it('does not re-emit SET LOCAL when reusing an existing transaction', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool, { lockTimeoutMs: 3000 });
     const existingClient = {
@@ -405,27 +413,31 @@ describe("PgTransactionRunner timeouts", () => {
       release: vi.fn(),
     } as unknown as PoolClient;
 
-    await PgTransactionContext.run(pool, existingClient, () => runner.runInTransaction(async () => "nested"));
+    await PgTransactionContext.run(pool, existingClient, () =>
+      runner.runInTransaction(async () => 'nested'),
+    );
 
     expect(pool.connect).not.toHaveBeenCalled();
     expect(client.query).not.toHaveBeenCalled();
-    expect(queriedSql(existingClient).some((sql) => sql.startsWith("SET LOCAL"))).toBe(false);
+    expect(queriedSql(existingClient).some((sql) => sql.startsWith('SET LOCAL'))).toBe(false);
   });
 
   it.each([
-    ["a negative value", { lockTimeoutMs: -1 }],
-    ["a fractional value", { lockTimeoutMs: 1.5 }],
-    ["NaN", { lockTimeoutMs: Number.NaN }],
-    ["Infinity", { lockTimeoutMs: Number.POSITIVE_INFINITY }],
-    ["a value beyond the safe integer range", { lockTimeoutMs: 1e21 }],
-  ])("rejects %s for lockTimeoutMs at construction time", (_label, options) => {
+    ['a negative value', { lockTimeoutMs: -1 }],
+    ['a fractional value', { lockTimeoutMs: 1.5 }],
+    ['NaN', { lockTimeoutMs: Number.NaN }],
+    ['Infinity', { lockTimeoutMs: Number.POSITIVE_INFINITY }],
+    ['a value beyond the safe integer range', { lockTimeoutMs: 1e21 }],
+  ])('rejects %s for lockTimeoutMs at construction time', (_label, options) => {
     const { pool } = createMocks();
 
     expect(() => new PgTransactionRunner(pool, options)).toThrow(WorkflowError);
-    expect(() => new PgTransactionRunner(pool, options)).toThrow(/lockTimeoutMs must be a non-negative integer/);
+    expect(() => new PgTransactionRunner(pool, options)).toThrow(
+      /lockTimeoutMs must be a non-negative integer/,
+    );
   });
 
-  it("rejects an invalid statementTimeoutMs at construction time", () => {
+  it('rejects an invalid statementTimeoutMs at construction time', () => {
     const { pool } = createMocks();
 
     expect(() => new PgTransactionRunner(pool, { statementTimeoutMs: -5 })).toThrow(
@@ -435,19 +447,22 @@ describe("PgTransactionRunner timeouts", () => {
 
   it("accepts PostgreSQL's maximum timeout (2147483647 ms) for both settings", async () => {
     const { pool, client } = createMocks();
-    const runner = new PgTransactionRunner(pool, { lockTimeoutMs: 2147483647, statementTimeoutMs: 2147483647 });
+    const runner = new PgTransactionRunner(pool, {
+      lockTimeoutMs: 2147483647,
+      statementTimeoutMs: 2147483647,
+    });
 
-    await runner.runInTransaction(async () => "done");
+    await runner.runInTransaction(async () => 'done');
 
     expect(queriedSql(client)).toEqual([
-      "BEGIN",
-      "SET LOCAL lock_timeout = 2147483647",
-      "SET LOCAL statement_timeout = 2147483647",
-      "COMMIT",
+      'BEGIN',
+      'SET LOCAL lock_timeout = 2147483647',
+      'SET LOCAL statement_timeout = 2147483647',
+      'COMMIT',
     ]);
   });
 
-  it.each(["lockTimeoutMs", "statementTimeoutMs"] as const)(
+  it.each(['lockTimeoutMs', 'statementTimeoutMs'] as const)(
     "rejects %s above PostgreSQL's maximum (2147483648 ms) at construction time",
     (name) => {
       const { pool } = createMocks();

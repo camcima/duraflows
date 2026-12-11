@@ -31,18 +31,18 @@ directly, and tags matching `v*` can be created only by admins ("Protect release
 The workflows, hooks and `.release-it.json` call these package scripts, so every repo
 defines all of them:
 
-| Script          | Command                                                                                 | Used by                               |
-| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------- |
-| `lint`          | `tsc -p tsconfig.typecheck.json && oxlint --deny-warnings` (type check of src and tests, then oxlint) | CI, `release-it` `before:init`        |
-| `format`        | `oxfmt` | Contributors (rewrites files in the shared style) |
-| `format:check`  | `oxfmt --check`                                                                         | CI                                    |
-| `test`          | `vitest run`                                                                            | CI, `release-it` `before:init`        |
-| `test:coverage` | `vitest run --coverage` (plus a JUnit report)                                           | CI (Node 22 leg, uploaded to Codecov) |
-| `build`         | `tsc --build`                                                                           | CI, `release.yml`, `after:bump`       |
-| `verify:pack`   | `node scripts/verify-pack.mjs --attw-profile esm-only --with vitest`                    | CI, `after:bump`                      |
-| `release`       | `release-it`                                                                            | Prepare the release commit (phase 1)  |
-| `release:tag`   | `node scripts/release-guard.mjs tag`                                                    | Tag and push from `main` (phase 2)    |
-| `prepare`       | `lefthook install`                                                                      | `pnpm install` (git hooks)            |
+| Script          | Command                                                                                               | Used by                                           |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `lint`          | `tsc -p tsconfig.typecheck.json && oxlint --deny-warnings` (type check of src and tests, then oxlint) | CI, `release-it` `before:init`                    |
+| `format`        | `oxfmt`                                                                                               | Contributors (rewrites files in the shared style) |
+| `format:check`  | `oxfmt --check`                                                                                       | CI                                                |
+| `test`          | `vitest run`                                                                                          | CI, `release-it` `before:init`                    |
+| `test:coverage` | `vitest run --coverage` (plus a JUnit report)                                                         | CI (Node 22 leg, uploaded to Codecov)             |
+| `build`         | `tsc --build`                                                                                         | CI, `release.yml`, `after:bump`                   |
+| `verify:pack`   | `node scripts/verify-pack.mjs --attw-profile esm-only --with vitest`                                  | CI, `after:bump`                                  |
+| `release`       | `release-it`                                                                                          | Prepare the release commit (phase 1)              |
+| `release:tag`   | `node scripts/release-guard.mjs tag`                                                                  | Tag and push from `main` (phase 2)                |
+| `prepare`       | `lefthook install`                                                                                    | `pnpm install` (git hooks)                        |
 
 Required devDependencies: `release-it`, `@release-it/conventional-changelog`, `publint`,
 `@arethetypeswrong/cli` (`verify-pack.mjs` runs `publint` and `attw`), `lefthook`,

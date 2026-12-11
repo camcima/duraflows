@@ -1,19 +1,22 @@
-import { randomUUID } from "node:crypto";
-import type { CompiledQuery, Kysely, Transaction } from "kysely";
+import { randomUUID } from 'node:crypto';
+import type { CompiledQuery, Kysely, Transaction } from 'kysely';
 import {
   ScopedTransactionContext,
   WorkflowError,
   runAfterCommitCallbacks,
   type TransactionScope,
-} from "@duraflows/core";
-import type { WorkflowDatabase } from "./kysely-database.js";
+} from '@duraflows/core';
+import type { WorkflowDatabase } from './kysely-database.js';
 
 type WorkflowTransaction = Transaction<WorkflowDatabase>;
 
 // One context per Kysely instance, so a transaction on db A is invisible to
 // stores and runners bound to db B.
 /** @internal Shared with the runners; not part of the public API. */
-export const kyselyTransactionScopes = new ScopedTransactionContext<Kysely<WorkflowDatabase>, WorkflowTransaction>();
+export const kyselyTransactionScopes = new ScopedTransactionContext<
+  Kysely<WorkflowDatabase>,
+  WorkflowTransaction
+>();
 
 /**
  * Runs one fixed SQL statement (a savepoint command) on `trx`.
@@ -29,7 +32,11 @@ function executeRawStatement(trx: WorkflowTransaction, sql: string): Promise<unk
   const query: CompiledQuery = {
     sql,
     parameters: [],
-    query: { kind: "RawNode", sqlFragments: [sql], parameters: [] } as unknown as CompiledQuery["query"],
+    query: {
+      kind: 'RawNode',
+      sqlFragments: [sql],
+      parameters: [],
+    } as unknown as CompiledQuery['query'],
     queryId: { queryId: `duraflows_${randomUUID()}` },
   };
   return trx.executeQuery(query);
@@ -49,10 +56,10 @@ function executeRawStatement(trx: WorkflowTransaction, sql: string): Promise<unk
  */
 async function assertNotAborted(trx: WorkflowTransaction): Promise<void> {
   try {
-    await executeRawStatement(trx, "SELECT 1");
+    await executeRawStatement(trx, 'SELECT 1');
   } catch (error: unknown) {
     throw new WorkflowError(
-      "COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed",
+      'COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed',
       error,
     );
   }
@@ -117,7 +124,11 @@ export const KyselyTransactionContext = {
     trx: Transaction<DB>,
     callback: () => T,
   ): T {
-    return kyselyTransactionScopes.runSeeded(owner, trx as unknown as WorkflowTransaction, callback);
+    return kyselyTransactionScopes.runSeeded(
+      owner,
+      trx as unknown as WorkflowTransaction,
+      callback,
+    );
   },
 
   /**
@@ -140,7 +151,9 @@ export const KyselyTransactionContext = {
     const owner = db as unknown as Kysely<WorkflowDatabase>;
     const scope = kyselyTransactionScopes.current(owner);
     if (scope) {
-      return runInKyselySavepoint(owner, scope, () => callback(scope.connection as unknown as Transaction<DB>));
+      return runInKyselySavepoint(owner, scope, () =>
+        callback(scope.connection as unknown as Transaction<DB>),
+      );
     }
     return runOwnedKyselyTransaction(
       owner,

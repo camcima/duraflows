@@ -1,7 +1,7 @@
-import type { ModuleRef } from "@nestjs/core";
-import type { InjectionToken, Type } from "@nestjs/common";
-import type { WorkflowCommandRegistry, WorkflowCommand } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
+import type { ModuleRef } from '@nestjs/core';
+import type { InjectionToken, Type } from '@nestjs/common';
+import type { WorkflowCommandRegistry, WorkflowCommand } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
 
 export interface WorkflowCommandRegistration {
   name: string;
@@ -24,7 +24,9 @@ export class NestCommandRegistry implements WorkflowCommandRegistry {
 
   constructor(
     private readonly moduleRef: ModuleRef,
-    registrations: ReadonlyArray<WorkflowCommandRegistration | WorkflowCommandTokenRegistration> = [],
+    registrations: ReadonlyArray<
+      WorkflowCommandRegistration | WorkflowCommandTokenRegistration
+    > = [],
   ) {
     for (const reg of registrations) {
       if (this.registrations.has(reg.name)) {
@@ -32,7 +34,7 @@ export class NestCommandRegistry implements WorkflowCommandRegistry {
       }
       // An explicit registration's class doubles as its provider token: the
       // module adds `useClass` to its providers as-is.
-      this.registrations.set(reg.name, "token" in reg ? reg.token : reg.useClass);
+      this.registrations.set(reg.name, 'token' in reg ? reg.token : reg.useClass);
     }
   }
 
@@ -79,5 +81,8 @@ function isScopedProviderError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false;
   }
-  return error.constructor.name === "InvalidClassScopeException" || /scoped provider/i.test(error.message);
+  return (
+    error.constructor.name === 'InvalidClassScopeException' ||
+    /scoped provider/i.test(error.message)
+  );
 }

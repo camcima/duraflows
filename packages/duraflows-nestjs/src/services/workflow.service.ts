@@ -3,9 +3,9 @@ import type {
   DurableWorkflowExecution,
   ProcessPendingExecutionsInput,
   ProcessPendingExecutionsResult,
-} from "@duraflows/core";
-import { Inject, Injectable } from "@nestjs/common";
-import { WorkflowHandle } from "@duraflows/core";
+} from '@duraflows/core';
+import { Inject, Injectable } from '@nestjs/common';
+import { WorkflowHandle } from '@duraflows/core';
 import type {
   WorkflowRuntime,
   CreateWorkflowInstanceInput,
@@ -19,8 +19,8 @@ import type {
   DefinitionVersionSummary,
   MigrateInstancesInput,
   MigrateInstancesResult,
-} from "@duraflows/core";
-import { WORKFLOW_RUNTIME } from "../providers/injection-tokens.js";
+} from '@duraflows/core';
+import { WORKFLOW_RUNTIME } from '../providers/injection-tokens.js';
 
 @Injectable()
 export class WorkflowService {
@@ -44,7 +44,7 @@ export class WorkflowService {
    */
   async createInstanceFor<TState extends string>(
     definition: WorkflowDefinition<TState>,
-    input: Omit<CreateWorkflowInstanceInput, "workflowName"> = {},
+    input: Omit<CreateWorkflowInstanceInput, 'workflowName'> = {},
   ): Promise<WorkflowInstance<TState>> {
     const instance = await this.runtime.createInstance({
       ...input,
@@ -86,7 +86,9 @@ export class WorkflowService {
   async getExecution(uuid: string): Promise<DurableWorkflowExecution | null> {
     return this.runtime.getExecution(uuid);
   }
-  async processPendingExecutions(input?: ProcessPendingExecutionsInput): Promise<ProcessPendingExecutionsResult> {
+  async processPendingExecutions(
+    input?: ProcessPendingExecutionsInput,
+  ): Promise<ProcessPendingExecutionsResult> {
     return this.runtime.processPendingExecutions(input);
   }
   async retryExecution(uuid: string): Promise<DurableWorkflowExecution> {

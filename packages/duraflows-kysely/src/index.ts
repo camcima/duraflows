@@ -1,23 +1,26 @@
-import { KyselyWorkflowExecutionStore } from "./kysely-execution-store.js";
-export { KyselyWorkflowExecutionStore } from "./kysely-execution-store.js";
-import type { Kysely, Transaction } from "kysely";
-import type { WorkflowPersistenceProvider, WorkflowTransactionRunner } from "@duraflows/core";
-import { runAfterCommitCallbacks } from "@duraflows/core";
-import type { WorkflowDatabase } from "./kysely-database.js";
-import { KyselyWorkflowInstanceStore } from "./kysely-instance-store.js";
-import { KyselyWorkflowHistoryStore } from "./kysely-history-store.js";
-import { KyselyWorkflowDefinitionStore } from "./kysely-definition-store.js";
-import { KyselyWorkflowIdempotencyStore } from "./kysely-idempotency-store.js";
-import { KyselyTransactionRunner, type KyselyTransactionRunnerOptions } from "./kysely-transaction-runner.js";
-import { kyselyTransactionScopes, runInKyselySavepoint } from "./kysely-transaction-context.js";
+import { KyselyWorkflowExecutionStore } from './kysely-execution-store.js';
+export { KyselyWorkflowExecutionStore } from './kysely-execution-store.js';
+import type { Kysely, Transaction } from 'kysely';
+import type { WorkflowPersistenceProvider, WorkflowTransactionRunner } from '@duraflows/core';
+import { runAfterCommitCallbacks } from '@duraflows/core';
+import type { WorkflowDatabase } from './kysely-database.js';
+import { KyselyWorkflowInstanceStore } from './kysely-instance-store.js';
+import { KyselyWorkflowHistoryStore } from './kysely-history-store.js';
+import { KyselyWorkflowDefinitionStore } from './kysely-definition-store.js';
+import { KyselyWorkflowIdempotencyStore } from './kysely-idempotency-store.js';
+import {
+  KyselyTransactionRunner,
+  type KyselyTransactionRunnerOptions,
+} from './kysely-transaction-runner.js';
+import { kyselyTransactionScopes, runInKyselySavepoint } from './kysely-transaction-context.js';
 
-export { KyselyTransactionContext } from "./kysely-transaction-context.js";
-export { KyselyTransactionRunner } from "./kysely-transaction-runner.js";
-export type { KyselyTransactionRunnerOptions } from "./kysely-transaction-runner.js";
-export { KyselyWorkflowInstanceStore } from "./kysely-instance-store.js";
-export { KyselyWorkflowHistoryStore } from "./kysely-history-store.js";
-export { KyselyWorkflowDefinitionStore } from "./kysely-definition-store.js";
-export { KyselyWorkflowIdempotencyStore } from "./kysely-idempotency-store.js";
+export { KyselyTransactionContext } from './kysely-transaction-context.js';
+export { KyselyTransactionRunner } from './kysely-transaction-runner.js';
+export type { KyselyTransactionRunnerOptions } from './kysely-transaction-runner.js';
+export { KyselyWorkflowInstanceStore } from './kysely-instance-store.js';
+export { KyselyWorkflowHistoryStore } from './kysely-history-store.js';
+export { KyselyWorkflowDefinitionStore } from './kysely-definition-store.js';
+export { KyselyWorkflowIdempotencyStore } from './kysely-idempotency-store.js';
 export type {
   WorkflowDatabase,
   WorkflowDatabaseWithExecutions,
@@ -27,7 +30,7 @@ export type {
   WorkflowDefinitionsTable,
   WorkflowEventIdempotencyTable,
   WorkflowDatabaseWithIdempotency,
-} from "./kysely-database.js";
+} from './kysely-database.js';
 
 /**
  * Options accepted by {@link kyselyWorkflowProviders}. Every field is optional
@@ -62,8 +65,12 @@ export function kyselyWorkflowProviders<DB extends WorkflowDatabase>(
     historyStore,
     transactionRunner,
     definitionStore,
-    ...(options.durableExecution ? { executionStore: new KyselyWorkflowExecutionStore(narrowed) } : {}),
-    ...(options.idempotency ? { idempotencyStore: new KyselyWorkflowIdempotencyStore(narrowed) } : {}),
+    ...(options.durableExecution
+      ? { executionStore: new KyselyWorkflowExecutionStore(narrowed) }
+      : {}),
+    ...(options.idempotency
+      ? { idempotencyStore: new KyselyWorkflowIdempotencyStore(narrowed) }
+      : {}),
   };
 }
 
@@ -74,7 +81,7 @@ export function kyselyWorkflowProviders<DB extends WorkflowDatabase>(
  */
 export function kyselyWorkflowProvidersFromTransaction<DB extends WorkflowDatabase>(
   trx: Transaction<DB>,
-  options: Pick<KyselyWorkflowProvidersOptions, "idempotency" | "durableExecution"> = {},
+  options: Pick<KyselyWorkflowProvidersOptions, 'idempotency' | 'durableExecution'> = {},
 ): WorkflowPersistenceProvider {
   const narrowed = trx as unknown as Kysely<WorkflowDatabase>;
   const boundTrx = trx as unknown as Transaction<WorkflowDatabase>;
@@ -97,7 +104,9 @@ export function kyselyWorkflowProvidersFromTransaction<DB extends WorkflowDataba
       const result = await kyselyTransactionScopes.run(narrowed, root, () =>
         runInKyselySavepoint(narrowed, root, callback),
       );
-      await kyselyTransactionScopes.run(narrowed, root, () => runAfterCommitCallbacks(root.callbacks));
+      await kyselyTransactionScopes.run(narrowed, root, () =>
+        runAfterCommitCallbacks(root.callbacks),
+      );
       return result;
     },
     afterCommit(callback) {
@@ -112,7 +121,11 @@ export function kyselyWorkflowProvidersFromTransaction<DB extends WorkflowDataba
     historyStore,
     transactionRunner,
     definitionStore,
-    ...(options.durableExecution ? { executionStore: new KyselyWorkflowExecutionStore(narrowed) } : {}),
-    ...(options.idempotency ? { idempotencyStore: new KyselyWorkflowIdempotencyStore(narrowed) } : {}),
+    ...(options.durableExecution
+      ? { executionStore: new KyselyWorkflowExecutionStore(narrowed) }
+      : {}),
+    ...(options.idempotency
+      ? { idempotencyStore: new KyselyWorkflowIdempotencyStore(narrowed) }
+      : {}),
   };
 }

@@ -1,7 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { describe, it, expect, vi } from "vitest";
-import { WorkflowError } from "../index.js";
-import type { WorkflowInstance, WorkflowInstanceStore, WorkflowTransactionRunner } from "../index.js";
+import { randomUUID } from 'node:crypto';
+import { describe, it, expect, vi } from 'vitest';
+import { WorkflowError } from '../index.js';
+import type {
+  WorkflowInstance,
+  WorkflowInstanceStore,
+  WorkflowTransactionRunner,
+} from '../index.js';
 
 export interface TransactionRunnerConformanceHarness {
   /**
@@ -23,23 +27,27 @@ export interface TransactionRunnerConformanceHarness {
 function makeInstance(): WorkflowInstance {
   return {
     uuid: randomUUID(),
-    workflowName: "conformance-workflow",
-    currentState: "initial",
+    workflowName: 'conformance-workflow',
+    currentState: 'initial',
     version: 0,
     definitionVersion: null,
     expiresAt: null,
     timeoutRetry: null,
-    lastTransitionAt: new Date("2026-01-01T00:00:00Z"),
+    lastTransitionAt: new Date('2026-01-01T00:00:00Z'),
     context: {},
     metadata: {},
-    createdAt: new Date("2026-01-01T00:00:00Z"),
-    updatedAt: new Date("2026-01-01T00:00:00Z"),
+    createdAt: new Date('2026-01-01T00:00:00Z'),
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
   };
 }
 
-function requireAfterCommit(runner: WorkflowTransactionRunner): (callback: () => Promise<void>) => void {
+function requireAfterCommit(
+  runner: WorkflowTransactionRunner,
+): (callback: () => Promise<void>) => void {
   if (!runner.afterCommit) {
-    throw new Error("runTransactionRunnerConformance requires a runner that implements afterCommit");
+    throw new Error(
+      'runTransactionRunnerConformance requires a runner that implements afterCommit',
+    );
   }
   return (callback) => runner.afterCommit!(callback);
 }
@@ -58,9 +66,12 @@ function requireAfterCommit(runner: WorkflowTransactionRunner): (callback: () =>
  * });
  * ```
  */
-export function runTransactionRunnerConformance(label: string, harness: TransactionRunnerConformanceHarness): void {
+export function runTransactionRunnerConformance(
+  label: string,
+  harness: TransactionRunnerConformanceHarness,
+): void {
   describe(`WorkflowTransactionRunner conformance: ${label}`, () => {
-    it("runs afterCommit callbacks after the outermost commit, in registration order", async () => {
+    it('runs afterCommit callbacks after the outermost commit, in registration order', async () => {
       const { runner, store, teardown } = await harness.setup();
       try {
         const afterCommit = requireAfterCommit(runner);
@@ -69,26 +80,26 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
         await runner.runInTransaction(async () => {
           await store.create(makeInstance());
           afterCommit(async () => {
-            fired.push("first");
+            fired.push('first');
           });
           await runner.runInTransaction(async () => {
             afterCommit(async () => {
-              fired.push("nested");
+              fired.push('nested');
             });
           });
           afterCommit(async () => {
-            fired.push("last");
+            fired.push('last');
           });
           expect(fired).toEqual([]);
         });
 
-        expect(fired).toEqual(["first", "nested", "last"]);
+        expect(fired).toEqual(['first', 'nested', 'last']);
       } finally {
         await teardown();
       }
     });
 
-    it("discards afterCommit callbacks when the transaction rolls back", async () => {
+    it('discards afterCommit callbacks when the transaction rolls back', async () => {
       const { runner, store, teardown } = await harness.setup();
       try {
         const afterCommit = requireAfterCommit(runner);
@@ -99,9 +110,9 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
           runner.runInTransaction(async () => {
             await store.create(instance);
             afterCommit(callback);
-            throw new Error("outer rollback");
+            throw new Error('outer rollback');
           }),
-        ).rejects.toThrow("outer rollback");
+        ).rejects.toThrow('outer rollback');
 
         expect(callback).not.toHaveBeenCalled();
         expect(await store.findByUuid(instance.uuid)).toBeNull();
@@ -110,7 +121,7 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
       }
     });
 
-    it("a failed nested call rolls back only its own writes and callbacks", async () => {
+    it('a failed nested call rolls back only its own writes and callbacks', async () => {
       const { runner, store, teardown } = await harness.setup();
       try {
         const afterCommit = requireAfterCommit(runner);
@@ -122,27 +133,27 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
         await runner.runInTransaction(async () => {
           await store.create(kept);
           afterCommit(async () => {
-            fired.push("outer");
+            fired.push('outer');
           });
           await expect(
             runner.runInTransaction(async () => {
               await store.create(discarded);
               afterCommit(innerCallback);
-              throw new Error("inner boom");
+              throw new Error('inner boom');
             }),
-          ).rejects.toThrow("inner boom");
+          ).rejects.toThrow('inner boom');
         });
 
         expect(await store.findByUuid(kept.uuid)).not.toBeNull();
         expect(await store.findByUuid(discarded.uuid)).toBeNull();
-        expect(fired).toEqual(["outer"]);
+        expect(fired).toEqual(['outer']);
         expect(innerCallback).not.toHaveBeenCalled();
       } finally {
         await teardown();
       }
     });
 
-    it("the outer transaction stays usable after a caught nested database error", async (ctx) => {
+    it('the outer transaction stays usable after a caught nested database error', async (ctx) => {
       const { runner, store, failWithDatabaseError, teardown } = await harness.setup();
       try {
         if (!failWithDatabaseError) {
@@ -165,33 +176,33 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
       }
     });
 
-    it("a throwing callback does not stop later callbacks or fail the committed call", async () => {
+    it('a throwing callback does not stop later callbacks or fail the committed call', async () => {
       const { runner, teardown } = await harness.setup();
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       try {
         const afterCommit = requireAfterCommit(runner);
         const fired: string[] = [];
 
         const value = await runner.runInTransaction(async () => {
           afterCommit(async () => {
-            throw new Error("observer exploded");
+            throw new Error('observer exploded');
           });
           afterCommit(async () => {
-            fired.push("second");
+            fired.push('second');
           });
-          return "committed";
+          return 'committed';
         });
 
-        expect(value).toBe("committed");
-        expect(fired).toEqual(["second"]);
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining("observer exploded"));
+        expect(value).toBe('committed');
+        expect(fired).toEqual(['second']);
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('observer exploded'));
       } finally {
         warn.mockRestore();
         await teardown();
       }
     });
 
-    it("afterCommit outside a transaction throws WorkflowError", async () => {
+    it('afterCommit outside a transaction throws WorkflowError', async () => {
       const { runner, teardown } = await harness.setup();
       try {
         const afterCommit = requireAfterCommit(runner);
@@ -202,7 +213,7 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
       }
     });
 
-    it("a transaction started from an afterCommit callback is a fresh outermost transaction", async () => {
+    it('a transaction started from an afterCommit callback is a fresh outermost transaction', async () => {
       const { runner, store, teardown } = await harness.setup();
       try {
         const afterCommit = requireAfterCommit(runner);
@@ -214,14 +225,14 @@ export function runTransactionRunnerConformance(label: string, harness: Transact
             await runner.runInTransaction(async () => {
               await store.create(created);
               afterCommit(async () => {
-                order.push("inner afterCommit");
+                order.push('inner afterCommit');
               });
             });
-            order.push("outer callback done");
+            order.push('outer callback done');
           });
         });
 
-        expect(order).toEqual(["inner afterCommit", "outer callback done"]);
+        expect(order).toEqual(['inner afterCommit', 'outer callback done']);
         expect(await store.findByUuid(created.uuid)).not.toBeNull();
       } finally {
         await teardown();

@@ -1,6 +1,6 @@
 ---
 name: duraflows-tester
-description: "Provides testing patterns for duraflows workflows. Use when writing tests for WorkflowDefinition objects, WorkflowCommand handlers, workflow lifecycle, timeout processing, onEnter chains, or any code that imports from @duraflows/core, @duraflows/pg, or @duraflows/nestjs in test files."
+description: 'Provides testing patterns for duraflows workflows. Use when writing tests for WorkflowDefinition objects, WorkflowCommand handlers, workflow lifecycle, timeout processing, onEnter chains, or any code that imports from @duraflows/core, @duraflows/pg, or @duraflows/nestjs in test files.'
 ---
 
 # duraflows Testing Guide
@@ -16,7 +16,7 @@ Transaction/rollback guidance for synchronous events applies to `triggerEvent()`
 duraflows uses **Vitest** with global test APIs (`describe`, `it`, `expect`, `vi`).
 
 ```ts
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach } from 'vitest';
 ```
 
 ---
@@ -30,7 +30,7 @@ Use these in-memory implementations instead of PostgreSQL for unit and integrati
 ### InMemoryInstanceStore
 
 ```ts
-import { WorkflowError, type WorkflowInstanceStore, type WorkflowInstance } from "@duraflows/core";
+import { WorkflowError, type WorkflowInstanceStore, type WorkflowInstance } from '@duraflows/core';
 
 class InMemoryInstanceStore implements WorkflowInstanceStore {
   private readonly instances = new Map<string, WorkflowInstance>();
@@ -59,13 +59,17 @@ class InMemoryInstanceStore implements WorkflowInstanceStore {
         `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${expectedVersion})`,
       );
     }
-    this.instances.set(instance.uuid, structuredClone({ ...instance, metadata: existing.metadata }));
+    this.instances.set(
+      instance.uuid,
+      structuredClone({ ...instance, metadata: existing.metadata }),
+    );
   }
 
   // Due: expired, not parked (v6.0.0), and no retry scheduled or the retry is due.
   // Ordered by the retry time when one is scheduled, otherwise expiresAt.
   async findExpired(limit: number, now: Date): Promise<WorkflowInstance[]> {
-    const dueAt = (inst: WorkflowInstance) => (inst.timeoutRetry?.retryAt ?? inst.expiresAt!).getTime();
+    const dueAt = (inst: WorkflowInstance) =>
+      (inst.timeoutRetry?.retryAt ?? inst.expiresAt!).getTime();
     return [...this.instances.values()]
       .filter(
         (inst) =>
@@ -80,13 +84,19 @@ class InMemoryInstanceStore implements WorkflowInstanceStore {
   }
 
   // (v6.0.0) Required: parked instances, oldest-parked first (ties by uuid).
-  async findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]> {
+  async findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]> {
     return [...this.instances.values()]
       .filter((inst) => inst.timeoutRetry?.parkedAt)
-      .filter((inst) => options.workflowName === undefined || inst.workflowName === options.workflowName)
+      .filter(
+        (inst) => options.workflowName === undefined || inst.workflowName === options.workflowName,
+      )
       .sort(
         (a, b) =>
-          a.timeoutRetry!.parkedAt!.getTime() - b.timeoutRetry!.parkedAt!.getTime() || a.uuid.localeCompare(b.uuid),
+          a.timeoutRetry!.parkedAt!.getTime() - b.timeoutRetry!.parkedAt!.getTime() ||
+          a.uuid.localeCompare(b.uuid),
       )
       .slice(0, options.limit)
       .map((inst) => structuredClone(inst));
@@ -127,7 +137,8 @@ class InMemoryInstanceStore implements WorkflowInstanceStore {
           inst.definitionVersion === options.definitionVersion &&
           (options.afterUuid === undefined || inst.uuid > options.afterUuid) &&
           (options.states === undefined || options.states.includes(inst.currentState)) &&
-          (options.excludeStates === undefined || !options.excludeStates.includes(inst.currentState)),
+          (options.excludeStates === undefined ||
+            !options.excludeStates.includes(inst.currentState)),
       )
       .map((inst) => inst.uuid)
       .sort()
@@ -141,8 +152,8 @@ class InMemoryInstanceStore implements WorkflowInstanceStore {
 ### InMemoryHistoryStore
 
 ```ts
-import { randomUUID } from "node:crypto";
-import type { WorkflowHistoryStore, WorkflowHistoryRecord } from "@duraflows/core";
+import { randomUUID } from 'node:crypto';
+import type { WorkflowHistoryStore, WorkflowHistoryRecord } from '@duraflows/core';
 
 class InMemoryHistoryStore implements WorkflowHistoryStore {
   private readonly records: Array<WorkflowHistoryRecord & { uuid: string }> = [];
@@ -168,7 +179,7 @@ class InMemoryHistoryStore implements WorkflowHistoryStore {
 ### InMemoryTransactionRunner
 
 ```ts
-import type { WorkflowTransactionRunner } from "@duraflows/core";
+import type { WorkflowTransactionRunner } from '@duraflows/core';
 
 class InMemoryTransactionRunner implements WorkflowTransactionRunner {
   async runInTransaction<T>(callback: () => Promise<T>): Promise<T> {
@@ -182,7 +193,11 @@ class InMemoryTransactionRunner implements WorkflowTransactionRunner {
 Only needed when a test exercises definition versioning itself (the version-bump guard, `initialize()`, **(v7.0.0)** pinning to an older version, `listDefinitionVersions()`, or the startup executability check) — most workflow tests can omit `definitionStore` entirely and versioning stays inert (every instance executes the latest registered definition). `ensure()` must be insert-if-absent: a second call for the same `(workflowName, version)` returns the original row untouched, which is what lets the bump guard detect a content-hash mismatch.
 
 ```ts
-import type { WorkflowDefinitionStore, StoredWorkflowDefinition, WorkflowDefinition } from "@duraflows/core";
+import type {
+  WorkflowDefinitionStore,
+  StoredWorkflowDefinition,
+  WorkflowDefinition,
+} from '@duraflows/core';
 
 class InMemoryDefinitionStore implements WorkflowDefinitionStore {
   private readonly rows = new Map<string, StoredWorkflowDefinition>();
@@ -202,7 +217,10 @@ class InMemoryDefinitionStore implements WorkflowDefinitionStore {
     return structuredClone(stored);
   }
 
-  async findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null> {
+  async findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null> {
     const row = this.rows.get(`${workflowName}@${version}`);
     return row ? structuredClone(row) : null;
   }
@@ -226,20 +244,20 @@ Always inject a fixed clock for deterministic tests.
 ### Fixed Clock
 
 ```ts
-import type { WorkflowClock } from "@duraflows/core";
+import type { WorkflowClock } from '@duraflows/core';
 
-const fixedDate = new Date("2025-06-15T12:00:00.000Z");
+const fixedDate = new Date('2025-06-15T12:00:00.000Z');
 const clock: WorkflowClock = { now: () => fixedDate };
 ```
 
 ### Advanceable Clock
 
 ```ts
-let currentTime = new Date("2025-06-15T12:00:00.000Z");
+let currentTime = new Date('2025-06-15T12:00:00.000Z');
 const clock: WorkflowClock = { now: () => currentTime };
 
 // Later in tests:
-currentTime = new Date("2025-06-16T12:00:00.000Z"); // advance 24 hours
+currentTime = new Date('2025-06-16T12:00:00.000Z'); // advance 24 hours
 ```
 
 ---
@@ -253,7 +271,7 @@ import {
   InMemoryCommandRegistry,
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 let runtime: WorkflowRuntime;
 let instanceStore: InMemoryInstanceStore;
@@ -279,7 +297,7 @@ beforeEach(() => {
     instanceStore,
     historyStore,
     transactionRunner: new InMemoryTransactionRunner(),
-    clock: { now: () => new Date("2025-06-15T12:00:00.000Z") },
+    clock: { now: () => new Date('2025-06-15T12:00:00.000Z') },
     // v1.1.0: only required if any registered definition uses an event guard.
     // Pass an `InMemoryGuardRegistry` (or any `WorkflowGuardRegistry`) here.
     // guardRegistry,
@@ -298,7 +316,7 @@ beforeEach(() => {
 ### Helper Functions
 
 ```ts
-import type { WorkflowCommand, CommandResult } from "@duraflows/core";
+import type { WorkflowCommand, CommandResult } from '@duraflows/core';
 
 function successCommand(overrides: Partial<CommandResult> = {}): WorkflowCommand {
   return {
@@ -310,8 +328,8 @@ function failureCommand(overrides: Partial<CommandResult> = {}): WorkflowCommand
   return {
     execute: async () => ({
       ok: false,
-      code: "FAIL",
-      message: "command failed",
+      code: 'FAIL',
+      message: 'command failed',
       ...overrides,
     }),
   };
@@ -325,7 +343,7 @@ const enrichCommand: WorkflowCommand = {
   execute: async (_subject, ctx) => {
     ctx.context.enriched = true;
     ctx.context.enrichedAt = ctx.now.toISOString();
-    return { ok: true, code: "ENRICHED" };
+    return { ok: true, code: 'ENRICHED' };
   },
 };
 ```
@@ -336,7 +354,7 @@ const enrichCommand: WorkflowCommand = {
 function bestEffortFailureCommand(): WorkflowCommand {
   return {
     bestEffort: true,
-    execute: async () => ({ ok: false, code: "PROVIDER_DOWN" }),
+    execute: async () => ({ ok: false, code: 'PROVIDER_DOWN' }),
   };
 }
 
@@ -344,7 +362,7 @@ function bestEffortThrowCommand(): WorkflowCommand {
   return {
     bestEffort: true,
     execute: async () => {
-      throw new Error("flaky vendor");
+      throw new Error('flaky vendor');
     },
   };
 }
@@ -359,7 +377,7 @@ const notifyCommand: WorkflowCommand = {
     const template = ctx.commandMetadata.template as string;
     return {
       ok: true,
-      code: "NOTIFIED",
+      code: 'NOTIFIED',
       metadata: { channel, template, transitionUuid: ctx.transitionUuid },
     };
   },
@@ -388,18 +406,18 @@ function makeRegistry(commands: Record<string, WorkflowCommand>): WorkflowComman
 A `WorkflowGuard` is a read-only predicate. Helpers parallel to the command helpers:
 
 ```ts
-import type { WorkflowGuard } from "@duraflows/core";
+import type { WorkflowGuard } from '@duraflows/core';
 
-function passingGuard(name = "pass"): WorkflowGuard {
+function passingGuard(name = 'pass'): WorkflowGuard {
   return { name, evaluate: () => true };
 }
 
-function rejectingGuard(name = "reject"): WorkflowGuard {
+function rejectingGuard(name = 'reject'): WorkflowGuard {
   return { name, evaluate: () => false };
 }
 
 // Read commandMetadata to drive the predicate from the workflow definition
-function metadataGuard(name = "minTier"): WorkflowGuard {
+function metadataGuard(name = 'minTier'): WorkflowGuard {
   return {
     name,
     evaluate: (subject: { tier: string }, ctx) => {
@@ -413,10 +431,10 @@ function metadataGuard(name = "minTier"): WorkflowGuard {
 For test isolation, register guards into an `InMemoryGuardRegistry`:
 
 ```ts
-import { InMemoryGuardRegistry } from "@duraflows/core";
+import { InMemoryGuardRegistry } from '@duraflows/core';
 
 const guardRegistry = new InMemoryGuardRegistry();
-guardRegistry.register("isVerified", passingGuard("isVerified"));
+guardRegistry.register('isVerified', passingGuard('isVerified'));
 ```
 
 The guard's `name` property is informational — the runtime resolves the registry by `eventDef.guard.name` (the **ref name** in the definition) and reports that ref name in `result.rejectedBy`. Tests asserting on `rejectedBy` should match the ref name, not the implementation's `name`.
@@ -424,9 +442,9 @@ The guard's `name` property is informational — the runtime resolves the regist
 ### Registration
 
 ```ts
-commandRegistry.register("validateOrder", successCommand());
-commandRegistry.register("chargePayment", failureCommand({ code: "INSUFFICIENT_FUNDS" }));
-commandRegistry.register("enrichData", enrichCommand);
+commandRegistry.register('validateOrder', successCommand());
+commandRegistry.register('chargePayment', failureCommand({ code: 'INSUFFICIENT_FUNDS' }));
+commandRegistry.register('enrichData', enrichCommand);
 ```
 
 ---
@@ -436,56 +454,56 @@ commandRegistry.register("enrichData", enrichCommand);
 ### Full Lifecycle Test
 
 ```ts
-it("completes a workflow from creation to terminal state", async () => {
+it('completes a workflow from creation to terminal state', async () => {
   const instance = await runtime.createInstance({
-    workflowName: "order",
-    metadata: { orderId: "ORD-001" },
+    workflowName: 'order',
+    metadata: { orderId: 'ORD-001' },
   });
-  expect(instance.currentState).toBe("new");
+  expect(instance.currentState).toBe('new');
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "PaymentReceived",
+    eventName: 'PaymentReceived',
     subject: { amount: 100 },
-    triggerMetadata: { source: "test" },
+    triggerMetadata: { source: 'test' },
   });
 
-  expect(result.outcome).toBe("success");
-  expect(result.fromState).toBe("new");
-  expect(result.toState).toBe("exportable");
+  expect(result.outcome).toBe('success');
+  expect(result.fromState).toBe('new');
+  expect(result.toState).toBe('exportable');
 });
 ```
 
 ### Testing with WorkflowHandle
 
 ```ts
-it("uses handle for sequential operations", async () => {
-  const instance = await runtime.createInstance({ workflowName: "order" });
+it('uses handle for sequential operations', async () => {
+  const instance = await runtime.createInstance({ workflowName: 'order' });
   const handle = runtime.getHandle(instance.uuid);
 
-  await handle.triggerEvent("PaymentReceived");
+  await handle.triggerEvent('PaymentReceived');
 
   const current = await handle.getInstance();
-  expect(current?.currentState).toBe("exportable");
+  expect(current?.currentState).toBe('exportable');
 
   const events = await handle.getAvailableEvents();
-  expect(events.map((e) => e.eventName)).toContain("Export");
+  expect(events.map((e) => e.eventName)).toContain('Export');
 });
 ```
 
 ### Testing Command Failures with errorState
 
 ```ts
-it("transitions to errorState when command fails", async () => {
-  commandRegistry.register("chargePayment", failureCommand({ code: "DECLINED" }));
+it('transitions to errorState when command fails', async () => {
+  commandRegistry.register('chargePayment', failureCommand({ code: 'DECLINED' }));
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "ChargePayment",
+    eventName: 'ChargePayment',
   });
 
-  expect(result.outcome).toBe("failure");
-  expect(result.toState).toBe("payment_failed");
+  expect(result.outcome).toBe('failure');
+  expect(result.toState).toBe('payment_failed');
 });
 ```
 
@@ -494,38 +512,38 @@ it("transitions to errorState when command fails", async () => {
 A `bestEffort: true` command's failure must NOT taint `outcome` or stop the chain. Pin this behavior:
 
 ```ts
-it("bestEffort returned ok:false does not taint outcome", async () => {
-  commandRegistry.register("notify", bestEffortFailureCommand());
-  commandRegistry.register("settle", successCommand({ code: "SETTLED" }));
+it('bestEffort returned ok:false does not taint outcome', async () => {
+  commandRegistry.register('notify', bestEffortFailureCommand());
+  commandRegistry.register('settle', successCommand({ code: 'SETTLED' }));
   // Workflow event runs commands in order: [notify (bestEffort), settle]
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Finalize",
+    eventName: 'Finalize',
   });
 
-  expect(result.outcome).toBe("success"); // bestEffort failure ignored
-  expect(result.toState).toBe("finalized");
+  expect(result.outcome).toBe('success'); // bestEffort failure ignored
+  expect(result.toState).toBe('finalized');
   expect(result.commandResults[0].ok).toBe(false); // notify failure recorded
   expect(result.commandResults[1].ok).toBe(true); // settle still ran
 });
 
-it("bestEffort thrown error is captured as BEST_EFFORT_THROWN", async () => {
-  commandRegistry.register("notify", bestEffortThrowCommand());
+it('bestEffort thrown error is captured as BEST_EFFORT_THROWN', async () => {
+  commandRegistry.register('notify', bestEffortThrowCommand());
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Finalize",
+    eventName: 'Finalize',
   });
 
-  expect(result.outcome).toBe("success");
+  expect(result.outcome).toBe('success');
   const notifyResult = result.commandResults[0];
   expect(notifyResult.ok).toBe(false);
-  expect(notifyResult.code).toBe("BEST_EFFORT_THROWN");
+  expect(notifyResult.code).toBe('BEST_EFFORT_THROWN');
   // The error field is a serializable shape — safe for JSON persistence
   expect(notifyResult.error).toMatchObject({
-    name: "Error",
-    message: "flaky vendor",
+    name: 'Error',
+    message: 'flaky vendor',
   });
 });
 ```
@@ -533,15 +551,15 @@ it("bestEffort thrown error is captured as BEST_EFFORT_THROWN", async () => {
 ### Testing Command Failures without errorState
 
 ```ts
-import { CommandFailureError } from "@duraflows/core";
+import { CommandFailureError } from '@duraflows/core';
 
-it("throws CommandFailureError when no errorState defined", async () => {
-  commandRegistry.register("riskyAction", failureCommand());
+it('throws CommandFailureError when no errorState defined', async () => {
+  commandRegistry.register('riskyAction', failureCommand());
 
   await expect(
     runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "DoRiskyThing",
+      eventName: 'DoRiskyThing',
     }),
   ).rejects.toThrow(CommandFailureError);
 });
@@ -550,14 +568,14 @@ it("throws CommandFailureError when no errorState defined", async () => {
 ### Testing Invalid Events
 
 ```ts
-import { InvalidEventError } from "@duraflows/core";
+import { InvalidEventError } from '@duraflows/core';
 
-it("throws InvalidEventError for unavailable event", async () => {
+it('throws InvalidEventError for unavailable event', async () => {
   // Instance is in "new" state, "Ship" is not available there
   await expect(
     runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "Ship",
+      eventName: 'Ship',
     }),
   ).rejects.toThrow(InvalidEventError);
 });
@@ -566,8 +584,8 @@ it("throws InvalidEventError for unavailable event", async () => {
 ### Testing Context Mutations
 
 ```ts
-it("commands can write to context", async () => {
-  commandRegistry.register("enrich", {
+it('commands can write to context', async () => {
+  commandRegistry.register('enrich', {
     execute: async (_subject, ctx) => {
       ctx.context.processed = true;
       ctx.context.processedAt = ctx.now.toISOString();
@@ -577,23 +595,23 @@ it("commands can write to context", async () => {
 
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Process",
+    eventName: 'Process',
   });
 
   const updated = await instanceStore.findByUuid(instance.uuid);
   expect(updated?.context.processed).toBe(true);
-  expect(updated?.context.processedAt).toBe("2025-06-15T12:00:00.000Z");
+  expect(updated?.context.processedAt).toBe('2025-06-15T12:00:00.000Z');
 });
 ```
 
 ### Testing Context Merge Order
 
 ```ts
-it("state context wins over command writes for same key", async () => {
+it('state context wins over command writes for same key', async () => {
   // Command writes status = "processing"
-  commandRegistry.register("process", {
+  commandRegistry.register('process', {
     execute: async (_subject, ctx) => {
-      ctx.context.status = "processing";
+      ctx.context.status = 'processing';
       return { ok: true };
     },
   });
@@ -602,23 +620,23 @@ it("state context wins over command writes for same key", async () => {
   // State context merges on top -> final value is "completed"
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Process",
+    eventName: 'Process',
   });
 
   const updated = await instanceStore.findByUuid(instance.uuid);
-  expect(updated?.context.status).toBe("completed");
+  expect(updated?.context.status).toBe('completed');
 });
 ```
 
 ### Testing Metadata Immutability
 
 ```ts
-it("metadata is frozen during command execution", async () => {
-  commandRegistry.register("check", {
+it('metadata is frozen during command execution', async () => {
+  commandRegistry.register('check', {
     execute: async (_subject, ctx) => {
       expect(Object.isFrozen(ctx.metadata)).toBe(true);
       expect(() => {
-        (ctx.metadata as Record<string, unknown>).injected = "value";
+        (ctx.metadata as Record<string, unknown>).injected = 'value';
       }).toThrow();
       return { ok: true };
     },
@@ -626,7 +644,7 @@ it("metadata is frozen during command execution", async () => {
 
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Check",
+    eventName: 'Check',
   });
 });
 ```
@@ -640,9 +658,9 @@ Use an advanceable clock to simulate time passing. The runtime sets `expiresAt` 
 ### Advanceable Clock Pattern (Recommended)
 
 ```ts
-it("processes expired workflows after timeout elapses", async () => {
+it('processes expired workflows after timeout elapses', async () => {
   // 1. Set up runtime with advanceable clock
-  let currentTime = new Date("2025-06-15T12:00:00.000Z");
+  let currentTime = new Date('2025-06-15T12:00:00.000Z');
   const clock = { now: () => currentTime };
   const runtime = new WorkflowRuntime({
     definitionRegistry,
@@ -655,11 +673,11 @@ it("processes expired workflows after timeout elapses", async () => {
   });
 
   // 2. Create instance — enters a state with a 2-hour timeout
-  const instance = await runtime.createInstance({ workflowName: "order" });
+  const instance = await runtime.createInstance({ workflowName: 'order' });
   // Runtime automatically sets expiresAt = clock.now() + 2 hours
 
   // 3. Advance clock past the timeout
-  currentTime = new Date("2025-06-15T14:01:00.000Z"); // 2h 1m later
+  currentTime = new Date('2025-06-15T14:01:00.000Z'); // 2h 1m later
 
   // 4. Process expired workflows — clock.now() is used for the comparison
   const result = await runtime.processExpiredWorkflows();
@@ -668,7 +686,7 @@ it("processes expired workflows after timeout elapses", async () => {
 
   // 5. Verify state transition
   const updated = await instanceStore.findByUuid(instance.uuid);
-  expect(updated?.currentState).toBe("escalated"); // timeout target state
+  expect(updated?.currentState).toBe('escalated'); // timeout target state
 });
 ```
 
@@ -677,7 +695,7 @@ it("processes expired workflows after timeout elapses", async () => {
 When a timeout's processing fails (a command throws, an `onEnter` chain errors), its transaction rolls back and the runtime records the failure on the instance: `timeoutRetry.attempts` increments, `retryAt` is scheduled with exponential backoff, and after `maxAttempts` failures the instance is parked (`parkedAt` set) and skipped by later sweeps. Pass small `timeoutRetry` options so a test reaches parking quickly:
 
 ```ts
-it("parks an instance whose timeout keeps failing, then re-arms it", async () => {
+it('parks an instance whose timeout keeps failing, then re-arms it', async () => {
   const runtime = new WorkflowRuntime({
     definitionRegistry,
     commandRegistry, // the timeout event's command throws
@@ -687,7 +705,7 @@ it("parks an instance whose timeout keeps failing, then re-arms it", async () =>
     clock,
     timeoutRetry: { initialDelayMs: 60_000, maxDelayMs: 60_000, maxAttempts: 2 },
   });
-  const instance = await runtime.createInstance({ workflowName: "order" });
+  const instance = await runtime.createInstance({ workflowName: 'order' });
   currentTime = new Date(currentTime.getTime() + 3 * 60 * 60_000); // past the deadline
 
   const first = await runtime.processExpiredWorkflows();
@@ -709,12 +727,12 @@ Failed attempts write no history rows; the failure lives only in `instance.timeo
 ### Verifying Timeout Trigger Metadata
 
 ```ts
-it("timeout events have source: timeout in triggerMetadata", async () => {
+it('timeout events have source: timeout in triggerMetadata', async () => {
   // ... setup and process expired ...
 
   const history = await historyStore.findByInstanceUuid(instance.uuid);
-  const timeoutRecord = history.find((h) => h.eventName === "AutoClose");
-  expect(timeoutRecord?.triggerMetadata?.source).toBe("timeout");
+  const timeoutRecord = history.find((h) => h.eventName === 'AutoClose');
+  expect(timeoutRecord?.triggerMetadata?.source).toBe('timeout');
 });
 ```
 
@@ -725,38 +743,38 @@ it("timeout events have source: timeout in triggerMetadata", async () => {
 ### Single onEnter Hop
 
 ```ts
-it("auto-transitions via onEnter", async () => {
+it('auto-transitions via onEnter', async () => {
   // Triggering "Submit" transitions to "validating" which has onEnter -> "validated"
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
   // Returns the FINAL state, not the intermediate
-  expect(result.toState).toBe("validated");
+  expect(result.toState).toBe('validated');
 });
 ```
 
 ### Verifying onEnter History Records
 
 ```ts
-it("records onEnter hops in history", async () => {
+it('records onEnter hops in history', async () => {
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
   const history = await historyStore.findByInstanceUuid(instance.uuid);
   expect(history).toHaveLength(2);
 
   // First record: the triggered event
-  expect(history[0].eventName).toBe("Submit");
-  expect(history[0].toState).toBe("validating");
+  expect(history[0].eventName).toBe('Submit');
+  expect(history[0].toState).toBe('validating');
 
   // Second record: the onEnter auto-transition
-  expect(history[1].eventName).toBe("onEnter");
-  expect(history[1].toState).toBe("validated");
-  expect(history[1].triggerMetadata?.source).toBe("onEnter");
+  expect(history[1].eventName).toBe('onEnter');
+  expect(history[1].toState).toBe('validated');
+  expect(history[1].triggerMetadata?.source).toBe('onEnter');
 });
 ```
 
@@ -765,23 +783,23 @@ it("records onEnter hops in history", async () => {
 `OnEnterChainResult.outcome` aggregates across hops: it is `"failure"` if any hop routed to `errorState`, otherwise `"success"`. Prefer asserting on `outcome` over inspecting the last hop or last command result. The aggregate is also surfaced on the `WorkflowExecutionResult.outcome` returned from `triggerEvent`:
 
 ```ts
-it("aggregates outcome across event + onEnter chain", async () => {
+it('aggregates outcome across event + onEnter chain', async () => {
   // Event succeeds, but onEnter hop routes to errorState — outcome must be "failure"
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
-  expect(result.outcome).toBe("failure");
-  expect(result.toState).toBe("validation_failed");
+  expect(result.outcome).toBe('failure');
+  expect(result.toState).toBe('validation_failed');
 });
 ```
 
 ### Testing onEnter Depth Limit
 
 ```ts
-import { OnEnterDepthExceededError } from "@duraflows/core";
+import { OnEnterDepthExceededError } from '@duraflows/core';
 
-it("throws OnEnterDepthExceededError when chain is too deep", async () => {
+it('throws OnEnterDepthExceededError when chain is too deep', async () => {
   const limitedRuntime = new WorkflowRuntime({
     // ... same setup but:
     maxOnEnterDepth: 2,
@@ -791,7 +809,7 @@ it("throws OnEnterDepthExceededError when chain is too deep", async () => {
   await expect(
     limitedRuntime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "Start",
+      eventName: 'Start',
     }),
   ).rejects.toThrow(OnEnterDepthExceededError);
 });
@@ -806,9 +824,9 @@ Observers fire **post-commit, at-most-once, sequentially, error-contained**. Tes
 ### Recording Observer
 
 ```ts
-import type { WorkflowObserver, StateEnterEvent } from "@duraflows/core";
+import type { WorkflowObserver, StateEnterEvent } from '@duraflows/core';
 
-function recordingObserver(name = "test"): WorkflowObserver & { events: StateEnterEvent[] } {
+function recordingObserver(name = 'test'): WorkflowObserver & { events: StateEnterEvent[] } {
   const events: StateEnterEvent[] = [];
   return {
     name,
@@ -833,23 +851,23 @@ runtime = new WorkflowRuntime({
 ### Observer Fires on Every State Entry
 
 ```ts
-it("fires observer on createInstance and triggerEvent", async () => {
+it('fires observer on createInstance and triggerEvent', async () => {
   const observer = recordingObserver();
   // ... wire observer into runtime ...
 
-  const instance = await runtime.createInstance({ workflowName: "order" });
-  await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "Submit" });
+  const instance = await runtime.createInstance({ workflowName: 'order' });
+  await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'Submit' });
 
   expect(observer.events).toHaveLength(2);
   expect(observer.events[0]).toMatchObject({
     fromState: null, // initial entry
-    toState: "new",
+    toState: 'new',
     triggerEvent: null,
   });
   expect(observer.events[1]).toMatchObject({
-    fromState: "new",
-    toState: "submitted",
-    triggerEvent: "Submit",
+    fromState: 'new',
+    toState: 'submitted',
+    triggerEvent: 'Submit',
   });
 });
 ```
@@ -859,9 +877,9 @@ it("fires observer on createInstance and triggerEvent", async () => {
 This is the v1.0.0 correlation guarantee: the `transitionUuid` an observer sees on `event.transitionUuid` is the same UUID the commands that ran on entry to that state saw on `ctx.transitionUuid`.
 
 ```ts
-it("transitionUuid correlates command context with observer event", async () => {
+it('transitionUuid correlates command context with observer event', async () => {
   let commandTransitionUuid: string | undefined;
-  commandRegistry.register("recordUuid", {
+  commandRegistry.register('recordUuid', {
     execute: async (_subject, ctx) => {
       commandTransitionUuid = ctx.transitionUuid;
       return { ok: true };
@@ -871,9 +889,9 @@ it("transitionUuid correlates command context with observer event", async () => 
   const observer = recordingObserver();
   // ... wire observer into runtime ...
 
-  await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "Submit" });
+  await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'Submit' });
 
-  const matchingEvent = observer.events.find((e) => e.toState === "submitted");
+  const matchingEvent = observer.events.find((e) => e.toState === 'submitted');
   expect(matchingEvent?.transitionUuid).toBe(commandTransitionUuid);
 });
 ```
@@ -881,9 +899,9 @@ it("transitionUuid correlates command context with observer event", async () => 
 ### Observer Errors Don't Affect the Workflow
 
 ```ts
-import type { ObserverErrorHandler } from "@duraflows/core";
+import type { ObserverErrorHandler } from '@duraflows/core';
 
-it("observer throw is contained and routed to onObserverError", async () => {
+it('observer throw is contained and routed to onObserverError', async () => {
   const errors: Array<{ name: string; message: string }> = [];
   const onObserverError: ObserverErrorHandler = (error, observer) => {
     errors.push({
@@ -893,9 +911,9 @@ it("observer throw is contained and routed to onObserverError", async () => {
   };
 
   const throwingObserver: WorkflowObserver = {
-    name: "throws",
+    name: 'throws',
     onEnter: () => {
-      throw new Error("boom");
+      throw new Error('boom');
     },
   };
 
@@ -908,12 +926,12 @@ it("observer throw is contained and routed to onObserverError", async () => {
   // Workflow still completes successfully
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
-  expect(result.outcome).toBe("success");
+  expect(result.outcome).toBe('success');
 
   // Observer error was captured, not propagated
-  expect(errors).toEqual([{ name: "throws", message: "boom" }]);
+  expect(errors).toEqual([{ name: 'throws', message: 'boom' }]);
 });
 ```
 
@@ -922,18 +940,18 @@ it("observer throw is contained and routed to onObserverError", async () => {
 A command-only event (no `targetState`) DOES fire the observer — as a self-transition with `fromState === toState`. Test for this if your observer behavior depends on it:
 
 ```ts
-it("command-only events fire observer with fromState === toState", async () => {
+it('command-only events fire observer with fromState === toState', async () => {
   // Workflow has a `note_added` event in `pending` with no targetState
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "note_added",
-    subject: { note: "test" },
+    eventName: 'note_added',
+    subject: { note: 'test' },
   });
 
   const last = observer.events[observer.events.length - 1];
-  expect(last.fromState).toBe("pending");
-  expect(last.toState).toBe("pending");
-  expect(last.triggerEvent).toBe("note_added");
+  expect(last.fromState).toBe('pending');
+  expect(last.toState).toBe('pending');
+  expect(last.triggerEvent).toBe('note_added');
 });
 ```
 
@@ -946,17 +964,17 @@ A guard is a read-only predicate that runs **before** any commands. If it return
 ### 1. Pass-through: guard returns true, commands run, state changes
 
 ```ts
-it("passes through when guard returns true", async () => {
-  guardRegistry.register("isVerified", passingGuard("isVerified"));
-  commandRegistry.register("createOrder", successCommand({ code: "CREATED" }));
+it('passes through when guard returns true', async () => {
+  guardRegistry.register('isVerified', passingGuard('isVerified'));
+  commandRegistry.register('createOrder', successCommand({ code: 'CREATED' }));
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit", // event has guard: { name: "isVerified" }
+    eventName: 'Submit', // event has guard: { name: "isVerified" }
   });
 
-  expect(result.outcome).toBe("success");
-  expect(result.toState).toBe("submitted");
+  expect(result.outcome).toBe('success');
+  expect(result.toState).toBe('submitted');
   expect(result.rejectedBy).toBeUndefined();
   expect(result.commandResults).toHaveLength(1);
 });
@@ -965,11 +983,11 @@ it("passes through when guard returns true", async () => {
 ### 2. Rejection short-circuit: no commands, no state change, rejectedBy set
 
 ```ts
-it("short-circuits when guard returns false", async () => {
-  guardRegistry.register("isVerified", rejectingGuard("isVerified"));
+it('short-circuits when guard returns false', async () => {
+  guardRegistry.register('isVerified', rejectingGuard('isVerified'));
   // Mark createOrder so we can assert it never ran
   let executed = false;
-  commandRegistry.register("createOrder", {
+  commandRegistry.register('createOrder', {
     execute: async () => {
       executed = true;
       return { ok: true };
@@ -978,13 +996,13 @@ it("short-circuits when guard returns false", async () => {
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
-  expect(result.outcome).toBe("guard-rejected");
-  expect(result.fromState).toBe("draft");
-  expect(result.toState).toBe("draft"); // unchanged
-  expect(result.rejectedBy).toBe("isVerified"); // declared eventDef.guard.name
+  expect(result.outcome).toBe('guard-rejected');
+  expect(result.fromState).toBe('draft');
+  expect(result.toState).toBe('draft'); // unchanged
+  expect(result.rejectedBy).toBe('isVerified'); // declared eventDef.guard.name
   expect(result.commandResults).toEqual([]);
   expect(executed).toBe(false);
 });
@@ -993,12 +1011,12 @@ it("short-circuits when guard returns false", async () => {
 ### 3. History row records the rejection
 
 ```ts
-it("appends a history row with outcome guard-rejected", async () => {
-  guardRegistry.register("isVerified", rejectingGuard());
+it('appends a history row with outcome guard-rejected', async () => {
+  guardRegistry.register('isVerified', rejectingGuard());
 
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
   const history = await historyStore.findByInstanceUuid(instance.uuid);
@@ -1006,11 +1024,11 @@ it("appends a history row with outcome guard-rejected", async () => {
   // so the most recent row is at index 0.
   const latest = history[0];
   expect(latest).toMatchObject({
-    eventName: "Submit",
-    fromState: "draft",
-    toState: "draft",
-    outcome: "guard-rejected",
-    rejectedBy: "isVerified", // ref name from the definition
+    eventName: 'Submit',
+    fromState: 'draft',
+    toState: 'draft',
+    outcome: 'guard-rejected',
+    rejectedBy: 'isVerified', // ref name from the definition
     commandResultsJson: [], // WorkflowHistoryRecord field name is commandResultsJson
   });
 });
@@ -1021,17 +1039,17 @@ it("appends a history row with outcome guard-rejected", async () => {
 This is the boundary that distinguishes a guard from a routing `errorState`. Even when the event has both, a guard rejection bypasses `errorState`:
 
 ```ts
-it("guard rejection is not routed to errorState", async () => {
+it('guard rejection is not routed to errorState', async () => {
   // Event has guard: { name: "isVerified" }, errorState: "rejected"
-  guardRegistry.register("isVerified", rejectingGuard());
+  guardRegistry.register('isVerified', rejectingGuard());
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
-  expect(result.outcome).toBe("guard-rejected");
-  expect(result.toState).not.toBe("rejected"); // stays in current state
+  expect(result.outcome).toBe('guard-rejected');
+  expect(result.toState).not.toBe('rejected'); // stays in current state
 });
 ```
 
@@ -1040,13 +1058,13 @@ it("guard rejection is not routed to errorState", async () => {
 The runtime hands the guard a deep-cloned, deep-frozen view of `ctx.context`. Mutations throw under strict mode rather than silently leaking. Pin this so a future refactor can't break the contract:
 
 ```ts
-it("guard cannot mutate ctx.context", async () => {
+it('guard cannot mutate ctx.context', async () => {
   let mutationError: unknown;
-  guardRegistry.register("frozenCheck", {
-    name: "frozenCheck",
+  guardRegistry.register('frozenCheck', {
+    name: 'frozenCheck',
     evaluate: (_subject, ctx) => {
       try {
-        (ctx.context as Record<string, unknown>).injected = "leak";
+        (ctx.context as Record<string, unknown>).injected = 'leak';
       } catch (err) {
         mutationError = err;
       }
@@ -1056,7 +1074,7 @@ it("guard cannot mutate ctx.context", async () => {
 
   await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "CheckPurity",
+    eventName: 'CheckPurity',
   });
 
   expect(mutationError).toBeInstanceOf(TypeError); // strict-mode write to frozen object
@@ -1070,19 +1088,19 @@ it("guard cannot mutate ctx.context", async () => {
 Custom registries can alias — the registered guard's `.name` and the `eventDef.guard.name` ref can diverge. The runtime always reports the **ref name**:
 
 ```ts
-it("rejectedBy reports the ref name, not the implementation name", async () => {
+it('rejectedBy reports the ref name, not the implementation name', async () => {
   // Definition: events.Submit.guard = { name: "isCustomerVerified" }
-  guardRegistry.register("isCustomerVerified", {
-    name: "internal-guard-impl-v2", // unrelated
+  guardRegistry.register('isCustomerVerified', {
+    name: 'internal-guard-impl-v2', // unrelated
     evaluate: () => false,
   });
 
   const result = await runtime.triggerEvent({
     workflowInstanceUuid: instance.uuid,
-    eventName: "Submit",
+    eventName: 'Submit',
   });
 
-  expect(result.rejectedBy).toBe("isCustomerVerified"); // ref name wins
+  expect(result.rejectedBy).toBe('isCustomerVerified'); // ref name wins
 });
 ```
 
@@ -1091,8 +1109,8 @@ it("rejectedBy reports the ref name, not the implementation name", async () => {
 When a timeout-triggered event has a guard that rejects, the runtime additionally clears `expiresAt` so the next sweep won't re-pick the same instance, and counts the rejection toward `result.rejected` (not `processed`):
 
 ```ts
-it("timeout sweep counts rejected separately from processed", async () => {
-  guardRegistry.register("readyToAutoProgress", rejectingGuard());
+it('timeout sweep counts rejected separately from processed', async () => {
+  guardRegistry.register('readyToAutoProgress', rejectingGuard());
 
   // ... create instance, advance clock past timeout deadline ...
 
@@ -1112,12 +1130,12 @@ it("timeout sweep counts rejected separately from processed", async () => {
 When using the array-based `guards` option (or registering into `InMemoryGuardRegistry` and passing the resulting names), supply `knownGuardNames` to the validator so unresolved `eventDef.guard.name` refs fail at registration. With a custom registry, validation skips that check (the registry can't be enumerated) and unresolved refs surface at first use as `WorkflowError`:
 
 ```ts
-import { WorkflowDefinitionError, WorkflowError } from "@duraflows/core";
+import { WorkflowDefinitionError, WorkflowError } from '@duraflows/core';
 
-it("validator rejects unknown guard refs when knownGuardNames is provided", () => {
+it('validator rejects unknown guard refs when knownGuardNames is provided', () => {
   const registry = new InMemoryDefinitionRegistry({
     validator: new WorkflowValidator({
-      knownGuardNames: new Set(["isVerified"]),
+      knownGuardNames: new Set(['isVerified']),
     }),
     compiler: new WorkflowCompiler(),
   });
@@ -1125,13 +1143,13 @@ it("validator rejects unknown guard refs when knownGuardNames is provided", () =
   expect(() => registry.register(workflowReferencingMissingGuard)).toThrow(WorkflowDefinitionError);
 });
 
-it("custom registry: unresolved guard surfaces at first use", async () => {
+it('custom registry: unresolved guard surfaces at first use', async () => {
   // No knownGuardNames passed — registration succeeds
   // Empty guard registry (no "isVerified" registered)
   await expect(
     runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "Submit",
+      eventName: 'Submit',
     }),
   ).rejects.toThrow(WorkflowError);
 });
@@ -1153,16 +1171,16 @@ import {
   WorkflowRuntime,
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
-import type { WorkflowDefinition } from "@duraflows/core";
+} from '@duraflows/core';
+import type { WorkflowDefinition } from '@duraflows/core';
 
-it("throws WorkflowDefinitionError when content changed without a version bump", async () => {
+it('throws WorkflowDefinitionError when content changed without a version bump', async () => {
   const definitionStore = new InMemoryDefinitionStore();
   const v2: WorkflowDefinition = {
-    name: "order",
+    name: 'order',
     version: 2,
-    initialState: "new",
-    states: { new: { events: { Submit: { targetState: "submitted" } } }, submitted: {} },
+    initialState: 'new',
+    states: { new: { events: { Submit: { targetState: 'submitted' } } }, submitted: {} },
   };
 
   const makeRuntime = (definition: WorkflowDefinition) => {
@@ -1204,12 +1222,12 @@ Notes for this pattern:
 If you write a custom `WorkflowDefinitionStore` (see the duraflows-persistence-adapter skill), verify it with the shared suite instead of hand-rolling `ensure`/`findByNameAndVersion` tests:
 
 ```ts
-import { describe } from "vitest";
-import { runDefinitionStoreConformance } from "@duraflows/core/testing";
-import { MyDefinitionStore } from "../src/my-definition-store.js";
+import { describe } from 'vitest';
+import { runDefinitionStoreConformance } from '@duraflows/core/testing';
+import { MyDefinitionStore } from '../src/my-definition-store.js';
 
-describe("MyDefinitionStore (conformance)", () => {
-  runDefinitionStoreConformance("my-adapter", {
+describe('MyDefinitionStore (conformance)', () => {
+  runDefinitionStoreConformance('my-adapter', {
     setup: async () => ({
       store: new MyDefinitionStore(db),
       teardown: async () => {
@@ -1227,34 +1245,37 @@ It verifies: `ensure()` inserts a new snapshot and returns it; `ensure()` return
 A definition can't hold two versions at once in one `InMemoryDefinitionRegistry`, so simulate a deploy with two runtimes sharing the same `instanceStore` and `definitionStore` -- the same `makeRuntime` helper from pattern 1 above:
 
 ```ts
-it("a pinned instance keeps executing the version it was created on", async () => {
+it('a pinned instance keeps executing the version it was created on', async () => {
   const v1: WorkflowDefinition = {
-    name: "order",
+    name: 'order',
     version: 1,
-    initialState: "new",
-    states: { new: { events: { Submit: { targetState: "submitted" } } }, submitted: {} },
+    initialState: 'new',
+    states: { new: { events: { Submit: { targetState: 'submitted' } } }, submitted: {} },
   };
   // v2 changes Submit's target and drops "submitted" entirely.
   const v2: WorkflowDefinition = {
-    name: "order",
+    name: 'order',
     version: 2,
-    initialState: "new",
-    states: { new: { events: { Submit: { targetState: "approved" } } }, approved: {} },
+    initialState: 'new',
+    states: { new: { events: { Submit: { targetState: 'approved' } } }, approved: {} },
   };
 
   const runtimeV1 = makeRuntime(v1); // registers v1, shares instanceStore/definitionStore
-  const instance = await runtimeV1.createInstance({ workflowName: "order" });
+  const instance = await runtimeV1.createInstance({ workflowName: 'order' });
   expect(instance.definitionVersion).toBe(1);
 
   const runtimeV2 = makeRuntime(v2); // simulates the next deploy
   await runtimeV2.initialize(); // snapshots v2 into the shared definitionStore
 
   // The v1 instance still follows v1's rules, even resolved through runtimeV2.
-  const result = await runtimeV2.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "Submit" });
-  expect(result.toState).toBe("submitted"); // not "approved"
+  const result = await runtimeV2.triggerEvent({
+    workflowInstanceUuid: instance.uuid,
+    eventName: 'Submit',
+  });
+  expect(result.toState).toBe('submitted'); // not "approved"
 
   // A brand-new instance always starts on the latest (v2) version.
-  const fresh = await runtimeV2.createInstance({ workflowName: "order" });
+  const fresh = await runtimeV2.createInstance({ workflowName: 'order' });
   expect(fresh.definitionVersion).toBe(2);
 });
 ```
@@ -1270,39 +1291,39 @@ Notes for this pattern:
 Reuse the two-runtime-sharing-one-store setup from pattern 3: create instances under `runtimeV1`, migrate them through `runtimeV2`, then assert on `result` and on the `$migrated` history row -- find it by **`eventName`**, not by index, since history ordering differs by store (in-memory oldest-first; pg/Kysely newest-first).
 
 ```ts
-it("moves a pinned instance onto the target version and records $migrated", async () => {
+it('moves a pinned instance onto the target version and records $migrated', async () => {
   // Same v1/v2 as pattern 3 above.
   const v1: WorkflowDefinition = {
-    name: "order",
+    name: 'order',
     version: 1,
-    initialState: "new",
-    states: { new: { events: { Submit: { targetState: "submitted" } } }, submitted: {} },
+    initialState: 'new',
+    states: { new: { events: { Submit: { targetState: 'submitted' } } }, submitted: {} },
   };
   const v2: WorkflowDefinition = {
-    name: "order",
+    name: 'order',
     version: 2,
-    initialState: "new",
-    states: { new: { events: { Submit: { targetState: "approved" } } }, approved: {} },
+    initialState: 'new',
+    states: { new: { events: { Submit: { targetState: 'approved' } } }, approved: {} },
   };
 
   const runtimeV1 = makeRuntime(v1);
-  const instance = await runtimeV1.createInstance({ workflowName: "order" });
-  await runtimeV1.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "Submit" }); // now in "submitted"
+  const instance = await runtimeV1.createInstance({ workflowName: 'order' });
+  await runtimeV1.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'Submit' }); // now in "submitted"
 
   const runtimeV2 = makeRuntime(v2); // v2 renamed "submitted" away; map it to "approved"
   await runtimeV2.initialize();
 
   // Dry run first -- writes nothing, fires no observers.
   const preview = await runtimeV2.migrateInstances({
-    workflowName: "order",
+    workflowName: 'order',
     fromVersion: 1,
     toVersion: 2,
-    stateMapping: { submitted: "approved" },
+    stateMapping: { submitted: 'approved' },
     dryRun: true,
   });
   expect(preview).toEqual({
     dryRun: true,
-    migrated: [{ uuid: instance.uuid, fromState: "submitted", toState: "approved" }],
+    migrated: [{ uuid: instance.uuid, fromState: 'submitted', toState: 'approved' }],
     skipped: [],
     failed: [],
     nextCursor: null, // (v7.2.0) null: every candidate was examined
@@ -1311,27 +1332,29 @@ it("moves a pinned instance onto the target version and records $migrated", asyn
   expect((await runtimeV2.getInstance(instance.uuid))!.definitionVersion).toBe(1); // untouched
 
   const result = await runtimeV2.migrateInstances({
-    workflowName: "order",
+    workflowName: 'order',
     fromVersion: 1,
     toVersion: 2,
-    stateMapping: { submitted: "approved" },
+    stateMapping: { submitted: 'approved' },
   });
-  expect(result.migrated).toEqual([{ uuid: instance.uuid, fromState: "submitted", toState: "approved" }]);
+  expect(result.migrated).toEqual([
+    { uuid: instance.uuid, fromState: 'submitted', toState: 'approved' },
+  ]);
 
   const migrated = (await runtimeV2.getInstance(instance.uuid))!;
-  expect(migrated.currentState).toBe("approved");
+  expect(migrated.currentState).toBe('approved');
   expect(migrated.definitionVersion).toBe(2);
   expect(migrated.timeoutRetry).toBeNull();
 
   // Found by eventName, not index -- history order isn't the same across stores.
-  const row = (await runtimeV2.getHistory(instance.uuid)).find((h) => h.eventName === "$migrated");
+  const row = (await runtimeV2.getHistory(instance.uuid)).find((h) => h.eventName === '$migrated');
   expect(row).toMatchObject({
-    fromState: "submitted",
-    toState: "approved",
-    outcome: "success",
+    fromState: 'submitted',
+    toState: 'approved',
+    outcome: 'success',
     commandResultsJson: [],
     definitionVersion: 2,
-    triggerMetadata: { source: "migration", fromVersion: 1, toVersion: 2 },
+    triggerMetadata: { source: 'migration', fromVersion: 1, toVersion: 2 },
   });
 });
 ```
@@ -1350,13 +1373,13 @@ Notes for this pattern:
 For custom `WorkflowInstanceStore` implementations (Prisma, Drizzle, TypeORM, Kysely, etc.), use the shared conformance suite from `@duraflows/core/testing`:
 
 ```ts
-import { describe } from "vitest";
-import { runInstanceStoreConformance } from "@duraflows/core/testing";
-import { MyInstanceStore } from "../src/my-instance-store.js";
-import { MyTransactionRunner } from "../src/my-transaction-runner.js";
+import { describe } from 'vitest';
+import { runInstanceStoreConformance } from '@duraflows/core/testing';
+import { MyInstanceStore } from '../src/my-instance-store.js';
+import { MyTransactionRunner } from '../src/my-transaction-runner.js';
 
-describe("MyInstanceStore (conformance)", () => {
-  runInstanceStoreConformance("my-adapter", {
+describe('MyInstanceStore (conformance)', () => {
+  runInstanceStoreConformance('my-adapter', {
     setup: async () => {
       // Construct your store + transaction runner against a real (or in-memory) database
       const store = new MyInstanceStore(db);
@@ -1395,10 +1418,10 @@ A passing run is the contract guarantee that your adapter works with the runtime
 ### Module Compilation
 
 ```ts
-import { Test, TestingModule } from "@nestjs/testing";
-import { WorkflowModule, WorkflowService } from "@duraflows/nestjs";
+import { Test, TestingModule } from '@nestjs/testing';
+import { WorkflowModule, WorkflowService } from '@duraflows/nestjs';
 
-describe("WorkflowModule", () => {
+describe('WorkflowModule', () => {
   let moduleRef: TestingModule;
 
   beforeEach(async () => {
@@ -1417,7 +1440,7 @@ describe("WorkflowModule", () => {
     }).compile();
   });
 
-  it("provides WorkflowService", () => {
+  it('provides WorkflowService', () => {
     const service = moduleRef.get(WorkflowService);
     expect(service).toBeDefined();
   });
@@ -1431,8 +1454,8 @@ describe("WorkflowModule", () => {
 Mock the `pg` Pool and PoolClient:
 
 ```ts
-import { vi } from "vitest";
-import type { WorkflowInstance } from "@duraflows/core";
+import { vi } from 'vitest';
+import type { WorkflowInstance } from '@duraflows/core';
 
 function createMockPool(queryResult = { rows: [] }) {
   return { query: vi.fn().mockResolvedValue(queryResult) } as unknown as Pool;
@@ -1442,27 +1465,27 @@ function createMockPool(queryResult = { rows: [] }) {
 // literal fixture that omits it fails to typecheck. Use `null` only for a
 // fixture that deliberately represents a legacy, pre-versioning row.
 const sampleInstance: WorkflowInstance = {
-  uuid: "11111111-1111-1111-1111-111111111111",
-  workflowName: "order",
-  currentState: "new",
+  uuid: '11111111-1111-1111-1111-111111111111',
+  workflowName: 'order',
+  currentState: 'new',
   version: 0,
   definitionVersion: 1,
   expiresAt: null,
-  lastTransitionAt: new Date("2025-06-15T12:00:00.000Z"),
+  lastTransitionAt: new Date('2025-06-15T12:00:00.000Z'),
   context: {},
   metadata: {},
-  createdAt: new Date("2025-06-15T12:00:00.000Z"),
-  updatedAt: new Date("2025-06-15T12:00:00.000Z"),
+  createdAt: new Date('2025-06-15T12:00:00.000Z'),
+  updatedAt: new Date('2025-06-15T12:00:00.000Z'),
 };
 
-it("inserts instance with correct SQL", async () => {
+it('inserts instance with correct SQL', async () => {
   const pool = createMockPool();
   const store = new PgWorkflowInstanceStore(pool);
 
   await store.create(sampleInstance);
 
   const [sql, params] = (pool.query as ReturnType<typeof vi.fn>).mock.calls[0];
-  expect(sql).toContain("INSERT INTO workflow_instances");
+  expect(sql).toContain('INSERT INTO workflow_instances');
   expect(params[0]).toBe(sampleInstance.uuid);
 });
 ```
@@ -1479,19 +1502,19 @@ expect(history).toHaveLength(3);
 
 // Assert individual record
 expect(history[0]).toMatchObject({
-  fromState: "new",
-  eventName: "PaymentReceived",
-  toState: "exportable",
-  outcome: "success",
+  fromState: 'new',
+  eventName: 'PaymentReceived',
+  toState: 'exportable',
+  outcome: 'success',
 });
 
 // Assert command results within a record
 expect(history[0].commandResults).toHaveLength(2);
 expect(history[0].commandResults[0].ok).toBe(true);
-expect(history[0].commandResults[0].code).toBe("CHARGED");
+expect(history[0].commandResults[0].code).toBe('CHARGED');
 
 // Assert trigger metadata
-expect(history[0].triggerMetadata?.actor).toBe("user-123");
+expect(history[0].triggerMetadata?.actor).toBe('user-123');
 
 // (v5.0.0) definitionVersion: the definition version that governed this
 // transition. Optional on the public type -- undefined/null on legacy rows
@@ -1502,12 +1525,12 @@ expect(history[0].definitionVersion).toBe(1);
 // findByInstanceUuid returns rows newest-first (created_at DESC), so the
 // most recent row is at history[0]; locate the guard-rejected one explicitly
 // instead of guessing an index.
-const rejected = history.find((r) => r.outcome === "guard-rejected");
+const rejected = history.find((r) => r.outcome === 'guard-rejected');
 expect(rejected).toMatchObject({
-  outcome: "guard-rejected",
-  rejectedBy: "isVerified", // ref name; null becomes undefined when read back from PG
-  fromState: "draft",
-  toState: "draft",
+  outcome: 'guard-rejected',
+  rejectedBy: 'isVerified', // ref name; null becomes undefined when read back from PG
+  fromState: 'draft',
+  toState: 'draft',
   commandResultsJson: [], // WorkflowHistoryRecord field name (the runtime result uses commandResults)
 });
 ```

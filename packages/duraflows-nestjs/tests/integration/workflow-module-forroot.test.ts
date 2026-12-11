@@ -1,7 +1,7 @@
-import "reflect-metadata";
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { Test, type TestingModule } from "@nestjs/testing";
-import { Injectable, Logger } from "@nestjs/common";
+import 'reflect-metadata';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   WorkflowModule,
   WorkflowService,
@@ -14,7 +14,7 @@ import {
   WorkflowQueryController,
   WorkflowTimeoutController,
   type WorkflowModuleOptions,
-} from "@duraflows/nestjs";
+} from '@duraflows/nestjs';
 import {
   WorkflowRuntime,
   InMemoryGuardRegistry,
@@ -33,7 +33,7 @@ import {
   type WorkflowDefinitionRegistry,
   type WorkflowCommandRegistry,
   type StateEnterEvent,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 // ---------------------------------------------------------------------------
 // Stubs
@@ -61,7 +61,7 @@ const stubInstanceStore: WorkflowInstanceStore = {
 
 const stubHistoryStore: WorkflowHistoryStore = {
   async append(_entry: WorkflowHistoryRecord): Promise<string> {
-    return "history-uuid";
+    return 'history-uuid';
   },
   async findByInstanceUuid(
     _uuid: string,
@@ -77,7 +77,7 @@ const stubTransactionRunner: WorkflowTransactionRunner = {
   },
 };
 
-const fixedDate = new Date("2026-01-15T12:00:00.000Z");
+const fixedDate = new Date('2026-01-15T12:00:00.000Z');
 const fixedClock: WorkflowClock = { now: () => fixedDate };
 
 const stubPersistence: WorkflowPersistenceProvider = {
@@ -93,7 +93,7 @@ const stubPersistence: WorkflowPersistenceProvider = {
 @Injectable()
 class TestApproveCommand implements WorkflowCommand {
   async execute(_subject: unknown, _context: WorkflowExecutionContext): Promise<CommandResult> {
-    return { ok: true, code: "APPROVED" };
+    return { ok: true, code: 'APPROVED' };
   }
 }
 
@@ -102,14 +102,14 @@ class TestApproveCommand implements WorkflowCommand {
 // ---------------------------------------------------------------------------
 
 const testWorkflow: WorkflowDefinition = {
-  name: "test-order",
-  initialState: "pending",
+  name: 'test-order',
+  initialState: 'pending',
   states: {
     pending: {
       events: {
         approve: {
-          targetState: "approved",
-          commands: [{ name: "test-approve" }],
+          targetState: 'approved',
+          commands: [{ name: 'test-approve' }],
         },
       },
     },
@@ -124,7 +124,7 @@ const testWorkflow: WorkflowDefinition = {
 function defaultOptions(overrides?: Partial<WorkflowModuleOptions>): WorkflowModuleOptions {
   return {
     workflows: [testWorkflow],
-    commands: [{ name: "test-approve", useClass: TestApproveCommand }],
+    commands: [{ name: 'test-approve', useClass: TestApproveCommand }],
     persistence: stubPersistence,
     clock: fixedClock,
     enableControllers: true,
@@ -136,7 +136,7 @@ function defaultOptions(overrides?: Partial<WorkflowModuleOptions>): WorkflowMod
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("WorkflowModule.forRoot()", () => {
+describe('WorkflowModule.forRoot()', () => {
   let moduleRef: TestingModule;
 
   beforeEach(async () => {
@@ -145,43 +145,43 @@ describe("WorkflowModule.forRoot()", () => {
     }).compile();
   });
 
-  it("compiles the module successfully", () => {
+  it('compiles the module successfully', () => {
     expect(moduleRef).toBeDefined();
   });
 
-  it("provides an injectable WorkflowService", () => {
+  it('provides an injectable WorkflowService', () => {
     const service = moduleRef.get(WorkflowService);
     expect(service).toBeInstanceOf(WorkflowService);
   });
 
-  it("provides an injectable WorkflowTimeoutService", () => {
+  it('provides an injectable WorkflowTimeoutService', () => {
     const service = moduleRef.get(WorkflowTimeoutService);
     expect(service).toBeInstanceOf(WorkflowTimeoutService);
   });
 
-  it("resolves WORKFLOW_RUNTIME token to a WorkflowRuntime instance", () => {
+  it('resolves WORKFLOW_RUNTIME token to a WorkflowRuntime instance', () => {
     const runtime = moduleRef.get(WORKFLOW_RUNTIME);
     expect(runtime).toBeInstanceOf(WorkflowRuntime);
   });
 
-  it("resolves WORKFLOW_DEFINITION_REGISTRY containing registered workflows", () => {
+  it('resolves WORKFLOW_DEFINITION_REGISTRY containing registered workflows', () => {
     const registry = moduleRef.get<WorkflowDefinitionRegistry>(WORKFLOW_DEFINITION_REGISTRY);
     expect(registry).toBeDefined();
-    expect(registry.has("test-order")).toBe(true);
-    expect(registry.get("test-order")).toEqual(testWorkflow);
+    expect(registry.has('test-order')).toBe(true);
+    expect(registry.get('test-order')).toEqual(testWorkflow);
   });
 
-  it("resolves WORKFLOW_COMMAND_REGISTRY that can find registered commands", () => {
+  it('resolves WORKFLOW_COMMAND_REGISTRY that can find registered commands', () => {
     const registry = moduleRef.get<WorkflowCommandRegistry>(WORKFLOW_COMMAND_REGISTRY);
     expect(registry).toBeDefined();
-    expect(registry.has("test-approve")).toBe(true);
+    expect(registry.has('test-approve')).toBe(true);
 
-    const command = registry.get("test-approve");
+    const command = registry.get('test-approve');
     expect(command).toBeInstanceOf(TestApproveCommand);
   });
 
-  describe("controller registration", () => {
-    it("registers controllers when enableControllers is true", async () => {
+  describe('controller registration', () => {
+    it('registers controllers when enableControllers is true', async () => {
       const mod = await Test.createTestingModule({
         imports: [WorkflowModule.forRoot(defaultOptions({ enableControllers: true }))],
       }).compile();
@@ -197,7 +197,7 @@ describe("WorkflowModule.forRoot()", () => {
       expect(timeoutCtrl).toBeInstanceOf(WorkflowTimeoutController);
     });
 
-    it("does NOT register controllers when enableControllers is false", async () => {
+    it('does NOT register controllers when enableControllers is false', async () => {
       const mod = await Test.createTestingModule({
         imports: [WorkflowModule.forRoot(defaultOptions({ enableControllers: false }))],
       }).compile();
@@ -209,18 +209,18 @@ describe("WorkflowModule.forRoot()", () => {
     });
   });
 
-  it("registers a guards option and validates definitions referencing those guards", async () => {
-    const guards: WorkflowGuard[] = [{ name: "isVerified", evaluate: () => false }];
+  it('registers a guards option and validates definitions referencing those guards', async () => {
+    const guards: WorkflowGuard[] = [{ name: 'isVerified', evaluate: () => false }];
 
     const guardedDefinition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
             },
           },
         },
@@ -239,23 +239,27 @@ describe("WorkflowModule.forRoot()", () => {
       ],
     }).compile();
 
-    const definitionRegistry = moduleWithGuards.get<WorkflowDefinitionRegistry>(WORKFLOW_DEFINITION_REGISTRY);
-    expect(definitionRegistry.has("guarded-wf")).toBe(true);
+    const definitionRegistry = moduleWithGuards.get<WorkflowDefinitionRegistry>(
+      WORKFLOW_DEFINITION_REGISTRY,
+    );
+    expect(definitionRegistry.has('guarded-wf')).toBe(true);
   });
 
-  it("passes the timeoutRetry option to the runtime: an invalid value fails module setup", async () => {
+  it('passes the timeoutRetry option to the runtime: an invalid value fails module setup', async () => {
     await expect(
       Test.createTestingModule({
         imports: [WorkflowModule.forRoot(defaultOptions({ timeoutRetry: { maxAttempts: 0 } }))],
       }).compile(),
-    ).rejects.toThrow("timeoutRetry.maxAttempts must be a positive integer, got 0");
+    ).rejects.toThrow('timeoutRetry.maxAttempts must be a positive integer, got 0');
   });
 
-  it("accepts a valid timeoutRetry option", async () => {
+  it('accepts a valid timeoutRetry option', async () => {
     const mod = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot(
-          defaultOptions({ timeoutRetry: { initialDelayMs: 1_000, maxDelayMs: 5_000, maxAttempts: 3 } }),
+          defaultOptions({
+            timeoutRetry: { initialDelayMs: 1_000, maxDelayMs: 5_000, maxAttempts: 3 },
+          }),
         ),
       ],
     }).compile();
@@ -264,16 +268,16 @@ describe("WorkflowModule.forRoot()", () => {
     await mod.close();
   });
 
-  it("rejects definitions that reference an unregistered guard", async () => {
+  it('rejects definitions that reference an unregistered guard', async () => {
     const guardedDefinition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "missingGuard" },
-              targetState: "submitted",
+              guard: { name: 'missingGuard' },
+              targetState: 'submitted',
             },
           },
         },
@@ -295,18 +299,18 @@ describe("WorkflowModule.forRoot()", () => {
     ).rejects.toThrow(/Guard "missingGuard" is not registered/);
   });
 
-  it("uses a custom guardRegistry when provided, ignoring the guards array", async () => {
+  it('uses a custom guardRegistry when provided, ignoring the guards array', async () => {
     // Guards array is empty; the prebuilt registry carries the only guard.
     const customRegistry = new InMemoryGuardRegistry();
-    customRegistry.register("isVerified", { name: "isVerified", evaluate: () => true });
+    customRegistry.register('isVerified', { name: 'isVerified', evaluate: () => true });
 
     const guardedDefinition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { guard: { name: "isVerified" }, targetState: "submitted" },
+            submit: { guard: { name: 'isVerified' }, targetState: 'submitted' },
           },
         },
         submitted: {},
@@ -327,24 +331,26 @@ describe("WorkflowModule.forRoot()", () => {
       ],
     }).compile();
 
-    const definitionRegistry = moduleWithCustomRegistry.get<WorkflowDefinitionRegistry>(WORKFLOW_DEFINITION_REGISTRY);
-    expect(definitionRegistry.has("guarded-wf")).toBe(true);
+    const definitionRegistry = moduleWithCustomRegistry.get<WorkflowDefinitionRegistry>(
+      WORKFLOW_DEFINITION_REGISTRY,
+    );
+    expect(definitionRegistry.has('guarded-wf')).toBe(true);
   });
 
-  it("accepts an empty guards array alongside a custom guardRegistry without false-rejecting refs", async () => {
+  it('accepts an empty guards array alongside a custom guardRegistry without false-rejecting refs', async () => {
     // Regression: previously knownGuardNames was derived purely from `guards`,
     // so `guards: []` + custom `guardRegistry` produced an empty Set and
     // bootstrap validation rejected every ref the custom registry could resolve.
     const customRegistry = new InMemoryGuardRegistry();
-    customRegistry.register("isVerified", { name: "isVerified", evaluate: () => true });
+    customRegistry.register('isVerified', { name: 'isVerified', evaluate: () => true });
 
     const guardedDefinition: WorkflowDefinition = {
-      name: "guarded-empty-array-wf",
-      initialState: "draft",
+      name: 'guarded-empty-array-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { guard: { name: "isVerified" }, targetState: "submitted" },
+            submit: { guard: { name: 'isVerified' }, targetState: 'submitted' },
           },
         },
         submitted: {},
@@ -364,20 +370,20 @@ describe("WorkflowModule.forRoot()", () => {
     }).compile();
 
     const definitionRegistry = mod.get<WorkflowDefinitionRegistry>(WORKFLOW_DEFINITION_REGISTRY);
-    expect(definitionRegistry.has("guarded-empty-array-wf")).toBe(true);
+    expect(definitionRegistry.has('guarded-empty-array-wf')).toBe(true);
   });
 
-  it("throws when both guards and guardRegistry are supplied", () => {
+  it('throws when both guards and guardRegistry are supplied', () => {
     const customRegistry = new InMemoryGuardRegistry();
-    customRegistry.register("isVerified", { name: "isVerified", evaluate: () => true });
+    customRegistry.register('isVerified', { name: 'isVerified', evaluate: () => true });
 
     const guardedDefinition: WorkflowDefinition = {
-      name: "guarded-conflict-wf",
-      initialState: "draft",
+      name: 'guarded-conflict-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { guard: { name: "isVerified" }, targetState: "submitted" },
+            submit: { guard: { name: 'isVerified' }, targetState: 'submitted' },
           },
         },
         submitted: {},
@@ -389,18 +395,18 @@ describe("WorkflowModule.forRoot()", () => {
         ...defaultOptions(),
         workflows: [guardedDefinition],
         commands: [],
-        guards: [{ name: "isVerified", evaluate: () => false }],
+        guards: [{ name: 'isVerified', evaluate: () => false }],
         guardRegistry: customRegistry,
       }),
     ).toThrow(/cannot supply both `guards` and `guardRegistry`/);
   });
 
-  it("logs a warning for workflows with unreachable states at registration", async () => {
-    const warnSpy = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => undefined);
+  it('logs a warning for workflows with unreachable states at registration', async () => {
+    const warnSpy = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
     const definitionWithOrphan: WorkflowDefinition = {
-      name: "orphan-wf",
-      initialState: "a",
+      name: 'orphan-wf',
+      initialState: 'a',
       states: {
         a: {},
         orphan: {}, // no inbound transitions — unreachable from "a"
@@ -422,10 +428,12 @@ describe("WorkflowModule.forRoot()", () => {
       // Resolving the registry guarantees the provider factory (and thus
       // registration + warning emission) has run.
       const registry = mod.get<WorkflowDefinitionRegistry>(WORKFLOW_DEFINITION_REGISTRY);
-      expect(registry.has("orphan-wf")).toBe(true);
+      expect(registry.has('orphan-wf')).toBe(true);
 
       const warnMessages = warnSpy.mock.calls.map((call) => String(call[0]));
-      expect(warnMessages.some((m) => m.includes("unreachable") && m.includes("orphan"))).toBe(true);
+      expect(warnMessages.some((m) => m.includes('unreachable') && m.includes('orphan'))).toBe(
+        true,
+      );
 
       await mod.close();
     } finally {
@@ -433,7 +441,7 @@ describe("WorkflowModule.forRoot()", () => {
     }
   });
 
-  it("defaults the clock to the system clock when no clock option is provided", async () => {
+  it('defaults the clock to the system clock when no clock option is provided', async () => {
     const before = new Date();
 
     const mod = await Test.createTestingModule({
@@ -441,7 +449,7 @@ describe("WorkflowModule.forRoot()", () => {
     }).compile();
 
     const service = mod.get(WorkflowService);
-    const instance = await service.createInstance({ workflowName: "test-order" });
+    const instance = await service.createInstance({ workflowName: 'test-order' });
 
     const after = new Date();
     expect(instance.createdAt).toBeInstanceOf(Date);
@@ -451,7 +459,7 @@ describe("WorkflowModule.forRoot()", () => {
     await mod.close();
   });
 
-  it("calls runtime.initialize() during module init, syncing definitions into the store", async () => {
+  it('calls runtime.initialize() during module init, syncing definitions into the store', async () => {
     const ensured: Array<{ workflowName: string; version: number }> = [];
     const definitionStore = {
       ensure: async (record: {
@@ -476,7 +484,7 @@ describe("WorkflowModule.forRoot()", () => {
       imports: [
         WorkflowModule.forRoot({
           workflows: [testWorkflow],
-          commands: [{ name: "test-approve", useClass: TestApproveCommand }],
+          commands: [{ name: 'test-approve', useClass: TestApproveCommand }],
           persistence: { ...stubPersistence, definitionStore },
         }),
       ],
@@ -486,7 +494,7 @@ describe("WorkflowModule.forRoot()", () => {
     await mod.close();
   });
 
-  it("fails module init when the definition store reports a hash mismatch", async () => {
+  it('fails module init when the definition store reports a hash mismatch', async () => {
     const definitionStore = {
       ensure: async (record: {
         workflowName: string;
@@ -496,7 +504,7 @@ describe("WorkflowModule.forRoot()", () => {
       }) => ({
         workflowName: record.workflowName,
         version: record.version,
-        contentHash: "sha256:different",
+        contentHash: 'sha256:different',
         definitionJson: record.definitionJson as WorkflowDefinition,
         registeredAt: new Date(),
       }),
@@ -507,7 +515,7 @@ describe("WorkflowModule.forRoot()", () => {
       imports: [
         WorkflowModule.forRoot({
           workflows: [testWorkflow],
-          commands: [{ name: "test-approve", useClass: TestApproveCommand }],
+          commands: [{ name: 'test-approve', useClass: TestApproveCommand }],
           persistence: { ...stubPersistence, definitionStore },
         }),
       ],
@@ -515,12 +523,12 @@ describe("WorkflowModule.forRoot()", () => {
     await expect(mod.init()).rejects.toThrow(/version 1 was not bumped/);
   });
 
-  it("module init succeeds when persistence has no definition store", async () => {
+  it('module init succeeds when persistence has no definition store', async () => {
     const mod = await Test.createTestingModule({
       imports: [
         WorkflowModule.forRoot({
           workflows: [testWorkflow],
-          commands: [{ name: "test-approve", useClass: TestApproveCommand }],
+          commands: [{ name: 'test-approve', useClass: TestApproveCommand }],
           persistence: stubPersistence,
         }),
       ],
@@ -529,12 +537,12 @@ describe("WorkflowModule.forRoot()", () => {
     await mod.close();
   });
 
-  it("forwards observers from WorkflowModule.forRoot to WorkflowRuntime", async () => {
+  it('forwards observers from WorkflowModule.forRoot to WorkflowRuntime', async () => {
     const captured: { state: string }[] = [];
 
     const definition: WorkflowDefinition = {
-      name: "nestjs-observer-wf",
-      initialState: "ready",
+      name: 'nestjs-observer-wf',
+      initialState: 'ready',
       states: { ready: {} },
     };
 
@@ -546,7 +554,7 @@ describe("WorkflowModule.forRoot()", () => {
           clock: fixedClock,
           observers: [
             {
-              name: "nest-test-observer",
+              name: 'nest-test-observer',
               onEnter: (event: StateEnterEvent) => {
                 captured.push({ state: event.state });
               },
@@ -557,14 +565,14 @@ describe("WorkflowModule.forRoot()", () => {
     }).compile();
 
     const runtime = moduleRef.get<WorkflowRuntime>(WORKFLOW_RUNTIME);
-    await runtime.createInstance({ workflowName: "nestjs-observer-wf" });
+    await runtime.createInstance({ workflowName: 'nestjs-observer-wf' });
 
-    expect(captured).toEqual([{ state: "ready" }]);
+    expect(captured).toEqual([{ state: 'ready' }]);
 
     await moduleRef.close();
   });
 
-  describe("onUnresolvable", () => {
+  describe('onUnresolvable', () => {
     const staleVersionStore = {
       ensure: async (record: {
         workflowName: string;
@@ -583,11 +591,13 @@ describe("WorkflowModule.forRoot()", () => {
         {
           workflowName: testWorkflow.name,
           version: 1,
-          contentHash: "sha256:stale",
+          contentHash: 'sha256:stale',
           definitionJson: {
             ...testWorkflow,
             states: {
-              pending: { events: { approve: { targetState: "approved", commands: [{ name: "gone" }] } } },
+              pending: {
+                events: { approve: { targetState: 'approved', commands: [{ name: 'gone' }] } },
+              },
               approved: {},
             },
           } as WorkflowDefinition,
@@ -601,19 +611,21 @@ describe("WorkflowModule.forRoot()", () => {
       definitionStore: staleVersionStore,
     };
 
-    it("fails module init by default when an active stored version cannot execute", async () => {
+    it('fails module init by default when an active stored version cannot execute', async () => {
       const mod = await Test.createTestingModule({
-        imports: [WorkflowModule.forRoot(defaultOptions({ persistence: persistenceWithActiveInstances }))],
+        imports: [
+          WorkflowModule.forRoot(defaultOptions({ persistence: persistenceWithActiveInstances })),
+        ],
       }).compile();
       await expect(mod.init()).rejects.toThrow(/unregistered commands \[gone\]/);
     });
 
     it('lets module init succeed with a warning when onUnresolvable is "warn"', async () => {
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const mod = await Test.createTestingModule({
         imports: [
           WorkflowModule.forRoot(
-            defaultOptions({ persistence: persistenceWithActiveInstances, onUnresolvable: "warn" }),
+            defaultOptions({ persistence: persistenceWithActiveInstances, onUnresolvable: 'warn' }),
           ),
         ],
       }).compile();

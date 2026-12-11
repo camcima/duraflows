@@ -1,5 +1,5 @@
-import { AsyncLocalStorage } from "node:async_hooks";
-import { WorkflowError } from "../errors/index.js";
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { WorkflowError } from '../errors/index.js';
 
 /** A callback queued by `WorkflowTransactionRunner.afterCommit`. */
 export type AfterCommitCallback = () => Promise<void>;
@@ -25,9 +25,9 @@ function errorMessage(error: unknown): string {
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   return (
-    (typeof value === "object" || typeof value === "function") &&
+    (typeof value === 'object' || typeof value === 'function') &&
     value !== null &&
-    typeof (value as { then?: unknown }).then === "function"
+    typeof (value as { then?: unknown }).then === 'function'
   );
 }
 
@@ -37,7 +37,9 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
  * transaction already committed is never reported as failed. Callbacks
  * appended to `callbacks` while it runs are run too, in order.
  */
-export async function runAfterCommitCallbacks(callbacks: readonly AfterCommitCallback[]): Promise<void> {
+export async function runAfterCommitCallbacks(
+  callbacks: readonly AfterCommitCallback[],
+): Promise<void> {
   for (const callback of callbacks) {
     try {
       await callback();
@@ -78,7 +80,7 @@ export class ScopedTransactionContext<K extends object, C> {
   afterCommit(owner: K, callback: AfterCommitCallback): void {
     const scope = this.current(owner);
     if (!scope) {
-      throw new WorkflowError("afterCommit requires an active transaction");
+      throw new WorkflowError('afterCommit requires an active transaction');
     }
     scope.callbacks.push(callback);
   }
@@ -96,7 +98,11 @@ export class ScopedTransactionContext<K extends object, C> {
     execute: (sql: string) => Promise<unknown>,
   ): Promise<T> {
     const savepoint = `duraflows_sp_${parent.root.nextSavepointId++}`;
-    const child: TransactionScope<C> = { connection: parent.connection, callbacks: [], root: parent.root };
+    const child: TransactionScope<C> = {
+      connection: parent.connection,
+      callbacks: [],
+      root: parent.root,
+    };
 
     await execute(`SAVEPOINT ${savepoint}`);
     let result: T;

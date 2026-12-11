@@ -1,4 +1,10 @@
-import { Catch, HttpStatus, Logger, type ArgumentsHost, type ExceptionFilter } from "@nestjs/common";
+import {
+  Catch,
+  HttpStatus,
+  Logger,
+  type ArgumentsHost,
+  type ExceptionFilter,
+} from '@nestjs/common';
 import {
   WorkflowError,
   WorkflowInstanceNotFoundError,
@@ -14,7 +20,7 @@ import {
   DurableExecutionStateError,
   DurableExecutionNotSupportedError,
   IdempotencyNotSupportedError,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 const MAX_LOGGED_LENGTH = 2000;
 
@@ -28,7 +34,7 @@ function toLogText(text: string): string {
     // Matching control characters is the point of this expression.
     // eslint-disable-next-line no-control-regex
     /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
-    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );
   return escaped.length > MAX_LOGGED_LENGTH ? `${escaped.slice(0, MAX_LOGGED_LENGTH)}…` : escaped;
 }
@@ -42,8 +48,8 @@ function toLogStack(error: Error): string | undefined {
 
 /** The optional feature an error reports as unconfigured, if any. */
 function notEnabledFeature(exception: WorkflowError): string | undefined {
-  if (exception instanceof DurableExecutionNotSupportedError) return "Durable execution";
-  if (exception instanceof IdempotencyNotSupportedError) return "Event idempotency";
+  if (exception instanceof DurableExecutionNotSupportedError) return 'Durable execution';
+  if (exception instanceof IdempotencyNotSupportedError) return 'Event idempotency';
   return undefined;
 }
 
@@ -73,7 +79,7 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     ) {
       response.status(HttpStatus.NOT_FOUND).send({
         statusCode: HttpStatus.NOT_FOUND,
-        error: "Not Found",
+        error: 'Not Found',
         message: exception.message,
       });
       return;
@@ -91,7 +97,7 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     ) {
       response.status(HttpStatus.CONFLICT).send({
         statusCode: HttpStatus.CONFLICT,
-        error: "Conflict",
+        error: 'Conflict',
         message: exception.message,
       });
       return;
@@ -104,7 +110,7 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     if (unsupportedFeature !== undefined) {
       response.status(HttpStatus.NOT_IMPLEMENTED).send({
         statusCode: HttpStatus.NOT_IMPLEMENTED,
-        error: "Not Implemented",
+        error: 'Not Implemented',
         message: `${unsupportedFeature} is not enabled on this server`,
       });
       return;
@@ -113,7 +119,7 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     if (exception instanceof InvalidArgumentError) {
       response.status(HttpStatus.BAD_REQUEST).send({
         statusCode: HttpStatus.BAD_REQUEST,
-        error: "Bad Request",
+        error: 'Bad Request',
         message: exception.message,
       });
       return;
@@ -132,8 +138,8 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     );
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).send({
       statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      error: "Internal Server Error",
-      message: "Internal server error",
+      error: 'Internal Server Error',
+      message: 'Internal server error',
     });
   }
 }

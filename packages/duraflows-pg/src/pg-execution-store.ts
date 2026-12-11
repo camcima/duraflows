@@ -1,13 +1,14 @@
-import type { Pool, PoolClient } from "pg";
-import type { DurableWorkflowExecution, WorkflowExecutionStore } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import { PgTransactionContext } from "./pg-transaction-context.js";
+import type { Pool, PoolClient } from 'pg';
+import type { DurableWorkflowExecution, WorkflowExecutionStore } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import { PgTransactionContext } from './pg-transaction-context.js';
 
 export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
   constructor(private readonly pool: Pool) {}
   private executor(write = false): Pool | PoolClient {
     const client = PgTransactionContext.getClient(this.pool);
-    if (write && !client) throw new WorkflowError("WorkflowExecutionStore writes require an active transaction");
+    if (write && !client)
+      throw new WorkflowError('WorkflowExecutionStore writes require an active transaction');
     return client ?? this.pool;
   }
   async countInstancesUsingDefinition(options: {
@@ -64,9 +65,17 @@ export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
     const result = await this.executor(true).query(
       `UPDATE workflow_executions SET status=$2, available_at=$3, lease_until=$4, revision=$5, execution_json=$6
       WHERE uuid=$1 AND revision=$7`,
-      [e.uuid, e.status, e.availableAt, e.leaseUntil, e.revision, JSON.stringify(e), e.revision - 1],
+      [
+        e.uuid,
+        e.status,
+        e.availableAt,
+        e.leaseUntil,
+        e.revision,
+        JSON.stringify(e),
+        e.revision - 1,
+      ],
     );
-    if (result.rowCount !== 1) throw new WorkflowError("Durable execution revision conflict");
+    if (result.rowCount !== 1) throw new WorkflowError('Durable execution revision conflict');
   }
   private async find(where: string, values: unknown[]): Promise<DurableWorkflowExecution | null> {
     const { rows } = await this.executor().query<{ execution_json: DurableWorkflowExecution }>(
@@ -76,13 +85,15 @@ export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
     return rows[0]?.execution_json ?? null;
   }
   async findByUuid(uuid: string): Promise<DurableWorkflowExecution | null> {
-    return this.find("uuid=$1", [uuid]);
+    return this.find('uuid=$1', [uuid]);
   }
   async findByKey(uuid: string, key: string): Promise<DurableWorkflowExecution | null> {
-    return this.find("workflow_instance_uuid=$1 AND idempotency_key=$2", [uuid, key]);
+    return this.find('workflow_instance_uuid=$1 AND idempotency_key=$2', [uuid, key]);
   }
   async findActive(uuid: string): Promise<DurableWorkflowExecution | null> {
-    return this.find("workflow_instance_uuid=$1 AND status IN ('pending','running','parked')", [uuid]);
+    return this.find("workflow_instance_uuid=$1 AND status IN ('pending','running','parked')", [
+      uuid,
+    ]);
   }
   async findDue(limit: number, now: Date): Promise<DurableWorkflowExecution[]> {
     const { rows } = await this.executor().query<{ execution_json: DurableWorkflowExecution }>(

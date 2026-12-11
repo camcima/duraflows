@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import type { WorkflowInstanceStore, WorkflowTransactionRunner, WorkflowInstance } from "../index.js";
+import { describe, it, expect } from 'vitest';
+import type {
+  WorkflowInstanceStore,
+  WorkflowTransactionRunner,
+  WorkflowInstance,
+} from '../index.js';
 
 export interface InstanceStoreConformanceHarness {
   /**
@@ -33,25 +37,28 @@ export interface InstanceStoreConformanceHarness {
  * });
  * ```
  */
-export function runInstanceStoreConformance(label: string, harness: InstanceStoreConformanceHarness): void {
+export function runInstanceStoreConformance(
+  label: string,
+  harness: InstanceStoreConformanceHarness,
+): void {
   describe(`WorkflowInstanceStore conformance: ${label}`, () => {
     const makeInstance = (overrides?: Partial<WorkflowInstance>): WorkflowInstance => ({
-      uuid: overrides?.uuid ?? "00000000-0000-0000-0000-000000000001",
-      workflowName: "test-workflow",
-      currentState: "initial",
+      uuid: overrides?.uuid ?? '00000000-0000-0000-0000-000000000001',
+      workflowName: 'test-workflow',
+      currentState: 'initial',
       version: 0,
       definitionVersion: null,
       expiresAt: null,
       timeoutRetry: null,
-      lastTransitionAt: new Date("2026-01-01T00:00:00Z"),
+      lastTransitionAt: new Date('2026-01-01T00:00:00Z'),
       context: {},
       metadata: {},
-      createdAt: new Date("2026-01-01T00:00:00Z"),
-      updatedAt: new Date("2026-01-01T00:00:00Z"),
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      updatedAt: new Date('2026-01-01T00:00:00Z'),
       ...overrides,
     });
 
-    it("create stores an instance; findByUuid retrieves it", async () => {
+    it('create stores an instance; findByUuid retrieves it', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const instance = makeInstance();
@@ -61,38 +68,38 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         expect(fetched).not.toBeNull();
         expect(fetched!.uuid).toBe(instance.uuid);
         expect(fetched!.workflowName).toBe(instance.workflowName);
-        expect(fetched!.currentState).toBe("initial");
+        expect(fetched!.currentState).toBe('initial');
       } finally {
         await teardown();
       }
     });
 
-    it("findByUuid returns null for unknown uuid", async () => {
+    it('findByUuid returns null for unknown uuid', async () => {
       const { store, teardown } = await harness.setup();
       try {
-        const fetched = await store.findByUuid("00000000-0000-0000-0000-000000000999");
+        const fetched = await store.findByUuid('00000000-0000-0000-0000-000000000999');
         expect(fetched).toBeNull();
       } finally {
         await teardown();
       }
     });
 
-    it("lockByUuid and findExpired require an active transaction", async () => {
+    it('lockByUuid and findExpired require an active transaction', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         // An existing, expired row: a store that silently falls back to a pool
         // connection would find it without taking any row lock.
-        const instance = makeInstance({ expiresAt: new Date("2025-01-01T00:00:00Z") });
+        const instance = makeInstance({ expiresAt: new Date('2025-01-01T00:00:00Z') });
         await transactionRunner.runInTransaction(() => store.create(instance));
 
         await expect(store.lockByUuid(instance.uuid)).rejects.toThrow();
-        await expect(store.findExpired(10, new Date("2026-01-01T00:00:00Z"))).rejects.toThrow();
+        await expect(store.findExpired(10, new Date('2026-01-01T00:00:00Z'))).rejects.toThrow();
       } finally {
         await teardown();
       }
     });
 
-    it("update persists mutable field changes (currentState, version, context, expiresAt)", async () => {
+    it('update persists mutable field changes (currentState, version, context, expiresAt)', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const instance = makeInstance();
@@ -101,24 +108,24 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         await transactionRunner.runInTransaction(async () => {
           const locked = await store.lockByUuid(instance.uuid);
           expect(locked).not.toBeNull();
-          locked!.currentState = "next";
+          locked!.currentState = 'next';
           locked!.version = 1;
-          locked!.context = { foo: "bar" };
-          locked!.expiresAt = new Date("2026-06-01T00:00:00Z");
+          locked!.context = { foo: 'bar' };
+          locked!.expiresAt = new Date('2026-06-01T00:00:00Z');
           await store.update(locked!);
         });
 
         const fetched = await store.findByUuid(instance.uuid);
-        expect(fetched!.currentState).toBe("next");
+        expect(fetched!.currentState).toBe('next');
         expect(fetched!.version).toBe(1);
-        expect(fetched!.context).toEqual({ foo: "bar" });
-        expect(fetched!.expiresAt).toEqual(new Date("2026-06-01T00:00:00Z"));
+        expect(fetched!.context).toEqual({ foo: 'bar' });
+        expect(fetched!.expiresAt).toEqual(new Date('2026-06-01T00:00:00Z'));
       } finally {
         await teardown();
       }
     });
 
-    it("update with a stale version throws (optimistic locking)", async () => {
+    it('update with a stale version throws (optimistic locking)', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const instance = makeInstance();
@@ -127,20 +134,22 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         // Runtime convention: `version` is pre-incremented before update(),
         // so adapters match on `version = instance.version - 1`.
         instance.version = 1;
-        instance.updatedAt = new Date("2026-01-02T00:00:00Z");
+        instance.updatedAt = new Date('2026-01-02T00:00:00Z');
         await transactionRunner.runInTransaction(() => store.update(instance));
 
         // Re-issuing the same (now stale) version must throw.
-        await expect(transactionRunner.runInTransaction(() => store.update(instance))).rejects.toThrow();
+        await expect(
+          transactionRunner.runInTransaction(() => store.update(instance)),
+        ).rejects.toThrow();
       } finally {
         await teardown();
       }
     });
 
-    it("update does NOT overwrite metadata (metadata is immutable)", async () => {
+    it('update does NOT overwrite metadata (metadata is immutable)', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
-        const instance = makeInstance({ metadata: { tenant: "alice" } });
+        const instance = makeInstance({ metadata: { tenant: 'alice' } });
         await transactionRunner.runInTransaction(() => store.create(instance));
 
         await transactionRunner.runInTransaction(async () => {
@@ -150,28 +159,37 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
           // Must increment version to satisfy the optimistic-locking contract
           // (same convention as the runtime: version is pre-incremented before update()).
           locked!.version = 1;
-          locked!.metadata = { tenant: "bob" };
+          locked!.metadata = { tenant: 'bob' };
           await store.update(locked!);
         });
 
         const fetched = await store.findByUuid(instance.uuid);
-        expect(fetched!.metadata).toEqual({ tenant: "alice" });
+        expect(fetched!.metadata).toEqual({ tenant: 'alice' });
       } finally {
         await teardown();
       }
     });
 
-    it("findExpired returns instances whose expiresAt is in the past", async () => {
+    it('findExpired returns instances whose expiresAt is in the past', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
-        const past = new Date("2025-01-01T00:00:00Z");
-        const future = new Date("2030-01-01T00:00:00Z");
-        const now = new Date("2026-01-01T00:00:00Z");
+        const past = new Date('2025-01-01T00:00:00Z');
+        const future = new Date('2030-01-01T00:00:00Z');
+        const now = new Date('2026-01-01T00:00:00Z');
 
-        const expired1 = makeInstance({ uuid: "00000000-0000-0000-0000-000000000010", expiresAt: past });
-        const expired2 = makeInstance({ uuid: "00000000-0000-0000-0000-000000000011", expiresAt: past });
-        const fresh = makeInstance({ uuid: "00000000-0000-0000-0000-000000000012", expiresAt: future });
-        const noExpiry = makeInstance({ uuid: "00000000-0000-0000-0000-000000000013" });
+        const expired1 = makeInstance({
+          uuid: '00000000-0000-0000-0000-000000000010',
+          expiresAt: past,
+        });
+        const expired2 = makeInstance({
+          uuid: '00000000-0000-0000-0000-000000000011',
+          expiresAt: past,
+        });
+        const fresh = makeInstance({
+          uuid: '00000000-0000-0000-0000-000000000012',
+          expiresAt: future,
+        });
+        const noExpiry = makeInstance({ uuid: '00000000-0000-0000-0000-000000000013' });
 
         for (const inst of [expired1, expired2, fresh, noExpiry]) {
           await transactionRunner.runInTransaction(() => store.create(inst));
@@ -188,11 +206,11 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
-    it("findExpired respects limit", async () => {
+    it('findExpired respects limit', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
-        const past = new Date("2025-01-01T00:00:00Z");
-        const now = new Date("2026-01-01T00:00:00Z");
+        const past = new Date('2025-01-01T00:00:00Z');
+        const now = new Date('2026-01-01T00:00:00Z');
 
         for (let i = 0; i < 5; i++) {
           const inst = makeInstance({
@@ -210,57 +228,79 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
-    it("round-trips timeoutRetry through create, update and findByUuid", async () => {
+    it('round-trips timeoutRetry through create, update and findByUuid', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const retrying = {
           attempts: 2,
-          lastError: "boom",
-          retryAt: new Date("2026-01-01T01:00:00Z"),
+          lastError: 'boom',
+          retryAt: new Date('2026-01-01T01:00:00Z'),
           parkedAt: null,
         };
-        const instance = makeInstance({ uuid: "00000000-0000-0000-0000-000000000030", timeoutRetry: retrying });
+        const instance = makeInstance({
+          uuid: '00000000-0000-0000-0000-000000000030',
+          timeoutRetry: retrying,
+        });
         await transactionRunner.runInTransaction(() => store.create(instance));
         expect((await store.findByUuid(instance.uuid))!.timeoutRetry).toEqual(retrying);
 
-        await transactionRunner.runInTransaction(() => store.update({ ...instance, version: 1, timeoutRetry: null }));
+        await transactionRunner.runInTransaction(() =>
+          store.update({ ...instance, version: 1, timeoutRetry: null }),
+        );
         expect((await store.findByUuid(instance.uuid))!.timeoutRetry).toBeNull();
 
         const parked = {
           attempts: 3,
-          lastError: "still broken",
+          lastError: 'still broken',
           retryAt: null,
-          parkedAt: new Date("2026-01-01T02:00:00Z"),
+          parkedAt: new Date('2026-01-01T02:00:00Z'),
         };
-        await transactionRunner.runInTransaction(() => store.update({ ...instance, version: 2, timeoutRetry: parked }));
+        await transactionRunner.runInTransaction(() =>
+          store.update({ ...instance, version: 2, timeoutRetry: parked }),
+        );
         expect((await store.findByUuid(instance.uuid))!.timeoutRetry).toEqual(parked);
       } finally {
         await teardown();
       }
     });
 
-    it("findExpired skips parked and not-yet-due retries and orders by when each became due", async () => {
+    it('findExpired skips parked and not-yet-due retries and orders by when each became due', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
-        const now = new Date("2026-01-01T00:00:00Z");
+        const now = new Date('2026-01-01T00:00:00Z');
         const retryDueJune = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000040",
-          expiresAt: new Date("2025-01-01T00:00:00Z"),
-          timeoutRetry: { attempts: 1, lastError: "x", retryAt: new Date("2025-06-01T00:00:00Z"), parkedAt: null },
+          uuid: '00000000-0000-0000-0000-000000000040',
+          expiresAt: new Date('2025-01-01T00:00:00Z'),
+          timeoutRetry: {
+            attempts: 1,
+            lastError: 'x',
+            retryAt: new Date('2025-06-01T00:00:00Z'),
+            parkedAt: null,
+          },
         });
         const deadlineMarch = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000041",
-          expiresAt: new Date("2025-03-01T00:00:00Z"),
+          uuid: '00000000-0000-0000-0000-000000000041',
+          expiresAt: new Date('2025-03-01T00:00:00Z'),
         });
         const retryInFuture = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000042",
-          expiresAt: new Date("2025-02-01T00:00:00Z"),
-          timeoutRetry: { attempts: 1, lastError: "x", retryAt: new Date("2026-06-01T00:00:00Z"), parkedAt: null },
+          uuid: '00000000-0000-0000-0000-000000000042',
+          expiresAt: new Date('2025-02-01T00:00:00Z'),
+          timeoutRetry: {
+            attempts: 1,
+            lastError: 'x',
+            retryAt: new Date('2026-06-01T00:00:00Z'),
+            parkedAt: null,
+          },
         });
         const parked = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000043",
-          expiresAt: new Date("2025-01-15T00:00:00Z"),
-          timeoutRetry: { attempts: 10, lastError: "x", retryAt: null, parkedAt: new Date("2025-12-01T00:00:00Z") },
+          uuid: '00000000-0000-0000-0000-000000000043',
+          expiresAt: new Date('2025-01-15T00:00:00Z'),
+          timeoutRetry: {
+            attempts: 10,
+            lastError: 'x',
+            retryAt: null,
+            parkedAt: new Date('2025-12-01T00:00:00Z'),
+          },
         });
         for (const inst of [retryDueJune, deadlineMarch, retryInFuture, parked]) {
           await transactionRunner.runInTransaction(() => store.create(inst));
@@ -274,40 +314,58 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
-    it("findParkedTimeouts lists parked instances oldest-parked first, filtered and limited", async () => {
+    it('findParkedTimeouts lists parked instances oldest-parked first, filtered and limited', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const park = (uuid: string, workflowName: string, parkedAt: string) =>
           makeInstance({
             uuid,
             workflowName,
-            timeoutRetry: { attempts: 10, lastError: "x", retryAt: null, parkedAt: new Date(parkedAt) },
+            timeoutRetry: {
+              attempts: 10,
+              lastError: 'x',
+              retryAt: null,
+              parkedAt: new Date(parkedAt),
+            },
           });
-        const a1 = park("00000000-0000-0000-0000-000000000050", "wf-a", "2025-05-01T00:00:00Z");
-        const b1 = park("00000000-0000-0000-0000-000000000051", "wf-b", "2025-04-01T00:00:00Z");
-        const a2 = park("00000000-0000-0000-0000-000000000052", "wf-a", "2025-06-01T00:00:00Z");
+        const a1 = park('00000000-0000-0000-0000-000000000050', 'wf-a', '2025-05-01T00:00:00Z');
+        const b1 = park('00000000-0000-0000-0000-000000000051', 'wf-b', '2025-04-01T00:00:00Z');
+        const a2 = park('00000000-0000-0000-0000-000000000052', 'wf-a', '2025-06-01T00:00:00Z');
         const retrying = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000053",
-          workflowName: "wf-a",
-          timeoutRetry: { attempts: 1, lastError: "x", retryAt: new Date("2025-07-01T00:00:00Z"), parkedAt: null },
+          uuid: '00000000-0000-0000-0000-000000000053',
+          workflowName: 'wf-a',
+          timeoutRetry: {
+            attempts: 1,
+            lastError: 'x',
+            retryAt: new Date('2025-07-01T00:00:00Z'),
+            parkedAt: null,
+          },
         });
-        const healthy = makeInstance({ uuid: "00000000-0000-0000-0000-000000000054", workflowName: "wf-a" });
+        const healthy = makeInstance({
+          uuid: '00000000-0000-0000-0000-000000000054',
+          workflowName: 'wf-a',
+        });
         for (const inst of [a1, b1, a2, retrying, healthy]) {
           await transactionRunner.runInTransaction(() => store.create(inst));
         }
 
-        expect((await store.findParkedTimeouts({ limit: 10 })).map((i) => i.uuid)).toEqual([b1.uuid, a1.uuid, a2.uuid]);
-        expect((await store.findParkedTimeouts({ limit: 10, workflowName: "wf-a" })).map((i) => i.uuid)).toEqual([
+        expect((await store.findParkedTimeouts({ limit: 10 })).map((i) => i.uuid)).toEqual([
+          b1.uuid,
           a1.uuid,
           a2.uuid,
         ]);
-        expect((await store.findParkedTimeouts({ limit: 1 })).map((i) => i.uuid)).toEqual([b1.uuid]);
+        expect(
+          (await store.findParkedTimeouts({ limit: 10, workflowName: 'wf-a' })).map((i) => i.uuid),
+        ).toEqual([a1.uuid, a2.uuid]);
+        expect((await store.findParkedTimeouts({ limit: 1 })).map((i) => i.uuid)).toEqual([
+          b1.uuid,
+        ]);
       } finally {
         await teardown();
       }
     });
 
-    it("round-trips definitionVersion through create, update and findByUuid", async () => {
+    it('round-trips definitionVersion through create, update and findByUuid', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const instance = makeInstance({ definitionVersion: 4 });
@@ -322,7 +380,7 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         expect(fetched!.definitionVersion).toBe(5);
 
         const legacy = makeInstance({
-          uuid: "00000000-0000-0000-0000-000000000002",
+          uuid: '00000000-0000-0000-0000-000000000002',
           definitionVersion: null,
         });
         await transactionRunner.runInTransaction(() => store.create(legacy));
@@ -332,32 +390,52 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
-    it("countInstances filters by workflow, definition version and excluded states", async () => {
+    it('countInstances filters by workflow, definition version and excluded states', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         const rows = [
-          makeInstance({ uuid: "00000000-0000-0000-0000-000000000060", definitionVersion: 1, currentState: "open" }),
-          makeInstance({ uuid: "00000000-0000-0000-0000-000000000061", definitionVersion: 1, currentState: "open" }),
-          makeInstance({ uuid: "00000000-0000-0000-0000-000000000062", definitionVersion: 1, currentState: "closed" }),
-          makeInstance({ uuid: "00000000-0000-0000-0000-000000000063", definitionVersion: 2, currentState: "open" }),
           makeInstance({
-            uuid: "00000000-0000-0000-0000-000000000064",
-            workflowName: "other-workflow",
+            uuid: '00000000-0000-0000-0000-000000000060',
             definitionVersion: 1,
-            currentState: "open",
+            currentState: 'open',
           }),
-          makeInstance({ uuid: "00000000-0000-0000-0000-000000000065", definitionVersion: null, currentState: "open" }),
+          makeInstance({
+            uuid: '00000000-0000-0000-0000-000000000061',
+            definitionVersion: 1,
+            currentState: 'open',
+          }),
+          makeInstance({
+            uuid: '00000000-0000-0000-0000-000000000062',
+            definitionVersion: 1,
+            currentState: 'closed',
+          }),
+          makeInstance({
+            uuid: '00000000-0000-0000-0000-000000000063',
+            definitionVersion: 2,
+            currentState: 'open',
+          }),
+          makeInstance({
+            uuid: '00000000-0000-0000-0000-000000000064',
+            workflowName: 'other-workflow',
+            definitionVersion: 1,
+            currentState: 'open',
+          }),
+          makeInstance({
+            uuid: '00000000-0000-0000-0000-000000000065',
+            definitionVersion: null,
+            currentState: 'open',
+          }),
         ];
         for (const row of rows) {
           await transactionRunner.runInTransaction(() => store.create(row));
         }
 
         const count = (definitionVersion: number, excludeStates: readonly string[]) =>
-          store.countInstances({ workflowName: "test-workflow", definitionVersion, excludeStates });
-        expect(await count(1, ["closed"])).toBe(2);
+          store.countInstances({ workflowName: 'test-workflow', definitionVersion, excludeStates });
+        expect(await count(1, ['closed'])).toBe(2);
         expect(await count(1, [])).toBe(3);
-        expect(await count(1, ["open", "closed"])).toBe(0);
-        expect(await count(2, ["closed"])).toBe(1);
+        expect(await count(1, ['open', 'closed'])).toBe(0);
+        expect(await count(2, ['closed'])).toBe(1);
         expect(await count(9, [])).toBe(0);
       } finally {
         await teardown();
@@ -376,8 +454,8 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
           makeInstance({ uuid: u(72), definitionVersion: 1 }),
           makeInstance({ uuid: u(70), definitionVersion: 1 }),
           makeInstance({ uuid: u(74), definitionVersion: 2 }),
-          makeInstance({ uuid: u(73), definitionVersion: 1, currentState: "closed" }),
-          makeInstance({ uuid: u(75), workflowName: "other-workflow", definitionVersion: 1 }),
+          makeInstance({ uuid: u(73), definitionVersion: 1, currentState: 'closed' }),
+          makeInstance({ uuid: u(75), workflowName: 'other-workflow', definitionVersion: 1 }),
           makeInstance({ uuid: u(71), definitionVersion: 1 }),
           makeInstance({ uuid: u(76), definitionVersion: null }),
         ];
@@ -385,9 +463,13 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
           await transactionRunner.runInTransaction(() => store.create(row));
         }
 
-        const find = (options: { definitionVersion?: number; limit?: number; afterUuid?: string }) =>
+        const find = (options: {
+          definitionVersion?: number;
+          limit?: number;
+          afterUuid?: string;
+        }) =>
           store.findInstanceUuids!({
-            workflowName: "test-workflow",
+            workflowName: 'test-workflow',
             definitionVersion: options.definitionVersion ?? 1,
             limit: options.limit ?? 10,
             afterUuid: options.afterUuid,
@@ -402,7 +484,7 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
       }
     });
 
-    it("findInstanceUuids honours the state hints, or ignores them consistently (optional)", async (ctx) => {
+    it('findInstanceUuids honours the state hints, or ignores them consistently (optional)', async (ctx) => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {
         if (!store.findInstanceUuids) {
@@ -411,17 +493,22 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
         }
         const u = (n: number) => `00000000-0000-0000-0000-0000000000${n}`;
         const rows = [
-          makeInstance({ uuid: u(80), definitionVersion: 1, currentState: "open" }),
-          makeInstance({ uuid: u(81), definitionVersion: 1, currentState: "closed" }),
-          makeInstance({ uuid: u(82), definitionVersion: 1, currentState: "open" }),
-          makeInstance({ uuid: u(83), definitionVersion: 1, currentState: "review" }),
-          makeInstance({ uuid: u(84), definitionVersion: 1, currentState: "closed" }),
+          makeInstance({ uuid: u(80), definitionVersion: 1, currentState: 'open' }),
+          makeInstance({ uuid: u(81), definitionVersion: 1, currentState: 'closed' }),
+          makeInstance({ uuid: u(82), definitionVersion: 1, currentState: 'open' }),
+          makeInstance({ uuid: u(83), definitionVersion: 1, currentState: 'review' }),
+          makeInstance({ uuid: u(84), definitionVersion: 1, currentState: 'closed' }),
         ];
         for (const row of rows) {
           await transactionRunner.runInTransaction(() => store.create(row));
         }
         const find = (hints: { states?: readonly string[]; excludeStates?: readonly string[] }) =>
-          store.findInstanceUuids!({ workflowName: "test-workflow", definitionVersion: 1, limit: 100, ...hints });
+          store.findInstanceUuids!({
+            workflowName: 'test-workflow',
+            definitionVersion: 1,
+            limit: 100,
+            ...hints,
+          });
         const all = await find({});
 
         // Exact stores return exactly `matching`; stores that ignore hints return `all`. Both pass.
@@ -434,9 +521,9 @@ export function runInstanceStoreConformance(label: string, harness: InstanceStor
           for (const uuid of got) expect(all).toContain(uuid);
           expect([...got].sort()).toEqual(got);
         };
-        await expectHint({ states: ["open"] }, [u(80), u(82)]);
-        await expectHint({ excludeStates: ["closed"] }, [u(80), u(82), u(83)]);
-        await expectHint({ states: ["open", "closed"], excludeStates: ["closed"] }, [u(80), u(82)]);
+        await expectHint({ states: ['open'] }, [u(80), u(82)]);
+        await expectHint({ excludeStates: ['closed'] }, [u(80), u(82), u(83)]);
+        await expectHint({ states: ['open', 'closed'], excludeStates: ['closed'] }, [u(80), u(82)]);
         await expectHint({ excludeStates: [] }, [u(80), u(81), u(82), u(83), u(84)]);
       } finally {
         await teardown();

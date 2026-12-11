@@ -1,20 +1,25 @@
-import { describe, it, expect, vi } from "vitest";
-import type { Kysely, Transaction } from "kysely";
-import { WorkflowError } from "@duraflows/core";
-import { kyselyWorkflowProviders, kyselyWorkflowProvidersFromTransaction } from "../../src/index.js";
-import { KyselyTransactionRunner } from "../../src/kysely-transaction-runner.js";
-import { KyselyWorkflowInstanceStore } from "../../src/kysely-instance-store.js";
-import { KyselyWorkflowHistoryStore } from "../../src/kysely-history-store.js";
-import { KyselyWorkflowDefinitionStore } from "../../src/kysely-definition-store.js";
-import { KyselyTransactionContext } from "../../src/kysely-transaction-context.js";
-import type { WorkflowDatabase } from "../../src/kysely-database.js";
+import { describe, it, expect, vi } from 'vitest';
+import type { Kysely, Transaction } from 'kysely';
+import { WorkflowError } from '@duraflows/core';
+import {
+  kyselyWorkflowProviders,
+  kyselyWorkflowProvidersFromTransaction,
+} from '../../src/index.js';
+import { KyselyTransactionRunner } from '../../src/kysely-transaction-runner.js';
+import { KyselyWorkflowInstanceStore } from '../../src/kysely-instance-store.js';
+import { KyselyWorkflowHistoryStore } from '../../src/kysely-history-store.js';
+import { KyselyWorkflowDefinitionStore } from '../../src/kysely-definition-store.js';
+import { KyselyTransactionContext } from '../../src/kysely-transaction-context.js';
+import type { WorkflowDatabase } from '../../src/kysely-database.js';
 
 function createMockDb(): Kysely<WorkflowDatabase> {
   return {} as unknown as Kysely<WorkflowDatabase>;
 }
 
 function createMockTransaction(): Transaction<WorkflowDatabase> {
-  return { executeQuery: vi.fn().mockResolvedValue({ rows: [] }) } as unknown as Transaction<WorkflowDatabase>;
+  return {
+    executeQuery: vi.fn().mockResolvedValue({ rows: [] }),
+  } as unknown as Transaction<WorkflowDatabase>;
 }
 
 /** A `set_config(...)` call captured off the fake expression builder. */
@@ -50,15 +55,17 @@ function createTransactableDb() {
 
   const db = {
     transaction: vi.fn().mockReturnValue({
-      execute: vi.fn(async (callback: (trx: Transaction<WorkflowDatabase>) => Promise<unknown>) => callback(mockTrx)),
+      execute: vi.fn(async (callback: (trx: Transaction<WorkflowDatabase>) => Promise<unknown>) =>
+        callback(mockTrx),
+      ),
     }),
   } as unknown as Kysely<WorkflowDatabase>;
 
   return { db, mockTrx, setConfigCalls };
 }
 
-describe("kyselyWorkflowProviders()", () => {
-  it("returns a provider bundle wired to a shared db handle", () => {
+describe('kyselyWorkflowProviders()', () => {
+  it('returns a provider bundle wired to a shared db handle', () => {
     const db = createMockDb();
 
     const providers = kyselyWorkflowProviders(db);
@@ -69,7 +76,7 @@ describe("kyselyWorkflowProviders()", () => {
     expect(providers.definitionStore).toBeInstanceOf(KyselyWorkflowDefinitionStore);
   });
 
-  it("produces fresh instances on each call", () => {
+  it('produces fresh instances on each call', () => {
     const db = createMockDb();
 
     const a = kyselyWorkflowProviders(db);
@@ -81,7 +88,7 @@ describe("kyselyWorkflowProviders()", () => {
     expect(a.definitionStore).not.toBe(b.definitionStore);
   });
 
-  it("emits no timeout statement when called without options (default behaviour)", async () => {
+  it('emits no timeout statement when called without options (default behaviour)', async () => {
     const { db, mockTrx } = createTransactableDb();
 
     await kyselyWorkflowProviders(db).transactionRunner.runInTransaction(async () => undefined);
@@ -89,7 +96,7 @@ describe("kyselyWorkflowProviders()", () => {
     expect(mockTrx.selectNoFrom).not.toHaveBeenCalled();
   });
 
-  it("forwards timeout options to the transaction runner", async () => {
+  it('forwards timeout options to the transaction runner', async () => {
     const { db, setConfigCalls } = createTransactableDb();
 
     await kyselyWorkflowProviders(db, {
@@ -98,12 +105,12 @@ describe("kyselyWorkflowProviders()", () => {
     }).transactionRunner.runInTransaction(async () => undefined);
 
     expect(setConfigCalls).toEqual([
-      { name: "set_config", args: ["lock_timeout", "3000", true] },
-      { name: "set_config", args: ["statement_timeout", "30000", true] },
+      { name: 'set_config', args: ['lock_timeout', '3000', true] },
+      { name: 'set_config', args: ['statement_timeout', '30000', true] },
     ]);
   });
 
-  it("rejects an invalid timeout at construction time", () => {
+  it('rejects an invalid timeout at construction time', () => {
     const db = createMockDb();
 
     expect(() => kyselyWorkflowProviders(db, { lockTimeoutMs: -1 })).toThrow(
@@ -120,8 +127,8 @@ describe("kyselyWorkflowProviders()", () => {
   });
 });
 
-describe("kyselyWorkflowProvidersFromTransaction()", () => {
-  it("returns providers bound to the supplied transaction", () => {
+describe('kyselyWorkflowProvidersFromTransaction()', () => {
+  it('returns providers bound to the supplied transaction', () => {
     const trx = createMockTransaction();
 
     const providers = kyselyWorkflowProvidersFromTransaction(trx);
@@ -132,7 +139,7 @@ describe("kyselyWorkflowProvidersFromTransaction()", () => {
     expect(providers.definitionStore).toBeInstanceOf(KyselyWorkflowDefinitionStore);
   });
 
-  it("transactionRunner.runInTransaction installs the trx into KyselyTransactionContext", async () => {
+  it('transactionRunner.runInTransaction installs the trx into KyselyTransactionContext', async () => {
     const trx = createMockTransaction();
     const providers = kyselyWorkflowProvidersFromTransaction(trx);
     const owner = trx as unknown as Kysely<WorkflowDatabase>;
@@ -145,7 +152,7 @@ describe("kyselyWorkflowProvidersFromTransaction()", () => {
     expect(observed).toBe(trx);
   });
 
-  it("transactionRunner.runInTransaction ignores an unrelated ambient transaction (AR-01)", async () => {
+  it('transactionRunner.runInTransaction ignores an unrelated ambient transaction (AR-01)', async () => {
     const outerDb = createMockDb();
     const outerTrx = createMockTransaction();
     const innerTrx = createMockTransaction();
@@ -166,52 +173,52 @@ describe("kyselyWorkflowProvidersFromTransaction()", () => {
     expect(observed).toBe(innerTrx);
   });
 
-  it("transactionRunner runs every call in a savepoint on the bound trx and delivers afterCommit on resolve", async () => {
+  it('transactionRunner runs every call in a savepoint on the bound trx and delivers afterCommit on resolve', async () => {
     const trx = createMockTransaction();
     const providers = kyselyWorkflowProvidersFromTransaction(trx);
     const order: string[] = [];
 
     await providers.transactionRunner.runInTransaction(async () => {
       providers.transactionRunner.afterCommit!(async () => {
-        order.push("callback");
+        order.push('callback');
       });
-      order.push("body");
+      order.push('body');
     });
 
     const sqls = (trx.executeQuery as ReturnType<typeof vi.fn>).mock.calls.map(
       (call) => (call[0] as { sql: string }).sql,
     );
-    expect(sqls).toEqual(["SAVEPOINT duraflows_sp_1", "RELEASE SAVEPOINT duraflows_sp_1"]);
-    expect(order).toEqual(["body", "callback"]);
+    expect(sqls).toEqual(['SAVEPOINT duraflows_sp_1', 'RELEASE SAVEPOINT duraflows_sp_1']);
+    expect(order).toEqual(['body', 'callback']);
   });
 
-  it("transactionRunner rolls a failed call back to its savepoint on the bound trx", async () => {
+  it('transactionRunner rolls a failed call back to its savepoint on the bound trx', async () => {
     const trx = createMockTransaction();
     const providers = kyselyWorkflowProvidersFromTransaction(trx);
 
     await expect(
       providers.transactionRunner.runInTransaction(async () => {
-        throw new Error("boom");
+        throw new Error('boom');
       }),
-    ).rejects.toThrow("boom");
+    ).rejects.toThrow('boom');
 
     const sqls = (trx.executeQuery as ReturnType<typeof vi.fn>).mock.calls.map(
       (call) => (call[0] as { sql: string }).sql,
     );
     expect(sqls).toEqual([
-      "SAVEPOINT duraflows_sp_1",
-      "ROLLBACK TO SAVEPOINT duraflows_sp_1",
-      "RELEASE SAVEPOINT duraflows_sp_1",
+      'SAVEPOINT duraflows_sp_1',
+      'ROLLBACK TO SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
     ]);
   });
 
-  it("transactionRunner.afterCommit outside a call throws WorkflowError", () => {
+  it('transactionRunner.afterCommit outside a call throws WorkflowError', () => {
     const providers = kyselyWorkflowProvidersFromTransaction(createMockTransaction());
 
     expect(() => providers.transactionRunner.afterCommit!(vi.fn())).toThrow(WorkflowError);
   });
 
-  it("transactionRunner nests a call made inside another in a second savepoint on the bound trx", async () => {
+  it('transactionRunner nests a call made inside another in a second savepoint on the bound trx', async () => {
     const trx = createMockTransaction();
     const providers = kyselyWorkflowProvidersFromTransaction(trx);
 
@@ -223,10 +230,10 @@ describe("kyselyWorkflowProvidersFromTransaction()", () => {
       (call) => (call[0] as { sql: string }).sql,
     );
     expect(sqls).toEqual([
-      "SAVEPOINT duraflows_sp_1",
-      "SAVEPOINT duraflows_sp_2",
-      "RELEASE SAVEPOINT duraflows_sp_2",
-      "RELEASE SAVEPOINT duraflows_sp_1",
+      'SAVEPOINT duraflows_sp_1',
+      'SAVEPOINT duraflows_sp_2',
+      'RELEASE SAVEPOINT duraflows_sp_2',
+      'RELEASE SAVEPOINT duraflows_sp_1',
     ]);
   });
 });

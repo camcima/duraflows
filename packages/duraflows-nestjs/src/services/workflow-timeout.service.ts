@@ -1,11 +1,11 @@
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable } from '@nestjs/common';
 import type {
   FindParkedTimeoutsInput,
   ProcessExpiredWorkflowsResult,
   WorkflowInstance,
   WorkflowRuntime,
-} from "@duraflows/core";
-import { WORKFLOW_RUNTIME } from "../providers/injection-tokens.js";
+} from '@duraflows/core';
+import { WORKFLOW_RUNTIME } from '../providers/injection-tokens.js';
 
 @Injectable()
 export class WorkflowTimeoutService {

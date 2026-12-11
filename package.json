@@ -1,8 +1,9 @@
 {
   "name": "@duraflows/monorepo",
+  "version": "8.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@11.29.0",
   "scripts": {
     "build": "tsc --build",
     "clean": "tsc --build --clean",
@@ -41,13 +42,12 @@
     "vite": "~8.4.1",
     "vitest": "^5.1.2"
   },
+  "packageManager": "pnpm@11.29.0",
   "skills": {
     "duraflows-developer": "skills/duraflows-developer/SKILL.md",
     "duraflows-builder": "skills/duraflows-builder/SKILL.md",
     "duraflows-tester": "skills/duraflows-tester/SKILL.md",
     "duraflows-persistence-adapter": "skills/duraflows-persistence-adapter/SKILL.md",
     "duraflows-reviewer": "skills/duraflows-reviewer/SKILL.md"
-  },
-  "version": "8.1.0",
-  "license": "MIT"
+  }
 }

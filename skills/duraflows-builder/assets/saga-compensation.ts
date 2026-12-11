@@ -50,19 +50,24 @@
  *   The commands below work in both modes. See section 3 for both call styles.
  */
 
-import type { WorkflowDefinition, WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type {
+  WorkflowDefinition,
+  WorkflowCommand,
+  CommandResult,
+  WorkflowExecutionContext,
+} from '@duraflows/core';
 
 // ---------------------------------------------------------------------------
 // 1. Workflow Definition
 // ---------------------------------------------------------------------------
 
 export const travelBookingWorkflow: WorkflowDefinition = {
-  name: "travel-booking",
-  initialState: "initiated",
+  name: 'travel-booking',
+  initialState: 'initiated',
   states: {
     initiated: {
       context: {
-        status: "initiated",
+        status: 'initiated',
         bookingAttempt: 0,
         flightReservationId: null,
         hotelReservationId: null,
@@ -70,8 +75,8 @@ export const travelBookingWorkflow: WorkflowDefinition = {
       },
       events: {
         Book: {
-          targetState: "reserving_flight",
-          commands: [{ name: "startBookingAttempt" }],
+          targetState: 'reserving_flight',
+          commands: [{ name: 'startBookingAttempt' }],
         },
       },
     },
@@ -79,37 +84,37 @@ export const travelBookingWorkflow: WorkflowDefinition = {
     // --- Forward chain (onEnter) ---
 
     reserving_flight: {
-      context: { status: "reserving_flight" },
+      context: { status: 'reserving_flight' },
       onEnter: {
-        targetState: "reserving_hotel",
-        errorState: "flight_failed",
-        commands: [{ name: "reserveFlight" }],
+        targetState: 'reserving_hotel',
+        errorState: 'flight_failed',
+        commands: [{ name: 'reserveFlight' }],
       },
     },
 
     reserving_hotel: {
-      context: { status: "reserving_hotel" },
+      context: { status: 'reserving_hotel' },
       onEnter: {
-        targetState: "charging_payment",
-        errorState: "hotel_failed_cancelling_flight", // hotel fails -> compensate flight
-        commands: [{ name: "reserveHotel" }],
+        targetState: 'charging_payment',
+        errorState: 'hotel_failed_cancelling_flight', // hotel fails -> compensate flight
+        commands: [{ name: 'reserveHotel' }],
       },
     },
 
     charging_payment: {
-      context: { status: "charging_payment" },
+      context: { status: 'charging_payment' },
       onEnter: {
-        targetState: "confirmed",
-        errorState: "payment_failed_cancelling_hotel", // payment fails -> compensate hotel then flight
-        commands: [{ name: "chargePayment" }],
+        targetState: 'confirmed',
+        errorState: 'payment_failed_cancelling_hotel', // payment fails -> compensate hotel then flight
+        commands: [{ name: 'chargePayment' }],
       },
     },
 
     confirmed: {
-      context: { status: "confirmed" },
+      context: { status: 'confirmed' },
       events: {
         Cancel: {
-          targetState: "cancelling_payment", // user-initiated cancellation: full compensation
+          targetState: 'cancelling_payment', // user-initiated cancellation: full compensation
         },
       },
     },
@@ -117,11 +122,11 @@ export const travelBookingWorkflow: WorkflowDefinition = {
     // --- Failure states (no compensation needed) ---
 
     flight_failed: {
-      context: { status: "flight_failed" },
+      context: { status: 'flight_failed' },
       events: {
         Retry: {
-          targetState: "reserving_flight",
-          commands: [{ name: "startBookingAttempt" }],
+          targetState: 'reserving_flight',
+          commands: [{ name: 'startBookingAttempt' }],
         },
       },
     },
@@ -130,53 +135,53 @@ export const travelBookingWorkflow: WorkflowDefinition = {
 
     // Hotel failed: only need to cancel flight
     hotel_failed_cancelling_flight: {
-      context: { status: "compensating" },
+      context: { status: 'compensating' },
       onEnter: {
-        targetState: "booking_failed",
-        commands: [{ name: "cancelFlight" }],
+        targetState: 'booking_failed',
+        commands: [{ name: 'cancelFlight' }],
       },
     },
 
     // Payment failed: nothing was charged, so cancel hotel, then flight
     payment_failed_cancelling_hotel: {
-      context: { status: "compensating" },
+      context: { status: 'compensating' },
       onEnter: {
-        targetState: "payment_failed_cancelling_flight",
-        commands: [{ name: "cancelHotel" }],
+        targetState: 'payment_failed_cancelling_flight',
+        commands: [{ name: 'cancelHotel' }],
       },
     },
 
     payment_failed_cancelling_flight: {
-      context: { status: "compensating" },
+      context: { status: 'compensating' },
       onEnter: {
-        targetState: "booking_failed",
-        commands: [{ name: "cancelFlight" }],
+        targetState: 'booking_failed',
+        commands: [{ name: 'cancelFlight' }],
       },
     },
 
     // User-initiated cancellation: undo every forward step in reverse order —
     // refund the payment, then cancel hotel, then flight
     cancelling_payment: {
-      context: { status: "cancelling" },
+      context: { status: 'cancelling' },
       onEnter: {
-        targetState: "cancelling_hotel",
-        commands: [{ name: "refundPayment" }],
+        targetState: 'cancelling_hotel',
+        commands: [{ name: 'refundPayment' }],
       },
     },
 
     cancelling_hotel: {
-      context: { status: "cancelling" },
+      context: { status: 'cancelling' },
       onEnter: {
-        targetState: "cancelling_flight",
-        commands: [{ name: "cancelHotel" }],
+        targetState: 'cancelling_flight',
+        commands: [{ name: 'cancelHotel' }],
       },
     },
 
     cancelling_flight: {
-      context: { status: "cancelling" },
+      context: { status: 'cancelling' },
       onEnter: {
-        targetState: "cancelled",
-        commands: [{ name: "cancelFlight" }],
+        targetState: 'cancelled',
+        commands: [{ name: 'cancelFlight' }],
       },
     },
 
@@ -184,11 +189,11 @@ export const travelBookingWorkflow: WorkflowDefinition = {
 
     // Not terminal: the Retry event starts the booking over.
     booking_failed: {
-      context: { status: "booking_failed" },
+      context: { status: 'booking_failed' },
       events: {
         Retry: {
-          targetState: "reserving_flight", // start fresh
-          commands: [{ name: "startBookingAttempt" }],
+          targetState: 'reserving_flight', // start fresh
+          commands: [{ name: 'startBookingAttempt' }],
         },
       },
     },
@@ -196,7 +201,7 @@ export const travelBookingWorkflow: WorkflowDefinition = {
     // --- Terminal states ---
 
     cancelled: {
-      context: { status: "cancelled" },
+      context: { status: 'cancelled' },
       // terminal state
     },
   },
@@ -251,7 +256,7 @@ export class StartBookingAttemptCommand implements WorkflowCommand {
   execute(_subject: unknown, ctx: WorkflowExecutionContext): CommandResult {
     const attempt = ((ctx.context.bookingAttempt as number | undefined) ?? 0) + 1;
     ctx.context.bookingAttempt = attempt;
-    return { ok: true, code: "ATTEMPT_STARTED", metadata: { attempt } };
+    return { ok: true, code: 'ATTEMPT_STARTED', metadata: { attempt } };
   }
 }
 
@@ -266,20 +271,20 @@ export class ReserveFlightCommand implements WorkflowCommand {
     // transaction (or durable checkpoint) does not commit: the context write is lost
     // along with it. Only the downstream idempotency key covers that case.
     if (ctx.context.flightReservationId) {
-      return { ok: true, code: "ALREADY_RESERVED" };
+      return { ok: true, code: 'ALREADY_RESERVED' };
     }
 
     const bookingId = ctx.metadata.bookingId as string;
     try {
       const { reservationId } = await this.flights.reserve(bookingId, {
-        idempotencyKey: downstreamKey(ctx, "reserve-flight"),
+        idempotencyKey: downstreamKey(ctx, 'reserve-flight'),
       });
       ctx.context.flightReservationId = reservationId;
       ctx.context.flightReservedAt = ctx.now.toISOString();
-      return { ok: true, code: "FLIGHT_RESERVED", metadata: { reservationId } };
+      return { ok: true, code: 'FLIGHT_RESERVED', metadata: { reservationId } };
     } catch (err) {
-      console.error("reserveFlight failed", { bookingId, err });
-      return { ok: false, code: "FLIGHT_RESERVE_FAILED", message: "Flight reservation failed" };
+      console.error('reserveFlight failed', { bookingId, err });
+      return { ok: false, code: 'FLIGHT_RESERVE_FAILED', message: 'Flight reservation failed' };
     }
   }
 }
@@ -289,20 +294,20 @@ export class ReserveHotelCommand implements WorkflowCommand {
 
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     if (ctx.context.hotelReservationId) {
-      return { ok: true, code: "ALREADY_RESERVED" };
+      return { ok: true, code: 'ALREADY_RESERVED' };
     }
 
     const bookingId = ctx.metadata.bookingId as string;
     try {
       const { reservationId } = await this.hotels.reserve(bookingId, {
-        idempotencyKey: downstreamKey(ctx, "reserve-hotel"),
+        idempotencyKey: downstreamKey(ctx, 'reserve-hotel'),
       });
       ctx.context.hotelReservationId = reservationId;
       ctx.context.hotelReservedAt = ctx.now.toISOString();
-      return { ok: true, code: "HOTEL_RESERVED", metadata: { reservationId } };
+      return { ok: true, code: 'HOTEL_RESERVED', metadata: { reservationId } };
     } catch (err) {
-      console.error("reserveHotel failed", { bookingId, err });
-      return { ok: false, code: "HOTEL_RESERVE_FAILED", message: "Hotel reservation failed" };
+      console.error('reserveHotel failed', { bookingId, err });
+      return { ok: false, code: 'HOTEL_RESERVE_FAILED', message: 'Hotel reservation failed' };
     }
   }
 }
@@ -312,20 +317,20 @@ export class ChargePaymentCommand implements WorkflowCommand {
 
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     if (ctx.context.paymentChargeId) {
-      return { ok: true, code: "ALREADY_CHARGED" };
+      return { ok: true, code: 'ALREADY_CHARGED' };
     }
 
     const bookingId = ctx.metadata.bookingId as string;
     try {
       const { chargeId } = await this.payments.charge(bookingId, {
-        idempotencyKey: downstreamKey(ctx, "charge-payment"),
+        idempotencyKey: downstreamKey(ctx, 'charge-payment'),
       });
       ctx.context.paymentChargeId = chargeId;
       ctx.context.chargedAt = ctx.now.toISOString();
-      return { ok: true, code: "PAYMENT_CHARGED", metadata: { chargeId } };
+      return { ok: true, code: 'PAYMENT_CHARGED', metadata: { chargeId } };
     } catch (err) {
-      console.error("chargePayment failed", { bookingId, err });
-      return { ok: false, code: "PAYMENT_FAILED", message: "Payment charge failed" };
+      console.error('chargePayment failed', { bookingId, err });
+      return { ok: false, code: 'PAYMENT_FAILED', message: 'Payment charge failed' };
     }
   }
 }
@@ -346,23 +351,27 @@ export class RefundPaymentCommand implements WorkflowCommand {
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const chargeId = ctx.context.paymentChargeId as string | null;
     if (!chargeId) {
-      return { ok: true, code: "NOTHING_TO_REFUND" };
+      return { ok: true, code: 'NOTHING_TO_REFUND' };
     }
 
     try {
       const { refunded, refundId } = await this.payments.refund(chargeId, {
-        idempotencyKey: downstreamKey(ctx, "refund-payment"),
+        idempotencyKey: downstreamKey(ctx, 'refund-payment'),
       });
       if (!refunded) {
-        return { ok: false, code: "PAYMENT_REFUND_DECLINED", message: "Payment refund was declined" };
+        return {
+          ok: false,
+          code: 'PAYMENT_REFUND_DECLINED',
+          message: 'Payment refund was declined',
+        };
       }
       ctx.context.paymentChargeId = null;
       ctx.context.paymentRefundId = refundId ?? null;
       ctx.context.refundedAt = ctx.now.toISOString();
-      return { ok: true, code: "PAYMENT_REFUNDED", metadata: { chargeId } };
+      return { ok: true, code: 'PAYMENT_REFUNDED', metadata: { chargeId } };
     } catch (err) {
-      console.error("refundPayment failed", { chargeId, err });
-      return { ok: false, code: "PAYMENT_REFUND_FAILED", message: "Payment refund failed" };
+      console.error('refundPayment failed', { chargeId, err });
+      return { ok: false, code: 'PAYMENT_REFUND_FAILED', message: 'Payment refund failed' };
     }
   }
 }
@@ -375,22 +384,26 @@ export class CancelFlightCommand implements WorkflowCommand {
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const reservationId = ctx.context.flightReservationId as string | null;
     if (!reservationId) {
-      return { ok: true, code: "NOTHING_TO_CANCEL" };
+      return { ok: true, code: 'NOTHING_TO_CANCEL' };
     }
 
     try {
       const { cancelled } = await this.flights.cancel(reservationId, {
-        idempotencyKey: downstreamKey(ctx, "cancel-flight"),
+        idempotencyKey: downstreamKey(ctx, 'cancel-flight'),
       });
       if (!cancelled) {
-        return { ok: false, code: "FLIGHT_CANCEL_DECLINED", message: "Flight cancellation was declined" };
+        return {
+          ok: false,
+          code: 'FLIGHT_CANCEL_DECLINED',
+          message: 'Flight cancellation was declined',
+        };
       }
       ctx.context.flightReservationId = null;
       ctx.context.flightCancelledAt = ctx.now.toISOString();
-      return { ok: true, code: "FLIGHT_CANCELLED" };
+      return { ok: true, code: 'FLIGHT_CANCELLED' };
     } catch (err) {
-      console.error("cancelFlight failed", { reservationId, err });
-      return { ok: false, code: "FLIGHT_CANCEL_FAILED", message: "Flight cancellation failed" };
+      console.error('cancelFlight failed', { reservationId, err });
+      return { ok: false, code: 'FLIGHT_CANCEL_FAILED', message: 'Flight cancellation failed' };
     }
   }
 }
@@ -403,22 +416,26 @@ export class CancelHotelCommand implements WorkflowCommand {
   async execute(_subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const reservationId = ctx.context.hotelReservationId as string | null;
     if (!reservationId) {
-      return { ok: true, code: "NOTHING_TO_CANCEL" };
+      return { ok: true, code: 'NOTHING_TO_CANCEL' };
     }
 
     try {
       const { cancelled } = await this.hotels.cancel(reservationId, {
-        idempotencyKey: downstreamKey(ctx, "cancel-hotel"),
+        idempotencyKey: downstreamKey(ctx, 'cancel-hotel'),
       });
       if (!cancelled) {
-        return { ok: false, code: "HOTEL_CANCEL_DECLINED", message: "Hotel cancellation was declined" };
+        return {
+          ok: false,
+          code: 'HOTEL_CANCEL_DECLINED',
+          message: 'Hotel cancellation was declined',
+        };
       }
       ctx.context.hotelReservationId = null;
       ctx.context.hotelCancelledAt = ctx.now.toISOString();
-      return { ok: true, code: "HOTEL_CANCELLED" };
+      return { ok: true, code: 'HOTEL_CANCELLED' };
     } catch (err) {
-      console.error("cancelHotel failed", { reservationId, err });
-      return { ok: false, code: "HOTEL_CANCEL_FAILED", message: "Hotel cancellation failed" };
+      console.error('cancelHotel failed', { reservationId, err });
+      return { ok: false, code: 'HOTEL_CANCEL_FAILED', message: 'Hotel cancellation failed' };
     }
   }
 }

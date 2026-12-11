@@ -40,7 +40,7 @@ body:
     id: node
     attributes:
       label: Node version
-      placeholder: "24.x"
+      placeholder: '24.x'
   - type: dropdown
     id: package-manager
     attributes:

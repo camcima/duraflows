@@ -49,10 +49,10 @@ duraflows packages are ESM-only and need **Node.js ≥ 22.12**. CommonJS apps lo
 ### Module Registration
 
 ```ts
-import { Module } from "@nestjs/common";
-import { Pool } from "pg";
-import { WorkflowModule } from "@duraflows/nestjs";
-import { pgWorkflowProviders } from "@duraflows/pg";
+import { Module } from '@nestjs/common';
+import { Pool } from 'pg';
+import { WorkflowModule } from '@duraflows/nestjs';
+import { pgWorkflowProviders } from '@duraflows/pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -61,8 +61,8 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
     WorkflowModule.forRoot({
       workflows: [orderWorkflow],
       commands: [
-        { name: "sendToWarehouse", useClass: SendToWarehouseCommand },
-        { name: "notifyCustomer", useClass: NotifyCustomerCommand },
+        { name: 'sendToWarehouse', useClass: SendToWarehouseCommand },
+        { name: 'notifyCustomer', useClass: NotifyCustomerCommand },
       ],
       persistence: pgWorkflowProviders(pool),
       enableControllers: true, // optional REST endpoints
@@ -79,8 +79,8 @@ WorkflowModule.forRootAsync({
   imports: [ConfigModule],
   useFactory: (config: ConfigService) => ({
     workflows: [orderWorkflow],
-    commands: [{ name: "sendToWarehouse", useClass: SendToWarehouseCommand }],
-    persistence: pgWorkflowProviders(new Pool({ connectionString: config.get("DATABASE_URL") })),
+    commands: [{ name: 'sendToWarehouse', useClass: SendToWarehouseCommand }],
+    persistence: pgWorkflowProviders(new Pool({ connectionString: config.get('DATABASE_URL') })),
   }),
   inject: [ConfigService],
 });
@@ -89,8 +89,8 @@ WorkflowModule.forRootAsync({
 ### Using WorkflowService
 
 ```ts
-import { Injectable } from "@nestjs/common";
-import { WorkflowService } from "@duraflows/nestjs";
+import { Injectable } from '@nestjs/common';
+import { WorkflowService } from '@duraflows/nestjs';
 
 @Injectable()
 export class OrderService {
@@ -98,7 +98,7 @@ export class OrderService {
 
   async createOrder(orderData: CreateOrderDto) {
     const instance = await this.workflowService.createInstance({
-      workflowName: "order",
+      workflowName: 'order',
       metadata: { orderId: orderData.id },
     });
     return instance;
@@ -106,7 +106,7 @@ export class OrderService {
 
   async receivePayment(instanceUuid: string, order: Order) {
     const handle = this.workflowService.getHandle(instanceUuid);
-    return handle.triggerEvent("PaymentReceived", { subject: order });
+    return handle.triggerEvent('PaymentReceived', { subject: order });
   }
 
   async getAvailableActions(instanceUuid: string) {
@@ -121,16 +121,18 @@ export class OrderService {
 When you have a typed `WorkflowDefinition<TState>` in hand, use `createInstanceFor` / `triggerEventFor` to narrow `currentState`, `fromState`, and `toState` to the state union instead of `string`:
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/nestjs";
+import type { WorkflowDefinition } from '@duraflows/nestjs';
 
-type OrderState = "new" | "paid" | "shipped" | "cancelled";
+type OrderState = 'new' | 'paid' | 'shipped' | 'cancelled';
 
 const orderWorkflow: WorkflowDefinition<OrderState> = {
-  name: "order",
-  initialState: "new",
+  name: 'order',
+  initialState: 'new',
   states: {
-    new: { events: { PaymentReceived: { targetState: "paid" }, Cancel: { targetState: "cancelled" } } },
-    paid: { events: { Ship: { targetState: "shipped" } } },
+    new: {
+      events: { PaymentReceived: { targetState: 'paid' }, Cancel: { targetState: 'cancelled' } },
+    },
+    paid: { events: { Ship: { targetState: 'shipped' } } },
     shipped: {},
     cancelled: {},
   },
@@ -138,13 +140,13 @@ const orderWorkflow: WorkflowDefinition<OrderState> = {
 
 // `instance.currentState` is typed as OrderState, not string
 const instance = await workflowService.createInstanceFor(orderWorkflow, {
-  metadata: { orderId: "abc" },
+  metadata: { orderId: 'abc' },
 });
 
 // `result.fromState` / `result.toState` are typed as OrderState
 const result = await workflowService.triggerEventFor(orderWorkflow, {
   workflowInstanceUuid: instance.uuid,
-  eventName: "PaymentReceived",
+  eventName: 'PaymentReceived',
 });
 ```
 
@@ -155,16 +157,20 @@ const result = await workflowService.triggerEventFor(orderWorkflow, {
 Mark command handlers for automatic discovery:
 
 ```ts
-import { WorkflowCommand as IWorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/nestjs";
-import { WorkflowCommand } from "@duraflows/nestjs";
+import {
+  WorkflowCommand as IWorkflowCommand,
+  CommandResult,
+  WorkflowExecutionContext,
+} from '@duraflows/nestjs';
+import { WorkflowCommand } from '@duraflows/nestjs';
 
-@WorkflowCommand("sendToWarehouse")
+@WorkflowCommand('sendToWarehouse')
 export class SendToWarehouseCommand implements IWorkflowCommand {
   constructor(private readonly warehouseClient: WarehouseClient) {} // NestJS DI works here
 
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     await this.warehouseClient.ship(ctx.metadata.orderId as string);
-    return { ok: true, code: "SHIPPED" };
+    return { ok: true, code: 'SHIPPED' };
   }
 }
 ```

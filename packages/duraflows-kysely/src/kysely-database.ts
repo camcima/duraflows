@@ -1,5 +1,5 @@
-import type { ColumnType, Generated } from "kysely";
-import type { WorkflowExecutionResult } from "@duraflows/core";
+import type { ColumnType, Generated } from 'kysely';
+import type { WorkflowExecutionResult } from '@duraflows/core';
 
 /**
  * JSON column type that accepts Record<string, unknown> in TS
@@ -85,7 +85,7 @@ export interface WorkflowExecutionsTable {
   available_at: Date;
   lease_until: Date | null;
   revision: number;
-  execution_json: ColumnType<import("@duraflows/core").DurableWorkflowExecution, string, string>;
+  execution_json: ColumnType<import('@duraflows/core').DurableWorkflowExecution, string, string>;
 }
 
 export interface WorkflowDatabaseWithExecutions extends WorkflowDatabase {

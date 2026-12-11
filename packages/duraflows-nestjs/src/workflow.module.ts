@@ -1,5 +1,5 @@
-import type { WorkflowExecutionStore, DurableExecutionOptions } from "@duraflows/core";
-import { WorkflowExecutionController } from "./controllers/workflow-execution.controller.js";
+import type { WorkflowExecutionStore, DurableExecutionOptions } from '@duraflows/core';
+import { WorkflowExecutionController } from './controllers/workflow-execution.controller.js';
 import {
   Logger,
   Module,
@@ -8,8 +8,8 @@ import {
   type Provider,
   type InjectionToken,
   type OptionalFactoryDependency,
-} from "@nestjs/common";
-import { DiscoveryModule, DiscoveryService, ModuleRef } from "@nestjs/core";
+} from '@nestjs/common';
+import { DiscoveryModule, DiscoveryService, ModuleRef } from '@nestjs/core';
 import type {
   WorkflowDefinition,
   WorkflowClock,
@@ -25,16 +25,22 @@ import type {
   WorkflowGuard,
   WorkflowGuardRegistry,
   WorkflowTimeoutRetryOptions,
-} from "@duraflows/core";
+} from '@duraflows/core';
 import {
   InMemoryDefinitionRegistry,
   WorkflowRuntime,
   WorkflowValidator,
   WorkflowCompiler,
   InMemoryGuardRegistry,
-} from "@duraflows/core";
-import { NestCommandRegistry, type WorkflowCommandRegistration } from "./providers/nest-command-registry.js";
-import { discoverDecoratedCommands, mergeCommandRegistrations } from "./providers/command-discovery.js";
+} from '@duraflows/core';
+import {
+  NestCommandRegistry,
+  type WorkflowCommandRegistration,
+} from './providers/nest-command-registry.js';
+import {
+  discoverDecoratedCommands,
+  mergeCommandRegistrations,
+} from './providers/command-discovery.js';
 import {
   WORKFLOW_RUNTIME,
   WORKFLOW_INSTANCE_STORE,
@@ -48,14 +54,14 @@ import {
   WORKFLOW_IDEMPOTENCY_STORE,
   WORKFLOW_EXECUTION_STORE,
   WORKFLOW_MODULE_OPTIONS,
-} from "./providers/injection-tokens.js";
-import { WorkflowRuntimeInitializer } from "./providers/workflow-runtime-initializer.js";
-import { WorkflowService } from "./services/workflow.service.js";
-import { WorkflowTimeoutService } from "./services/workflow-timeout.service.js";
-import { WorkflowEventController } from "./controllers/workflow-event.controller.js";
-import { WorkflowQueryController } from "./controllers/workflow-query.controller.js";
-import { WorkflowTimeoutController } from "./controllers/workflow-timeout.controller.js";
-import { WorkflowInstanceController } from "./controllers/workflow-instance.controller.js";
+} from './providers/injection-tokens.js';
+import { WorkflowRuntimeInitializer } from './providers/workflow-runtime-initializer.js';
+import { WorkflowService } from './services/workflow.service.js';
+import { WorkflowTimeoutService } from './services/workflow-timeout.service.js';
+import { WorkflowEventController } from './controllers/workflow-event.controller.js';
+import { WorkflowQueryController } from './controllers/workflow-query.controller.js';
+import { WorkflowTimeoutController } from './controllers/workflow-timeout.controller.js';
+import { WorkflowInstanceController } from './controllers/workflow-instance.controller.js';
 
 export interface WorkflowModuleOptions {
   durableExecution?: DurableExecutionOptions;
@@ -78,7 +84,7 @@ export interface WorkflowModuleOptions {
    * structurally invalid: `"fail"` (default) fails application startup,
    * `"warn"` logs and continues.
    */
-  onUnresolvable?: "fail" | "warn";
+  onUnresolvable?: 'fail' | 'warn';
   enableControllers?: boolean;
 }
 
@@ -94,14 +100,16 @@ export interface WorkflowModuleFactoryConfig {
   /** See {@link WorkflowModuleOptions.timeoutRetry}. */
   timeoutRetry?: WorkflowTimeoutRetryOptions;
   /** See {@link WorkflowModuleOptions.onUnresolvable}. */
-  onUnresolvable?: "fail" | "warn";
+  onUnresolvable?: 'fail' | 'warn';
 }
 
 export interface WorkflowModuleAsyncOptions<TArgs extends unknown[] = unknown[]> {
   imports?: Type<unknown>[];
   commands?: WorkflowCommandRegistration[];
   enableControllers?: boolean;
-  useFactory: (...args: TArgs) => Promise<WorkflowModuleFactoryConfig> | WorkflowModuleFactoryConfig;
+  useFactory: (
+    ...args: TArgs
+  ) => Promise<WorkflowModuleFactoryConfig> | WorkflowModuleFactoryConfig;
   /**
    * DI tokens resolved and passed to `useFactory`, positionally. The tuple
    * length is type-checked against the factory's parameter list when `TArgs`
@@ -112,8 +120,11 @@ export interface WorkflowModuleAsyncOptions<TArgs extends unknown[] = unknown[]>
 
 // Surfaces non-fatal definition warnings (e.g. unreachable states) that the
 // registry would otherwise compute and discard.
-const validationLogger = new Logger("WorkflowModule");
-const logValidationWarning = (workflowName: string, warning: { path: string; message: string }): void => {
+const validationLogger = new Logger('WorkflowModule');
+const logValidationWarning = (
+  workflowName: string,
+  warning: { path: string; message: string },
+): void => {
   validationLogger.warn(`Workflow "${workflowName}": ${warning.message} (${warning.path})`);
 };
 
@@ -153,7 +164,7 @@ const CONTROLLERS = [
 function assertGuardConfigExclusive(config: WorkflowModuleFactoryConfig): void {
   if (config.guardRegistry && config.guards && config.guards.length > 0) {
     throw new Error(
-      "WorkflowModule: cannot supply both `guards` and `guardRegistry` — they are mutually exclusive. Pass guards or a custom registry, not both.",
+      'WorkflowModule: cannot supply both `guards` and `guardRegistry` — they are mutually exclusive. Pass guards or a custom registry, not both.',
     );
   }
 }
@@ -199,7 +210,9 @@ function buildWorkflowProviders(explicitCommands: WorkflowCommandRegistration[])
         // With a custom guardRegistry we can't enumerate names, so skip;
         // unresolved refs surface at runtime as WorkflowError.
         const knownGuardNames =
-          config.guardRegistry !== undefined ? undefined : new Set((config.guards ?? []).map((g) => g.name));
+          config.guardRegistry !== undefined
+            ? undefined
+            : new Set((config.guards ?? []).map((g) => g.name));
         const registry = new InMemoryDefinitionRegistry({
           validator: new WorkflowValidator(),
           compiler: new WorkflowCompiler(),
@@ -230,22 +243,26 @@ function buildWorkflowProviders(explicitCommands: WorkflowCommandRegistration[])
     },
     {
       provide: WORKFLOW_DEFINITION_STORE,
-      useFactory: (config: WorkflowModuleFactoryConfig) => config.persistence.definitionStore ?? null,
+      useFactory: (config: WorkflowModuleFactoryConfig) =>
+        config.persistence.definitionStore ?? null,
       inject: [WORKFLOW_MODULE_OPTIONS],
     },
     {
       provide: WORKFLOW_CLOCK,
-      useFactory: (config: WorkflowModuleFactoryConfig): WorkflowClock => config.clock ?? { now: () => new Date() },
+      useFactory: (config: WorkflowModuleFactoryConfig): WorkflowClock =>
+        config.clock ?? { now: () => new Date() },
       inject: [WORKFLOW_MODULE_OPTIONS],
     },
     {
       provide: WORKFLOW_IDEMPOTENCY_STORE,
-      useFactory: (config: WorkflowModuleFactoryConfig) => config.persistence.idempotencyStore ?? null,
+      useFactory: (config: WorkflowModuleFactoryConfig) =>
+        config.persistence.idempotencyStore ?? null,
       inject: [WORKFLOW_MODULE_OPTIONS],
     },
     {
       provide: WORKFLOW_EXECUTION_STORE,
-      useFactory: (config: WorkflowModuleFactoryConfig) => config.persistence.executionStore ?? null,
+      useFactory: (config: WorkflowModuleFactoryConfig) =>
+        config.persistence.executionStore ?? null,
       inject: [WORKFLOW_MODULE_OPTIONS],
     },
     {
@@ -320,7 +337,9 @@ export class WorkflowModule {
     };
   }
 
-  static forRootAsync<TArgs extends unknown[] = unknown[]>(options: WorkflowModuleAsyncOptions<TArgs>): DynamicModule {
+  static forRootAsync<TArgs extends unknown[] = unknown[]>(
+    options: WorkflowModuleAsyncOptions<TArgs>,
+  ): DynamicModule {
     return {
       module: WorkflowModule,
       global: true, // allow downstream feature modules to inject WorkflowService without re-importing forRootAsync

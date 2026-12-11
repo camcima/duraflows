@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import type { WorkflowDefinition } from "../types/definition.js";
+import { createHash } from 'node:crypto';
+import type { WorkflowDefinition } from '../types/definition.js';
 
 /**
  * Root-level keys excluded from the content hash:
@@ -8,13 +8,13 @@ import type { WorkflowDefinition } from "../types/definition.js";
  * - `versionPolicy`: deployment intent (a later-phase field), not workflow
  *   content. Excluded from day one so its introduction won't change hashes.
  */
-const EXCLUDED_ROOT_KEYS = ["version", "versionPolicy"];
+const EXCLUDED_ROOT_KEYS = ['version', 'versionPolicy'];
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map((item) => canonicalize(item));
   }
-  if (value !== null && typeof value === "object") {
+  if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -48,5 +48,5 @@ export function computeDefinitionHash(definition: WorkflowDefinition): string {
   }
   const jsonForm: unknown = JSON.parse(JSON.stringify(content));
   const serialized = JSON.stringify(canonicalize(jsonForm));
-  return `sha256:${createHash("sha256").update(serialized).digest("hex")}`;
+  return `sha256:${createHash('sha256').update(serialized).digest('hex')}`;
 }

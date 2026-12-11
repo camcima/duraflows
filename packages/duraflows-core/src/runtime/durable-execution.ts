@@ -1,15 +1,19 @@
-import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
-import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from "../util/duration.js";
-import { extractErrorMessage } from "./error-message.js";
-import { createHash, randomUUID } from "node:crypto";
-import type { WorkflowDefinition, WorkflowCommandRef } from "../types/definition.js";
-import type { CommandResult, WorkflowExecutionContext, WorkflowInstance } from "../types/runtime.js";
+import { sanitizeDiagnostic } from './sanitize-diagnostic.js';
+import { MAX_TIMEOUT_DESCRIPTION, MAX_TIMEOUT_MS } from '../util/duration.js';
+import { extractErrorMessage } from './error-message.js';
+import { createHash, randomUUID } from 'node:crypto';
+import type { WorkflowDefinition, WorkflowCommandRef } from '../types/definition.js';
+import type {
+  CommandResult,
+  WorkflowExecutionContext,
+  WorkflowInstance,
+} from '../types/runtime.js';
 import type {
   WorkflowClock,
   WorkflowHistoryStore,
   WorkflowInstanceStore,
   WorkflowTransactionRunner,
-} from "../types/persistence.js";
+} from '../types/persistence.js';
 import type {
   DurableExecutionOptions,
   DurableWorkflowExecution,
@@ -17,20 +21,24 @@ import type {
   ProcessPendingExecutionsInput,
   ProcessPendingExecutionsResult,
   WorkflowExecutionStore,
-} from "../types/durable.js";
-import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
-import type { WorkflowGuardRegistry } from "../registry/guard-registry.js";
-import type { StateEnterEvent } from "../types/observer.js";
-import { CommandExecutor } from "../execution/command-executor.js";
-import { EventExecutor } from "../execution/event-executor.js";
-import { OnEnterExecutor } from "../execution/on-enter-executor.js";
-import { WorkflowCompiler } from "../compilation/workflow-compiler.js";
-import { TimeoutResolver } from "../execution/timeout-resolver.js";
-import { deepFreeze } from "../util/deep-freeze.js";
-import { assertPositiveSafeInteger } from "../util/assert.js";
-import { assertIdempotencyIdentifier, assertJsonValue, assertStorableJson } from "../util/storable-input.js";
-import { buildStateEnterEvent } from "./state-enter-event.js";
-import { referencedNames } from "./definition-executability.js";
+} from '../types/durable.js';
+import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
+import type { WorkflowGuardRegistry } from '../registry/guard-registry.js';
+import type { StateEnterEvent } from '../types/observer.js';
+import { CommandExecutor } from '../execution/command-executor.js';
+import { EventExecutor } from '../execution/event-executor.js';
+import { OnEnterExecutor } from '../execution/on-enter-executor.js';
+import { WorkflowCompiler } from '../compilation/workflow-compiler.js';
+import { TimeoutResolver } from '../execution/timeout-resolver.js';
+import { deepFreeze } from '../util/deep-freeze.js';
+import { assertPositiveSafeInteger } from '../util/assert.js';
+import {
+  assertIdempotencyIdentifier,
+  assertJsonValue,
+  assertStorableJson,
+} from '../util/storable-input.js';
+import { buildStateEnterEvent } from './state-enter-event.js';
+import { referencedNames } from './definition-executability.js';
 import {
   describeThrown,
   ExecutionLeaseLostError,
@@ -42,7 +50,7 @@ import {
   WorkflowError,
   WorkflowInstanceBusyError,
   WorkflowInstanceNotFoundError,
-} from "../errors/index.js";
+} from '../errors/index.js';
 
 interface Dependencies {
   store: WorkflowExecutionStore;
@@ -63,7 +71,7 @@ function snapshot<T>(value: T): T {
   try {
     return JSON.parse(JSON.stringify(value)) as T;
   } catch (error) {
-    throw new WorkflowError("Durable execution values must be JSON-serializable", error);
+    throw new WorkflowError('Durable execution values must be JSON-serializable', error);
   }
 }
 
@@ -72,13 +80,13 @@ function subjectSnapshot(subject: unknown): unknown {
 }
 
 function identity(input: EnqueueWorkflowEventInput): void {
-  assertIdempotencyIdentifier(input.idempotencyKey, "idempotencyKey");
+  assertIdempotencyIdentifier(input.idempotencyKey, 'idempotencyKey');
   if (input.idempotencyFingerprint !== undefined)
-    assertIdempotencyIdentifier(input.idempotencyFingerprint, "idempotencyFingerprint");
+    assertIdempotencyIdentifier(input.idempotencyFingerprint, 'idempotencyFingerprint');
 }
 
 function transitionUuid(uuid: string, hop: number): string {
-  const hex = createHash("sha256").update(`${uuid}:${hop}`).digest("hex");
+  const hex = createHash('sha256').update(`${uuid}:${hop}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
@@ -95,16 +103,22 @@ class ExecutionParkedError extends WorkflowError {}
  */
 class UnstorableCheckpointError extends WorkflowError {}
 
-function assertStorableCheckpoint(name: string, result: CommandResult, context: Record<string, unknown>): void {
+function assertStorableCheckpoint(
+  name: string,
+  result: CommandResult,
+  context: Record<string, unknown>,
+): void {
   for (const [field, value, verb] of [
-    ["result", result, "returned"],
-    ["context", context, "left"],
+    ['result', result, 'returned'],
+    ['context', context, 'left'],
   ] as const) {
     try {
       assertStorableJson(value, field);
     } catch (error) {
       throw new UnstorableCheckpointError(
-        sanitizeDiagnostic(`Command ${name} ${verb} a ${field} PostgreSQL cannot store: ${describeThrown(error)}`),
+        sanitizeDiagnostic(
+          `Command ${name} ${verb} a ${field} PostgreSQL cannot store: ${describeThrown(error)}`,
+        ),
       );
     }
   }
@@ -121,7 +135,7 @@ class PendingCommand extends Error {
     readonly ref: WorkflowCommandRef,
     readonly context: WorkflowExecutionContext,
   ) {
-    super("Command needs execution");
+    super('Command needs execution');
   }
 }
 
@@ -134,7 +148,11 @@ class JournalExecutor extends CommandExecutor {
   ) {
     super(registry);
   }
-  override async execute(commands: WorkflowCommandRef[], _subject: unknown, context: WorkflowExecutionContext) {
+  override async execute(
+    commands: WorkflowCommandRef[],
+    _subject: unknown,
+    context: WorkflowExecutionContext,
+  ) {
     const results: CommandResult[] = [];
     for (const ref of commands) {
       const checkpoint = this.execution.journal[this.cursor++];
@@ -146,12 +164,17 @@ class JournalExecutor extends CommandExecutor {
         });
       for (const key of Object.keys(context.context)) delete context.context[key];
       for (const [key, value] of Object.entries(snapshot(checkpoint.context)))
-        Object.defineProperty(context.context, key, { value, enumerable: true, configurable: true, writable: true });
+        Object.defineProperty(context.context, key, {
+          value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
       results.push(checkpoint.result);
       if (!checkpoint.result.ok && !this.execution.bestEffortCommands.includes(ref.name))
-        return { outcome: "failure" as const, commandResults: results };
+        return { outcome: 'failure' as const, commandResults: results };
     }
-    return { outcome: "success" as const, commandResults: results };
+    return { outcome: 'success' as const, commandResults: results };
   }
 }
 
@@ -160,13 +183,13 @@ interface Hop {
   toState: string;
   transitionUuid: string;
   eventName: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
   context: Record<string, unknown>;
 }
 interface Plan {
   hops: Hop[];
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   toState: string;
 }
 
@@ -184,22 +207,22 @@ export class DurableExecutionRunner {
     for (const [key, value] of Object.entries(this.policy)) assertPositiveSafeInteger(value, key);
     // Lease expiry and retry times are `now + value`; above MAX_TIMEOUT_MS that can leave the Date range,
     // and toISOString() would throw while claiming or recording a failure.
-    for (const key of ["leaseDurationMs", "initialDelayMs", "maxDelayMs"] as const) {
+    for (const key of ['leaseDurationMs', 'initialDelayMs', 'maxDelayMs'] as const) {
       if (this.policy[key] > MAX_TIMEOUT_MS)
         throw new InvalidArgumentError(
           `durableExecution.${key} must not exceed ${MAX_TIMEOUT_DESCRIPTION}, got ${this.policy[key]}`,
         );
     }
     if (this.policy.maxDelayMs < this.policy.initialDelayMs)
-      throw new InvalidArgumentError("maxDelayMs must be at least initialDelayMs");
+      throw new InvalidArgumentError('maxDelayMs must be at least initialDelayMs');
   }
 
   async enqueue(input: EnqueueWorkflowEventInput): Promise<DurableWorkflowExecution> {
     identity(input);
     // Reject lossy inputs rather than silently dropping functions, undefined, Dates or class state,
     // and strings jsonb cannot store, before anything is written.
-    assertJsonValue(input.subject ?? null, "subject");
-    assertJsonValue(input.triggerMetadata ?? {}, "triggerMetadata");
+    assertJsonValue(input.subject ?? null, 'subject');
+    assertJsonValue(input.triggerMetadata ?? {}, 'triggerMetadata');
     input = snapshot(input);
     await this.deps.initialize();
     return this.deps.runWithObservers(async () => {
@@ -207,11 +230,15 @@ export class DurableExecutionRunner {
       if (!instance) throw new WorkflowInstanceNotFoundError(input.workflowInstanceUuid);
       const existing = await this.deps.store.findByKey(instance.uuid, input.idempotencyKey);
       if (existing) {
-        if (existing.eventName !== input.eventName || existing.idempotencyFingerprint !== input.idempotencyFingerprint)
+        if (
+          existing.eventName !== input.eventName ||
+          existing.idempotencyFingerprint !== input.idempotencyFingerprint
+        )
           throw new IdempotencyConflictError(instance.uuid);
         return existing;
       }
-      if (await this.deps.store.findActive(instance.uuid)) throw new WorkflowInstanceBusyError(instance.uuid);
+      if (await this.deps.store.findActive(instance.uuid))
+        throw new WorkflowInstanceBusyError(instance.uuid);
       const definition = snapshot(await this.deps.resolve(instance));
       const state = Object.hasOwn(definition.states, instance.currentState)
         ? definition.states[instance.currentState]
@@ -227,7 +254,7 @@ export class DurableExecutionRunner {
         eventName: input.eventName,
         idempotencyKey: input.idempotencyKey,
         idempotencyFingerprint: input.idempotencyFingerprint,
-        status: "pending",
+        status: 'pending',
         revision: 0,
         definition,
         bestEffortCommands: referencedNames(definition).commands.filter(
@@ -252,13 +279,16 @@ export class DurableExecutionRunner {
         maxOnEnterDepth: this.deps.maxOnEnterDepth,
       };
       if (event.guard) {
-        if (!this.deps.guardRegistry) throw new WorkflowError("Durable event requires a guard registry");
-        const passed = await this.deps.guardRegistry.get(event.guard.name).evaluate(subjectSnapshot(input.subject), {
-          ...this.context(execution),
-          toState: event.targetState ?? instance.currentState,
-          context: deepFreeze(snapshot(instance.context)),
-          commandMetadata: deepFreeze(snapshot(event.guard.metadata ?? {})),
-        });
+        if (!this.deps.guardRegistry)
+          throw new WorkflowError('Durable event requires a guard registry');
+        const passed = await this.deps.guardRegistry
+          .get(event.guard.name)
+          .evaluate(subjectSnapshot(input.subject), {
+            ...this.context(execution),
+            toState: event.targetState ?? instance.currentState,
+            context: deepFreeze(snapshot(instance.context)),
+            commandMetadata: deepFreeze(snapshot(event.guard.metadata ?? {})),
+          });
         if (!passed) {
           execution.rejectedBy = event.guard.name;
           const historyUuid = await this.deps.historyStore.append({
@@ -266,15 +296,15 @@ export class DurableExecutionRunner {
             fromState: instance.currentState,
             toState: instance.currentState,
             eventName: input.eventName,
-            outcome: "guard-rejected",
+            outcome: 'guard-rejected',
             rejectedBy: event.guard.name,
             commandResultsJson: [],
             triggerMetadata: execution.triggerMetadata,
             definitionVersion: definition.version ?? 1,
           });
-          execution.status = "completed";
+          execution.status = 'completed';
           execution.result = {
-            outcome: "guard-rejected",
+            outcome: 'guard-rejected',
             fromState: instance.currentState,
             toState: instance.currentState,
             commandResults: [],
@@ -288,13 +318,18 @@ export class DurableExecutionRunner {
     });
   }
 
-  async process(input: ProcessPendingExecutionsInput = {}): Promise<ProcessPendingExecutionsResult> {
-    if (!this.deps.transactionRunner.isTransactionActive || this.deps.transactionRunner.isTransactionActive())
+  async process(
+    input: ProcessPendingExecutionsInput = {},
+  ): Promise<ProcessPendingExecutionsResult> {
+    if (
+      !this.deps.transactionRunner.isTransactionActive ||
+      this.deps.transactionRunner.isTransactionActive()
+    )
       throw new WorkflowError(
-        "Durable workers require ambient-transaction detection and must run outside a transaction",
+        'Durable workers require ambient-transaction detection and must run outside a transaction',
       );
     const limit = input.limit ?? 100;
-    assertPositiveSafeInteger(limit, "limit");
+    assertPositiveSafeInteger(limit, 'limit');
     const result: ProcessPendingExecutionsResult = {
       processed: 0,
       completed: [],
@@ -314,14 +349,16 @@ export class DurableExecutionRunner {
           continue;
         }
         result.processed++;
-        if (claimed.status === "parked") {
+        if (claimed.status === 'parked') {
           result.parked.push(claimed.uuid);
           continue;
         }
         let pending: PendingCommand;
         try {
           const plan = await this.plan(claimed);
-          await this.owned(claimed, (current, instance, events) => this.finish(current, instance, plan, events));
+          await this.owned(claimed, (current, instance, events) =>
+            this.finish(current, instance, plan, events),
+          );
           result.completed.push(claimed.uuid);
           continue;
         } catch (error) {
@@ -346,8 +383,8 @@ export class DurableExecutionRunner {
           );
         }
         const updated = (await this.deps.store.findByUuid(claimed.uuid))!;
-        if (updated.status === "completed") result.completed.push(claimed.uuid);
-        else if (updated.status === "parked") result.parked.push(claimed.uuid);
+        if (updated.status === 'completed') result.completed.push(claimed.uuid);
+        else if (updated.status === 'parked') result.parked.push(claimed.uuid);
         else result.progressed.push(claimed.uuid);
       } catch (error) {
         if (error instanceof ExecutionLeaseLostError) {
@@ -359,7 +396,10 @@ export class DurableExecutionRunner {
           continue;
         }
         if (!claimed) {
-          result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(error)) });
+          result.failed.push({
+            uuid: candidate.uuid,
+            error: sanitizeDiagnostic(describeThrown(error)),
+          });
           continue;
         }
         try {
@@ -370,7 +410,7 @@ export class DurableExecutionRunner {
               return current.status;
             }
             current.lastError = sanitizeDiagnostic(describeThrown(error));
-            current.status = current.attempts >= current.policy.maxAttempts ? "parked" : "pending";
+            current.status = current.attempts >= current.policy.maxAttempts ? 'parked' : 'pending';
             const delay = Math.min(
               current.policy.maxDelayMs,
               current.policy.initialDelayMs * 2 ** Math.min(current.attempts - 1, 52),
@@ -381,41 +421,49 @@ export class DurableExecutionRunner {
             await this.save(current);
             return current.status;
           });
-          result[status === "parked" ? "parked" : "retrying"].push(claimed.uuid);
+          result[status === 'parked' ? 'parked' : 'retrying'].push(claimed.uuid);
         } catch (failure) {
           if (failure instanceof ExecutionParkedError) result.parked.push(candidate.uuid);
-          else result.failed.push({ uuid: candidate.uuid, error: sanitizeDiagnostic(describeThrown(failure)) });
+          else
+            result.failed.push({
+              uuid: candidate.uuid,
+              error: sanitizeDiagnostic(describeThrown(failure)),
+            });
         }
       }
     }
     return result;
   }
 
-  async control(uuid: string, action: "retry" | "cancel"): Promise<DurableWorkflowExecution> {
+  async control(uuid: string, action: 'retry' | 'cancel'): Promise<DurableWorkflowExecution> {
     const hint = await this.deps.store.findByUuid(uuid);
     if (!hint) throw new DurableExecutionNotFoundError(uuid);
     return this.deps.transactionRunner.runInTransaction(async () => {
       await this.deps.instanceStore.lockByUuid(hint.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(uuid);
       if (!current) throw new DurableExecutionNotFoundError(uuid);
-      if (action === "retry") {
-        if (current.status !== "parked")
-          throw new DurableExecutionStateError(uuid, current.status, "Only parked executions can be retried");
-        current.status = "pending";
+      if (action === 'retry') {
+        if (current.status !== 'parked')
+          throw new DurableExecutionStateError(
+            uuid,
+            current.status,
+            'Only parked executions can be retried',
+          );
+        current.status = 'pending';
         current.attempts = 0;
         current.availableAt = this.deps.clock.now().toISOString();
       } else {
         if (
-          current.status === "completed" ||
-          current.status === "cancelled" ||
+          current.status === 'completed' ||
+          current.status === 'cancelled' ||
           (current.leaseUntil !== null && new Date(current.leaseUntil) > this.deps.clock.now())
         )
           throw new DurableExecutionStateError(
             uuid,
             current.status,
-            "Cannot cancel a completed or actively leased execution",
+            'Cannot cancel a completed or actively leased execution',
           );
-        current.status = "cancelled";
+        current.status = 'cancelled';
       }
       current.leaseToken = null;
       current.leaseUntil = null;
@@ -432,13 +480,13 @@ export class DurableExecutionRunner {
       if (
         !instance ||
         !current ||
-        !["pending", "running"].includes(current.status) ||
+        !['pending', 'running'].includes(current.status) ||
         new Date(current.availableAt) > now ||
         (current.leaseUntil !== null && new Date(current.leaseUntil) > now)
       )
         return null;
       if (current.attempts >= current.policy.maxAttempts) {
-        await this.park(current, "Command lease expired at the attempt limit");
+        await this.park(current, 'Command lease expired at the attempt limit');
         return current;
       }
       // Version drift (an out-of-band write) can never succeed on retry, so park it in this
@@ -447,7 +495,7 @@ export class DurableExecutionRunner {
         await this.park(current, driftDiagnostic(current, instance));
         return current;
       }
-      current.status = "running";
+      current.status = 'running';
       current.leaseToken = randomUUID();
       current.leaseUntil = new Date(now.getTime() + current.policy.leaseDurationMs).toISOString();
       current.attempts++;
@@ -458,20 +506,24 @@ export class DurableExecutionRunner {
 
   private async owned<T>(
     claim: DurableWorkflowExecution,
-    work: (current: DurableWorkflowExecution, instance: WorkflowInstance, events: StateEnterEvent[]) => Promise<T>,
+    work: (
+      current: DurableWorkflowExecution,
+      instance: WorkflowInstance,
+      events: StateEnterEvent[],
+    ) => Promise<T>,
   ): Promise<T> {
     // A heartbeat from a transactional command is nested in that command's checkpoint
     // transaction, which the thrown error rolls back, so it cannot commit a park and fails
     // closed instead. process() has already required ambient-transaction detection.
     const nested = this.deps.transactionRunner.isTransactionActive!();
-    const drift = { parked: false, diagnostic: "" };
+    const drift = { parked: false, diagnostic: '' };
     const value = await this.deps.runWithObservers(async (events): Promise<T | undefined> => {
       const instance = await this.deps.instanceStore.lockByUuid(claim.workflowInstanceUuid);
       const current = await this.deps.store.findByUuid(claim.uuid);
       if (
         !instance ||
         !current ||
-        current.status !== "running" ||
+        current.status !== 'running' ||
         current.leaseToken !== claim.leaseToken ||
         current.leaseUntil === null ||
         new Date(current.leaseUntil) <= this.deps.clock.now()
@@ -493,14 +545,17 @@ export class DurableExecutionRunner {
   }
 
   private async park(current: DurableWorkflowExecution, diagnostic: string): Promise<void> {
-    current.status = "parked";
+    current.status = 'parked';
     current.lastError = diagnostic;
     current.leaseToken = null;
     current.leaseUntil = null;
     await this.save(current);
   }
 
-  private async invoke(claim: DurableWorkflowExecution, pending: PendingCommand): Promise<CommandResult> {
+  private async invoke(
+    claim: DurableWorkflowExecution,
+    pending: PendingCommand,
+  ): Promise<CommandResult> {
     const command = this.deps.commandRegistry.get(pending.ref.name);
     const commandId = String(claim.journal.length);
     const context: WorkflowExecutionContext = {
@@ -524,7 +579,11 @@ export class DurableExecutionRunner {
       return await command.execute(subjectSnapshot(claim.subject), context);
     } catch (error) {
       if (!claim.bestEffortCommands.includes(pending.ref.name)) throw error;
-      return { ok: false, code: "BEST_EFFORT_THROWN", message: sanitizeDiagnostic(describeThrown(error)) };
+      return {
+        ok: false,
+        code: 'BEST_EFFORT_THROWN',
+        message: sanitizeDiagnostic(describeThrown(error)),
+      };
     }
   }
 
@@ -537,7 +596,8 @@ export class DurableExecutionRunner {
   ): Promise<void> {
     if (current.leaseUntil === null || new Date(current.leaseUntil) <= this.deps.clock.now())
       throw new ExecutionLeaseLostError();
-    if (!result || typeof result.ok !== "boolean") throw new WorkflowError("Command must return a CommandResult");
+    if (!result || typeof result.ok !== 'boolean')
+      throw new WorkflowError('Command must return a CommandResult');
     assertStorableCheckpoint(pending.ref.name, result, pending.context.context);
     const checkpoint = snapshot({
       id: String(current.journal.length),
@@ -554,9 +614,9 @@ export class DurableExecutionRunner {
     try {
       plan = await this.plan(current);
     } catch (error) {
-      if (error instanceof PendingCommand) current.status = "pending";
+      if (error instanceof PendingCommand) current.status = 'pending';
       else {
-        current.status = "parked";
+        current.status = 'parked';
         current.lastError = sanitizeDiagnostic(describeThrown(error));
       }
       current.availableAt = this.deps.clock.now().toISOString();
@@ -586,7 +646,10 @@ export class DurableExecutionRunner {
     const event = definition.states[execution.fromState].events![execution.eventName];
     delete event.guard; // Evaluated exactly once at acceptance, never during recovery.
     const commands = new JournalExecutor(this.deps.commandRegistry, execution);
-    const context = { ...this.context(execution), toState: event.targetState ?? execution.fromState };
+    const context = {
+      ...this.context(execution),
+      toState: event.targetState ?? execution.fromState,
+    };
     const result = await new EventExecutor(commands).execute(
       new WorkflowCompiler().compile(definition),
       execution.fromState,
@@ -596,7 +659,7 @@ export class DurableExecutionRunner {
       context,
     );
     const hops: Hop[] = [];
-    const record = (hop: Omit<Hop, "context">, applyContext: boolean) => {
+    const record = (hop: Omit<Hop, 'context'>, applyContext: boolean) => {
       context.context = {
         ...context.context,
         ...(applyContext ? snapshot(definition.states[hop.toState].context ?? {}) : {}),
@@ -607,7 +670,7 @@ export class DurableExecutionRunner {
       {
         fromState: result.fromState,
         toState: result.toState,
-        outcome: result.outcome as "success" | "failure",
+        outcome: result.outcome as 'success' | 'failure',
         commandResults: result.commandResults,
         transitionUuid: context.transitionUuid,
         eventName: execution.eventName,
@@ -615,7 +678,9 @@ export class DurableExecutionRunner {
       true,
     );
     let counter = 1;
-    const chain = await new OnEnterExecutor(commands, () => transitionUuid(execution.uuid, counter++)).executeChain(
+    const chain = await new OnEnterExecutor(commands, () =>
+      transitionUuid(execution.uuid, counter++),
+    ).executeChain(
       definition,
       result.toState,
       execution.workflowInstanceUuid,
@@ -623,13 +688,13 @@ export class DurableExecutionRunner {
       context,
       execution.maxOnEnterDepth,
       async (hop) => {
-        record({ ...hop, eventName: "onEnter" }, hop.fromState !== hop.toState);
+        record({ ...hop, eventName: 'onEnter' }, hop.fromState !== hop.toState);
       },
     );
     return {
       hops,
       toState: chain.finalState,
-      outcome: result.outcome === "failure" || chain.outcome === "failure" ? "failure" : "success",
+      outcome: result.outcome === 'failure' || chain.outcome === 'failure' ? 'failure' : 'success',
     };
   }
 
@@ -639,7 +704,7 @@ export class DurableExecutionRunner {
     plan: Plan,
     events: StateEnterEvent[],
   ): Promise<void> {
-    let historyUuid = "";
+    let historyUuid = '';
     for (const hop of plan.hops) {
       const now = this.deps.clock.now();
       instance.currentState = hop.toState;
@@ -649,9 +714,14 @@ export class DurableExecutionRunner {
       instance.updatedAt = now;
       instance.lastTransitionAt = now;
       instance.timeoutRetry = null;
-      instance.expiresAt = new TimeoutResolver().computeDeadline(current.definition, hop.toState, now);
+      instance.expiresAt = new TimeoutResolver().computeDeadline(
+        current.definition,
+        hop.toState,
+        now,
+      );
       await this.deps.instanceStore.update(instance);
-      const triggerMetadata = hop.eventName === "onEnter" ? { source: "onEnter" } : current.triggerMetadata;
+      const triggerMetadata =
+        hop.eventName === 'onEnter' ? { source: 'onEnter' } : current.triggerMetadata;
       historyUuid = await this.deps.historyStore.append({
         workflowInstanceUuid: instance.uuid,
         fromState: hop.fromState,
@@ -674,7 +744,7 @@ export class DurableExecutionRunner {
         }),
       );
     }
-    current.status = "completed";
+    current.status = 'completed';
     current.leaseToken = null;
     current.leaseUntil = null;
     current.result = {

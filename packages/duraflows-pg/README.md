@@ -24,9 +24,13 @@ pnpm add @duraflows/core @duraflows/pg pg
 ## Quick Start
 
 ```ts
-import { WorkflowRuntime, InMemoryDefinitionRegistry, InMemoryCommandRegistry } from "@duraflows/core";
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { Pool } from "pg";
+import {
+  WorkflowRuntime,
+  InMemoryDefinitionRegistry,
+  InMemoryCommandRegistry,
+} from '@duraflows/core';
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const persistence = pgWorkflowProviders(pool);
@@ -43,9 +47,9 @@ await runtime.initialize(); // surfaces definition/version errors at boot
 ### With NestJS
 
 ```ts
-import { WorkflowModule } from "@duraflows/nestjs";
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { Pool } from "pg";
+import { WorkflowModule } from '@duraflows/nestjs';
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -53,7 +57,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   imports: [
     WorkflowModule.forRoot({
       workflows: [orderWorkflow],
-      commands: [{ name: "sendToWarehouse", useClass: SendToWarehouseCommand }],
+      commands: [{ name: 'sendToWarehouse', useClass: SendToWarehouseCommand }],
       persistence: pgWorkflowProviders(pool),
     }),
   ],
@@ -80,10 +84,10 @@ Copy **all** files in that directory (`001_workflow_core.sql`, `002_replace_trig
 Choose between `gen_random_uuid()` (PG 13+) and `uuidv7()` (PG 18+, time-ordered):
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 // PostgreSQL 18+ (time-ordered UUIDs)
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" });
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' });
 
 // PostgreSQL 13-17 (random UUIDs, the default)
 const { up, down } = generateMigrationSql();
@@ -98,11 +102,11 @@ Both options create three tables: `workflow_instances`, `workflow_history`, and 
 Run workflow transitions and your own writes atomically with `PgTransactionContext.transaction`. It begins a transaction on a client from your pool, makes that client the active transaction for every duraflows call inside, and commits:
 
 ```ts
-import { PgTransactionContext } from "@duraflows/pg";
+import { PgTransactionContext } from '@duraflows/pg';
 
 await PgTransactionContext.transaction(pool, async (client) => {
   await client.query("UPDATE orders SET status = 'paid' WHERE id = $1", [orderId]);
-  await runtime.triggerEvent({ workflowInstanceUuid, eventName: "PaymentReceived" });
+  await runtime.triggerEvent({ workflowInstanceUuid, eventName: 'PaymentReceived' });
 });
 // Both commit or both roll back. Observers fire after COMMIT, never after a rollback.
 ```

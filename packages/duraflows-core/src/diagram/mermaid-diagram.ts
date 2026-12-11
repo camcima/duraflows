@@ -4,19 +4,19 @@ import type {
   WorkflowEventDefinition,
   WorkflowOnEnterDefinition,
   WorkflowTimeoutDefinition,
-} from "../types/definition.js";
+} from '../types/definition.js';
 
 export interface MermaidDiagramOptions {
   /** Include command names on event nodes. Default: false */
   showCommands?: boolean;
   /** Diagram direction: "TB" (top-to-bottom) or "LR" (left-to-right). Default: "TB" */
-  direction?: "TB" | "LR";
+  direction?: 'TB' | 'LR';
 }
 
-const INDENT = "    ";
+const INDENT = '    ';
 
 function sanitizeId(name: string): string {
-  return name.replace(/[^A-Za-z0-9_]/g, "_");
+  return name.replace(/[^A-Za-z0-9_]/g, '_');
 }
 
 /**
@@ -27,22 +27,22 @@ function sanitizeId(name: string): string {
  * deliberately left out so states with those names keep their ids.
  */
 const MERMAID_KEYWORD_IDS = [
-  "end",
-  "class",
-  "classDef",
-  "style",
-  "click",
-  "graph",
-  "subgraph",
-  "flowchart",
-  "linkStyle",
-  "interpolate",
-  "call",
-  "href",
-  "_self",
-  "_blank",
-  "_parent",
-  "_top",
+  'end',
+  'class',
+  'classDef',
+  'style',
+  'click',
+  'graph',
+  'subgraph',
+  'flowchart',
+  'linkStyle',
+  'interpolate',
+  'call',
+  'href',
+  '_self',
+  '_blank',
+  '_parent',
+  '_top',
 ];
 
 /**
@@ -56,14 +56,14 @@ function createIdAllocator(): (key: string, rawName: string) => string {
   // a state that sanitizes to the same token cannot merge with them. Mermaid
   // keywords are reserved too, so a state named "end" gets a suffixed id
   // ("end_2", or the next free suffix) while its label still reads "end".
-  const used = new Set(["_start", "_end", ...MERMAID_KEYWORD_IDS]);
+  const used = new Set(['_start', '_end', ...MERMAID_KEYWORD_IDS]);
   const byKey = new Map<string, string>();
   return (key, rawName) => {
     const existing = byKey.get(key);
     if (existing !== undefined) {
       return existing;
     }
-    const base = sanitizeId(rawName) || "_node";
+    const base = sanitizeId(rawName) || '_node';
     let id = base;
     for (let n = 2; used.has(id); n++) {
       id = `${base}_${n}`;
@@ -75,13 +75,20 @@ function createIdAllocator(): (key: string, rawName: string) => string {
 }
 
 function escapeLabel(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-export function toMermaidDiagram(definition: WorkflowDefinition, options?: MermaidDiagramOptions): string {
+export function toMermaidDiagram(
+  definition: WorkflowDefinition,
+  options?: MermaidDiagramOptions,
+): string {
   const opts: Required<MermaidDiagramOptions> = {
     showCommands: false,
-    direction: "TB",
+    direction: 'TB',
     ...options,
   };
 
@@ -96,11 +103,13 @@ export function toMermaidDiagram(definition: WorkflowDefinition, options?: Merma
 
   // Header
   lines.push(`flowchart ${opts.direction}`);
-  lines.push("");
+  lines.push('');
 
   // Class definitions
-  lines.push(`${INDENT}classDef stateNode fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#1e293b,font-size:20px`);
-  lines.push("");
+  lines.push(
+    `${INDENT}classDef stateNode fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#1e293b,font-size:20px`,
+  );
+  lines.push('');
 
   // State node definitions
   lines.push(`${INDENT}_start@{ shape: sm-circ }`);
@@ -111,13 +120,13 @@ export function toMermaidDiagram(definition: WorkflowDefinition, options?: Merma
   if (hasTerminals) {
     lines.push(`${INDENT}_end@{ shape: framed-circle }`);
   }
-  lines.push("");
+  lines.push('');
 
   // Start edge
   lines.push(`${INDENT}_start --> ${stateId(definition.initialState)}`);
   plainEdgeIndices.push(edgeIndex);
   edgeIndex++;
-  lines.push("");
+  lines.push('');
 
   // State transitions
   for (const [stateName, stateDef] of Object.entries(definition.states)) {
@@ -173,7 +182,7 @@ export function toMermaidDiagram(definition: WorkflowDefinition, options?: Merma
 
     if (stateLines.length > 0) {
       lines.push(...stateLines);
-      lines.push("");
+      lines.push('');
     }
   }
 
@@ -186,22 +195,26 @@ export function toMermaidDiagram(definition: WorkflowDefinition, options?: Merma
         edgeIndex++;
       }
     }
-    lines.push("");
+    lines.push('');
   }
 
   // Link styles
   if (plainEdgeIndices.length > 0) {
-    lines.push(`${INDENT}linkStyle ${plainEdgeIndices.join(",")} stroke-width:3px`);
+    lines.push(`${INDENT}linkStyle ${plainEdgeIndices.join(',')} stroke-width:3px`);
   }
   if (successEdgeIndices.length > 0) {
-    lines.push(`${INDENT}linkStyle ${successEdgeIndices.join(",")} stroke:#22c55e,stroke-width:3px`);
+    lines.push(
+      `${INDENT}linkStyle ${successEdgeIndices.join(',')} stroke:#22c55e,stroke-width:3px`,
+    );
   }
   if (errorEdgeIndices.length > 0) {
-    lines.push(`${INDENT}linkStyle ${errorEdgeIndices.join(",")} stroke:#dc3545,stroke-width:3px,stroke-dasharray:5`);
+    lines.push(
+      `${INDENT}linkStyle ${errorEdgeIndices.join(',')} stroke:#dc3545,stroke-width:3px,stroke-dasharray:5`,
+    );
   }
-  lines.push("");
+  lines.push('');
 
-  return lines.join("\n").trimEnd() + "\n";
+  return lines.join('\n').trimEnd() + '\n';
 }
 
 function formatEventNodeLabel(
@@ -216,18 +229,21 @@ function formatEventNodeLabel(
   }
 
   if (opts.showCommands && eventDef.commands && eventDef.commands.length > 0) {
-    const cmdLines = eventDef.commands.map((c) => escapeLabel(c.name)).join("<br/>");
+    const cmdLines = eventDef.commands.map((c) => escapeLabel(c.name)).join('<br/>');
     label += `<br/><small><i>${cmdLines}</i></small>`;
   }
 
   return `(["${label}"])`;
 }
 
-function formatOnEnterNodeLabel(onEnterDef: WorkflowOnEnterDefinition, opts: Required<MermaidDiagramOptions>): string {
-  let label = "🗲";
+function formatOnEnterNodeLabel(
+  onEnterDef: WorkflowOnEnterDefinition,
+  opts: Required<MermaidDiagramOptions>,
+): string {
+  let label = '🗲';
 
   if (opts.showCommands && onEnterDef.commands && onEnterDef.commands.length > 0) {
-    const cmdLines = onEnterDef.commands.map((c) => escapeLabel(c.name)).join("<br/>");
+    const cmdLines = onEnterDef.commands.map((c) => escapeLabel(c.name)).join('<br/>');
     label += `<br/><small><i>${cmdLines}</i></small>`;
   }
 
@@ -245,7 +261,7 @@ function formatTimeout(timeout: WorkflowTimeoutDefinition): string {
   if (timeout.afterMinutes) {
     parts.push(`${timeout.afterMinutes}m`);
   }
-  return parts.join(" ");
+  return parts.join(' ');
 }
 
 function isTerminalState(stateDef: WorkflowStateDefinition): boolean {

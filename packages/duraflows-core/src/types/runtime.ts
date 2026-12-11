@@ -1,6 +1,9 @@
 export interface WorkflowCommand<TSubject = unknown> {
   readonly bestEffort?: boolean;
-  execute(subject: TSubject, context: WorkflowExecutionContext): Promise<CommandResult> | CommandResult;
+  execute(
+    subject: TSubject,
+    context: WorkflowExecutionContext,
+  ): Promise<CommandResult> | CommandResult;
 }
 
 export interface CommandResult {
@@ -89,7 +92,7 @@ export interface WorkflowInstance<TState extends string = string> {
 }
 
 export interface WorkflowExecutionResult<TState extends string = string> {
-  outcome: "success" | "failure" | "guard-rejected";
+  outcome: 'success' | 'failure' | 'guard-rejected';
   fromState: TState;
   toState: TState;
   commandResults: CommandResult[];

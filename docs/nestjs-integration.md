@@ -31,20 +31,20 @@ pnpm add class-validator class-transformer
 The `@WorkflowCommand("name")` decorator auto-registers command handlers via NestJS discovery, eliminating the need to manually list them in the `commands` array.
 
 ```ts
-import { WorkflowCommand } from "@duraflows/nestjs";
+import { WorkflowCommand } from '@duraflows/nestjs';
 import type {
   WorkflowCommand as WorkflowCommandInterface,
   CommandResult,
   WorkflowExecutionContext,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
-@WorkflowCommand("chargePayment")
+@WorkflowCommand('chargePayment')
 export class ChargePaymentCommand implements WorkflowCommandInterface {
   constructor(private readonly paymentGateway: PaymentGateway) {}
 
   async execute(subject: unknown, context: WorkflowExecutionContext): Promise<CommandResult> {
     // ...
-    return { ok: true, code: "CHARGED" };
+    return { ok: true, code: 'CHARGED' };
   }
 }
 ```
@@ -103,8 +103,8 @@ If the same command name is registered both explicitly and via decorator, the mo
 The `@WorkflowCommand` decorator and the `WorkflowCommand` interface from core share the same name. Import the interface from `@duraflows/core` directly:
 
 ```ts
-import { WorkflowCommand } from "@duraflows/nestjs"; // decorator
-import type { WorkflowCommand as WorkflowCommandInterface } from "@duraflows/core"; // interface
+import { WorkflowCommand } from '@duraflows/nestjs'; // decorator
+import type { WorkflowCommand as WorkflowCommandInterface } from '@duraflows/core'; // interface
 ```
 
 ## WorkflowModule
@@ -114,15 +114,15 @@ import type { WorkflowCommand as WorkflowCommandInterface } from "@duraflows/cor
 Synchronous module configuration.
 
 ```ts
-import { WorkflowModule } from "@duraflows/nestjs";
+import { WorkflowModule } from '@duraflows/nestjs';
 
 @Module({
   imports: [
     WorkflowModule.forRoot({
       workflows: [orderWorkflow, ticketWorkflow],
       commands: [
-        { name: "chargePayment", useClass: ChargePaymentCommand },
-        { name: "sendEmail", useClass: SendEmailCommand },
+        { name: 'chargePayment', useClass: ChargePaymentCommand },
+        { name: 'sendEmail', useClass: SendEmailCommand },
       ],
       persistence: pgWorkflowProviders(pool),
       clock: { now: () => new Date() }, // optional, defaults to real clock
@@ -157,14 +157,16 @@ Asynchronous module configuration for cases where options depend on other provid
   imports: [
     WorkflowModule.forRootAsync({
       imports: [ConfigModule, AuditModule],
-      commands: [{ name: "chargePayment", useClass: ChargePaymentCommand }],
+      commands: [{ name: 'chargePayment', useClass: ChargePaymentCommand }],
       enableControllers: true,
       useFactory: (config: ConfigService, auditService: AuditService) => ({
         workflows: [orderWorkflow],
-        persistence: pgWorkflowProviders(new Pool({ connectionString: config.get("DATABASE_URL") })),
+        persistence: pgWorkflowProviders(
+          new Pool({ connectionString: config.get('DATABASE_URL') }),
+        ),
         observers: [
           {
-            name: "audit",
+            name: 'audit',
             onEnter: (event) => auditService.record(event),
           },
         ],
@@ -267,7 +269,7 @@ interface WorkflowObserver {
       persistence: myPersistenceProvider,
       observers: [
         {
-          name: "audit",
+          name: 'audit',
           onEnter: async (event) => {
             // post-commit, at-most-once
             await auditLog.record(event);
@@ -289,7 +291,7 @@ WorkflowModule.forRootAsync({
     persistence: myPersistence,
     observers: [
       {
-        name: "audit",
+        name: 'audit',
         onEnter: (event) => auditService.record(event),
       },
     ],
@@ -307,7 +309,7 @@ WorkflowModule.forRoot({
   workflows: [/* ... */],
   guards: [
     {
-      name: "submitterIsVerified",
+      name: 'submitterIsVerified',
       evaluate: (_subject, ctx) => ctx.context.submitterVerified === true,
     },
   ],
@@ -354,8 +356,8 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
 The primary application-facing service. Inject it into your services/controllers:
 
 ```ts
-import { Injectable } from "@nestjs/common";
-import { WorkflowService } from "@duraflows/nestjs";
+import { Injectable } from '@nestjs/common';
+import { WorkflowService } from '@duraflows/nestjs';
 
 @Injectable()
 export class OrderService {
@@ -391,7 +393,7 @@ export class OrderService {
     const order = await this.orderRepo.create(data);
 
     const instance = await this.workflowService.createInstance({
-      workflowName: "order",
+      workflowName: 'order',
       metadata: { orderId: order.uuid },
     });
 
@@ -403,7 +405,7 @@ export class OrderService {
     const order = await this.orderRepo.findByUuid(orderUuid);
     const handle = this.getWorkflowHandle(order);
 
-    return handle.triggerEvent("PaymentReceived", { subject: order });
+    return handle.triggerEvent('PaymentReceived', { subject: order });
   }
 
   async getOrderStatus(orderUuid: string) {
@@ -435,7 +437,7 @@ export class OrderService {
 Processes expired workflow instances. Typically called from a scheduled task.
 
 ```ts
-import { WorkflowTimeoutService } from "@duraflows/nestjs";
+import { WorkflowTimeoutService } from '@duraflows/nestjs';
 ```
 
 **Methods:**
@@ -449,9 +451,9 @@ import { WorkflowTimeoutService } from "@duraflows/nestjs";
 **Example with @nestjs/schedule:**
 
 ```ts
-import { Injectable } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
-import { WorkflowTimeoutService } from "@duraflows/nestjs";
+import { Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { WorkflowTimeoutService } from '@duraflows/nestjs';
 
 @Injectable()
 export class TimeoutScheduler {
@@ -464,7 +466,7 @@ export class TimeoutScheduler {
       console.log(`Processed ${result.processed} expired workflows`);
     }
     if (result.failed.length > 0) {
-      console.warn(`Failed: ${result.failed.map((f) => f.uuid).join(", ")}`);
+      console.warn(`Failed: ${result.failed.map((f) => f.uuid).join(', ')}`);
     }
   }
 }
@@ -620,7 +622,7 @@ Response:
 Registered with the other controllers; its routes need a persistence provider with durable execution enabled. Without one, every route answers 501 Not Implemented (`DurableExecutionNotSupportedError`). The controller is not left out in that case because `forRootAsync` only learns the persistence provider after module definition, and a 501 says more than a 404. See [Durable command progress](durable-execution.md#nestjs) for the routes. Enqueue (`POST /workflows/:workflowInstanceUuid/executions/:eventName`), inspect (`GET /workflows/executions/:executionUuid`), retry and cancel return a `DurableExecutionResponse`: the stored `DurableWorkflowExecution` without `leaseToken`, the internal fencing token that no public API accepts. `leaseUntil` and all other fields are kept; while `leaseUntil` is in the future, cancel returns 409. `POST /workflows/executions/process` returns `ProcessPendingExecutionsResult` (UUID lists). `WorkflowService.getExecution()` and the other in-process methods still return the full record.
 
 ```ts
-import type { DurableExecutionResponse } from "@duraflows/nestjs";
+import type { DurableExecutionResponse } from '@duraflows/nestjs';
 ```
 
 ### Error Responses
@@ -657,7 +659,7 @@ import {
   WORKFLOW_DEFINITION_REGISTRY,
   WORKFLOW_TRANSACTION_RUNNER,
   WORKFLOW_CLOCK,
-} from "@duraflows/nestjs";
+} from '@duraflows/nestjs';
 ```
 
 **Example:**
@@ -685,12 +687,12 @@ export class CustomService {
 
 ```ts
 // Instead of:
-import type { WorkflowDefinition } from "@duraflows/core";
-import { WorkflowService } from "@duraflows/nestjs";
+import type { WorkflowDefinition } from '@duraflows/core';
+import { WorkflowService } from '@duraflows/nestjs';
 
 // You can do:
-import type { WorkflowDefinition } from "@duraflows/nestjs";
-import { WorkflowService } from "@duraflows/nestjs";
+import type { WorkflowDefinition } from '@duraflows/nestjs';
+import { WorkflowService } from '@duraflows/nestjs';
 ```
 
 It is not the entire core API. Import anything else from `@duraflows/core` directly -- for example `InvalidArgumentError`, `toMermaidDiagram`, `computeDefinitionHash`, `WorkflowDefinitionStore` / `StoredWorkflowDefinition`, `WorkflowRuntimeOptions`, `ObserverRegistry`, or the adapter helpers `ScopedTransactionContext` and `runAfterCommitCallbacks`. The core `WorkflowCommand` interface isn't re-exported either, since `WorkflowCommand` here is the decorator.
@@ -699,8 +701,8 @@ This includes the observer types. Both import paths are valid:
 
 ```ts
 // Both are equivalent:
-import type { WorkflowObserver, StateEnterEvent } from "@duraflows/nestjs";
-import type { WorkflowObserver, StateEnterEvent } from "@duraflows/core";
+import type { WorkflowObserver, StateEnterEvent } from '@duraflows/nestjs';
+import type { WorkflowObserver, StateEnterEvent } from '@duraflows/core';
 ```
 
 ## Startup Validation
@@ -716,12 +718,12 @@ The NestJS module validates all workflow definitions at startup using `WorkflowV
 WorkflowModule.forRoot({
   workflows: [
     {
-      name: "broken",
-      initialState: "start",
+      name: 'broken',
+      initialState: 'start',
       states: {
         start: {
           events: {
-            Go: { targetState: "done", commands: [{ name: "nonExistentCommand" }] },
+            Go: { targetState: 'done', commands: [{ name: 'nonExistentCommand' }] },
           },
         },
         done: {},
@@ -760,7 +762,9 @@ class NestCommandRegistry implements WorkflowCommandRegistry {
   constructor(
     moduleRef: ModuleRef,
     // explicit `{ name, useClass }` entries, or discovered `{ name, token }` entries
-    registrations: ReadonlyArray<WorkflowCommandRegistration | { name: string; token: InjectionToken }>,
+    registrations: ReadonlyArray<
+      WorkflowCommandRegistration | { name: string; token: InjectionToken }
+    >,
   );
   get(name: string): WorkflowCommand;
   has(name: string): boolean;

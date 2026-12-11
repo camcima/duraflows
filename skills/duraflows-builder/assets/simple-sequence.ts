@@ -13,30 +13,35 @@
  *   completed -(AutoArchive, timeout 30 days)-> archived
  */
 
-import type { WorkflowDefinition, WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type {
+  WorkflowDefinition,
+  WorkflowCommand,
+  CommandResult,
+  WorkflowExecutionContext,
+} from '@duraflows/core';
 
 // ---------------------------------------------------------------------------
 // 1. Workflow Definition
 // ---------------------------------------------------------------------------
 
 export const documentWorkflow: WorkflowDefinition = {
-  name: "document-processing",
-  initialState: "draft",
+  name: 'document-processing',
+  initialState: 'draft',
   states: {
     draft: {
-      context: { status: "draft" },
+      context: { status: 'draft' },
       events: {
         Submit: {
-          targetState: "submitted",
+          targetState: 'submitted',
         },
       },
     },
 
     submitted: {
-      context: { status: "submitted" },
+      context: { status: 'submitted' },
       events: {
         StartValidation: {
-          targetState: "validating",
+          targetState: 'validating',
         },
       },
     },
@@ -44,53 +49,53 @@ export const documentWorkflow: WorkflowDefinition = {
     // Gateway state: auto-validates on entry
     validating: {
       onEnter: {
-        targetState: "validated",
-        errorState: "validation_failed",
-        commands: [{ name: "validateDocument" }],
+        targetState: 'validated',
+        errorState: 'validation_failed',
+        commands: [{ name: 'validateDocument' }],
       },
     },
 
     validated: {
-      context: { status: "validated" },
+      context: { status: 'validated' },
       events: {
         Process: {
-          targetState: "completed",
-          errorState: "processing_failed",
-          commands: [{ name: "processDocument" }, { name: "sendConfirmation" }],
+          targetState: 'completed',
+          errorState: 'processing_failed',
+          commands: [{ name: 'processDocument' }, { name: 'sendConfirmation' }],
         },
       },
     },
 
     validation_failed: {
-      context: { status: "validation_failed" },
+      context: { status: 'validation_failed' },
       events: {
         Resubmit: {
-          targetState: "submitted",
+          targetState: 'submitted',
         },
       },
     },
 
     processing_failed: {
-      context: { status: "processing_failed" },
+      context: { status: 'processing_failed' },
       events: {
         Retry: {
-          targetState: "validated", // go back to validated so Process can be triggered again
+          targetState: 'validated', // go back to validated so Process can be triggered again
         },
       },
     },
 
     completed: {
-      context: { status: "completed" },
+      context: { status: 'completed' },
       events: {
         AutoArchive: {
-          targetState: "archived",
+          targetState: 'archived',
           timeout: { afterDays: 30 },
         },
       },
     },
 
     archived: {
-      context: { status: "archived" },
+      context: { status: 'archived' },
       // terminal state
     },
   },
@@ -115,12 +120,12 @@ export class ValidateDocumentCommand implements WorkflowCommand {
     const isValid = true; // replace with real logic
 
     if (!isValid) {
-      ctx.context.validationError = "Document failed schema check";
-      return { ok: false, code: "INVALID_DOCUMENT", message: "Schema validation failed" };
+      ctx.context.validationError = 'Document failed schema check';
+      return { ok: false, code: 'INVALID_DOCUMENT', message: 'Schema validation failed' };
     }
 
     ctx.context.validatedAt = ctx.now.toISOString();
-    return { ok: true, code: "VALID" };
+    return { ok: true, code: 'VALID' };
   }
 }
 
@@ -133,10 +138,10 @@ export class ProcessDocumentCommand implements WorkflowCommand {
       // const result = await this.processor.process(documentId);
 
       ctx.context.processedAt = ctx.now.toISOString();
-      return { ok: true, code: "PROCESSED" };
+      return { ok: true, code: 'PROCESSED' };
     } catch (err) {
-      console.error("processDocument failed", { documentId, err });
-      return { ok: false, code: "PROCESSING_ERROR", message: "Document processing failed" };
+      console.error('processDocument failed', { documentId, err });
+      return { ok: false, code: 'PROCESSING_ERROR', message: 'Document processing failed' };
     }
   }
 }
@@ -157,7 +162,7 @@ export class SendConfirmationCommand implements WorkflowCommand {
     // Let the underlying call throw or return ok:false naturally — the runtime captures it.
     // await this.mailer.send({ to: ownerEmail, subject: `Document ${documentId} processed` });
 
-    return { ok: true, code: "CONFIRMATION_SENT" };
+    return { ok: true, code: 'CONFIRMATION_SENT' };
   }
 }
 

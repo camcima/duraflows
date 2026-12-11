@@ -4,14 +4,14 @@
  * core integration tests. This both demonstrates the helper and ensures it
  * stays in sync with the interface.
  */
-import { runInstanceStoreConformance } from "../../src/testing/index.js";
-import { createInMemoryPersistence } from "../helpers/in-memory-persistence.js";
+import { runInstanceStoreConformance } from '../../src/testing/index.js';
+import { createInMemoryPersistence } from '../helpers/in-memory-persistence.js';
 
 // ---------------------------------------------------------------------------
 // Run the shared conformance suite
 // ---------------------------------------------------------------------------
 
-runInstanceStoreConformance("InMemoryInstanceStore (core self-test)", {
+runInstanceStoreConformance('InMemoryInstanceStore (core self-test)', {
   setup: async () => {
     const { instanceStore, transactionRunner } = createInMemoryPersistence();
     return {

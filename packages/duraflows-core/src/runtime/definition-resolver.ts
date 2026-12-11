@@ -1,11 +1,15 @@
-import type { WorkflowDefinition } from "../types/definition.js";
-import type { WorkflowInstance } from "../types/runtime.js";
-import type { WorkflowDefinitionStore } from "../types/persistence.js";
-import type { WorkflowDefinitionRegistry } from "../registry/definition-registry.js";
-import type { CompiledWorkflow, WorkflowCompiler } from "../compilation/workflow-compiler.js";
-import { WorkflowValidator } from "../validation/workflow-validator.js";
-import { IncompatibleDefinitionError, WorkflowDefinitionError, WorkflowError } from "../errors/index.js";
-import { deepFreeze } from "../util/deep-freeze.js";
+import type { WorkflowDefinition } from '../types/definition.js';
+import type { WorkflowInstance } from '../types/runtime.js';
+import type { WorkflowDefinitionStore } from '../types/persistence.js';
+import type { WorkflowDefinitionRegistry } from '../registry/definition-registry.js';
+import type { CompiledWorkflow, WorkflowCompiler } from '../compilation/workflow-compiler.js';
+import { WorkflowValidator } from '../validation/workflow-validator.js';
+import {
+  IncompatibleDefinitionError,
+  WorkflowDefinitionError,
+  WorkflowError,
+} from '../errors/index.js';
+import { deepFreeze } from '../util/deep-freeze.js';
 
 export interface ResolvedDefinition {
   definition: WorkflowDefinition;
@@ -34,7 +38,10 @@ export class DefinitionResolver {
   // Resolved snapshots of older versions, keyed "name@version", with the content
   // hash they were built from. Failures are not cached, so a transient store
   // error is retried on the next call.
-  private readonly snapshots = new Map<string, { resolved: ResolvedDefinition; contentHash: string }>();
+  private readonly snapshots = new Map<
+    string,
+    { resolved: ResolvedDefinition; contentHash: string }
+  >();
   private warnedNoStore = false;
 
   constructor(options: DefinitionResolverOptions) {
@@ -59,7 +66,7 @@ export class DefinitionResolver {
       return latest;
     }
     const latestVersion = latest.definition.version ?? 1;
-    if (latest.definition.versionPolicy === "latest") {
+    if (latest.definition.versionPolicy === 'latest') {
       if (!Object.hasOwn(latest.definition.states, instance.currentState)) {
         throw new IncompatibleDefinitionError(
           instance.uuid,
@@ -93,7 +100,9 @@ export class DefinitionResolver {
       return latest;
     }
     if (!this.definitionStore) {
-      throw new WorkflowError(`Loading version ${version} of workflow "${workflowName}" requires a definition store`);
+      throw new WorkflowError(
+        `Loading version ${version} of workflow "${workflowName}" requires a definition store`,
+      );
     }
     return this.snapshot(
       this.definitionStore,
@@ -141,7 +150,7 @@ export class DefinitionResolver {
     if (!validation.valid) {
       throw new WorkflowDefinitionError(
         workflowName,
-        `stored version ${version} is invalid: ${validation.errors.map((e) => e.message).join("; ")}`,
+        `stored version ${version} is invalid: ${validation.errors.map((e) => e.message).join('; ')}`,
       );
     }
     const resolved = { definition, compiled: this.compiler.compile(definition) };
@@ -151,11 +160,11 @@ export class DefinitionResolver {
 
   private warnIfPinningInactive(): void {
     if (this.warnedNoStore) return;
-    if (this.definitionRegistry.getAll().some((d) => d.versionPolicy !== "latest")) {
+    if (this.definitionRegistry.getAll().some((d) => d.versionPolicy !== 'latest')) {
       this.warnedNoStore = true;
       console.warn(
-        "[duraflows] definition version pinning is inactive because no definition store is configured; " +
-          "every instance executes the latest registered definition",
+        '[duraflows] definition version pinning is inactive because no definition store is configured; ' +
+          'every instance executes the latest registered definition',
       );
     }
   }

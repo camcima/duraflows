@@ -1,6 +1,6 @@
 ---
 name: duraflows-reviewer
-description: "Code review checklist for duraflows workflow code. Use when reviewing pull requests, diffs, or code that defines WorkflowDefinition objects, implements WorkflowCommand handlers, configures WorkflowModule, or modifies workflow states, events, commands, or timeouts."
+description: 'Code review checklist for duraflows workflow code. Use when reviewing pull requests, diffs, or code that defines WorkflowDefinition objects, implements WorkflowCommand handlers, configures WorkflowModule, or modifies workflow states, events, commands, or timeouts.'
 ---
 
 # duraflows Code Review Checklist
@@ -89,7 +89,7 @@ Transaction/rollback guidance for synchronous events applies to `triggerEvent()`
 - [ ] **Commands that call external APIs use idempotency keys.** If a transaction rolls back and the event is re-triggered, the command runs again. Without idempotency, you get duplicate charges, duplicate notifications, etc.
 - [ ] **Guard against double execution.** Common pattern: check if the result already exists in context before executing.
   ```ts
-  if (ctx.context.chargeId) return { ok: true, code: "ALREADY_CHARGED" };
+  if (ctx.context.chargeId) return { ok: true, code: 'ALREADY_CHARGED' };
   ```
 
 ### Error Handling

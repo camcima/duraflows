@@ -21,36 +21,37 @@
 // Test another supported version without changing the workspace lockfile:
 // NEST_SMOKE_VERSION=11.0.0 node scripts/smoke-nestjs-consumer.mjs
 
-import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const repoRoot = fileURLToPath(new URL("..", import.meta.url));
-const nestjsPkgDir = join(repoRoot, "packages/duraflows-nestjs");
-const corePkgDir = join(repoRoot, "packages/duraflows-core");
+const repoRoot = fileURLToPath(new URL('..', import.meta.url));
+const nestjsPkgDir = join(repoRoot, 'packages/duraflows-nestjs');
+const corePkgDir = join(repoRoot, 'packages/duraflows-core');
 
 // Read versions from disk: NestJS 12 no longer exports ./package.json, so
 // require("@nestjs/core/package.json") is not an option.
 function installedVersion(name) {
-  const manifest = join(nestjsPkgDir, "node_modules", name, "package.json");
-  return JSON.parse(readFileSync(manifest, "utf8")).version;
+  const manifest = join(nestjsPkgDir, 'node_modules', name, 'package.json');
+  return JSON.parse(readFileSync(manifest, 'utf8')).version;
 }
 
 function run(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  return execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
 }
 
 const nestVersions = {
-  "@nestjs/common": process.env.NEST_SMOKE_VERSION || installedVersion("@nestjs/common"),
-  "@nestjs/core": process.env.NEST_SMOKE_VERSION || installedVersion("@nestjs/core"),
-  "@nestjs/platform-express": process.env.NEST_SMOKE_VERSION || installedVersion("@nestjs/platform-express"),
+  '@nestjs/common': process.env.NEST_SMOKE_VERSION || installedVersion('@nestjs/common'),
+  '@nestjs/core': process.env.NEST_SMOKE_VERSION || installedVersion('@nestjs/core'),
+  '@nestjs/platform-express':
+    process.env.NEST_SMOKE_VERSION || installedVersion('@nestjs/platform-express'),
 };
 
-const workDir = mkdtempSync(join(tmpdir(), "duraflows-nestjs-smoke-"));
-const tarballDir = join(workDir, "tarballs");
-const consumerDir = join(workDir, "consumer");
+const workDir = mkdtempSync(join(tmpdir(), 'duraflows-nestjs-smoke-'));
+const tarballDir = join(workDir, 'tarballs');
+const consumerDir = join(workDir, 'consumer');
 
 // Shared by both entrypoints. Plain JS (no TS decorators) so it runs as-is
 // under Node; decorators are applied as functions.
@@ -232,27 +233,30 @@ let failed = false;
 try {
   console.log(`NestJS under test: ${JSON.stringify(nestVersions)} on Node ${process.version}`);
 
-  run("pnpm", ["pack", "--pack-destination", tarballDir], corePkgDir);
-  run("pnpm", ["pack", "--pack-destination", tarballDir], nestjsPkgDir);
+  run('pnpm', ['pack', '--pack-destination', tarballDir], corePkgDir);
+  run('pnpm', ['pack', '--pack-destination', tarballDir], nestjsPkgDir);
   const tarballs = readdirSync(tarballDir).map((f) => join(tarballDir, f));
 
   mkdirSync(consumerDir);
-  writeFileSync(join(consumerDir, "package.json"), JSON.stringify({ name: "smoke-consumer", private: true }));
-  writeFileSync(join(consumerDir, "scenario.cjs"), SCENARIO);
-  writeFileSync(join(consumerDir, "identity.cjs"), IDENTITY);
-  writeFileSync(join(consumerDir, "main.cjs"), CJS_ENTRY);
-  writeFileSync(join(consumerDir, "main.mjs"), ESM_ENTRY);
+  writeFileSync(
+    join(consumerDir, 'package.json'),
+    JSON.stringify({ name: 'smoke-consumer', private: true }),
+  );
+  writeFileSync(join(consumerDir, 'scenario.cjs'), SCENARIO);
+  writeFileSync(join(consumerDir, 'identity.cjs'), IDENTITY);
+  writeFileSync(join(consumerDir, 'main.cjs'), CJS_ENTRY);
+  writeFileSync(join(consumerDir, 'main.mjs'), ESM_ENTRY);
 
   run(
-    "npm",
+    'npm',
     [
-      "install",
-      "--no-audit",
-      "--no-fund",
-      "--no-package-lock",
+      'install',
+      '--no-audit',
+      '--no-fund',
+      '--no-package-lock',
       ...Object.entries(nestVersions).map(([name, version]) => `${name}@${version}`),
-      "reflect-metadata@^0.2.0",
-      "rxjs@^7.1.0",
+      'reflect-metadata@^0.2.0',
+      'rxjs@^7.1.0',
       ...tarballs,
     ],
     consumerDir,
@@ -260,21 +264,23 @@ try {
 
   const cases = [
     // Both loaders resolve the single ESM build; require() goes through require(esm).
-    { name: "CJS (require)", file: "main.cjs", expectedEntry: join("dist", "index.js") },
-    { name: "ESM (import)", file: "main.mjs", expectedEntry: join("dist", "index.js") },
+    { name: 'CJS (require)', file: 'main.cjs', expectedEntry: join('dist', 'index.js') },
+    { name: 'ESM (import)', file: 'main.mjs', expectedEntry: join('dist', 'index.js') },
   ];
   for (const c of cases) {
-    const output = run(process.execPath, [c.file], consumerDir).trim().split("\n").pop();
+    const output = run(process.execPath, [c.file], consumerDir).trim().split('\n').pop();
     const { entry, failures } = JSON.parse(output);
     const problems = [...failures];
-    if (!entry.endsWith(join("@duraflows", "nestjs", c.expectedEntry))) {
+    if (!entry.endsWith(join('@duraflows', 'nestjs', c.expectedEntry))) {
       problems.push(`resolved ${entry}, expected .../${c.expectedEntry}`);
     }
     if (problems.length > 0) {
       failed = true;
-      console.error(`✗ ${c.name}\n  - ${problems.join("\n  - ")}`);
+      console.error(`✗ ${c.name}\n  - ${problems.join('\n  - ')}`);
     } else {
-      console.log(`✓ ${c.name} → ${c.expectedEntry}; require() and import() share one module instance`);
+      console.log(
+        `✓ ${c.name} → ${c.expectedEntry}; require() and import() share one module instance`,
+      );
     }
   }
 } catch (error) {

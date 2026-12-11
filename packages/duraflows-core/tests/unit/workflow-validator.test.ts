@@ -1,15 +1,15 @@
-import { describe, it, expect } from "vitest";
-import { MAX_TIMEOUT_MS, WorkflowValidator } from "../../src/validation/workflow-validator.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
+import { describe, it, expect } from 'vitest';
+import { MAX_TIMEOUT_MS, WorkflowValidator } from '../../src/validation/workflow-validator.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
 
 function validDefinition(): WorkflowDefinition {
   return {
-    name: "order-workflow",
-    initialState: "pending",
+    name: 'order-workflow',
+    initialState: 'pending',
     states: {
       pending: {
         events: {
-          approve: { targetState: "approved" },
+          approve: { targetState: 'approved' },
         },
       },
       approved: {},
@@ -17,96 +17,111 @@ function validDefinition(): WorkflowDefinition {
   };
 }
 
-describe("WorkflowValidator", () => {
+describe('WorkflowValidator', () => {
   const validator = new WorkflowValidator();
 
-  it("validates transaction mode on event and entry command references without a command registry", () => {
+  it('validates transaction mode on event and entry command references without a command registry', () => {
     const def = validDefinition();
-    def.states.pending.events!.approve.commands = [{ name: "work", transactional: "yes" as unknown as boolean }];
-    def.states.approved.onEnter = { commands: [{ name: "work", transactional: 1 as unknown as boolean }] };
+    def.states.pending.events!.approve.commands = [
+      { name: 'work', transactional: 'yes' as unknown as boolean },
+    ];
+    def.states.approved.onEnter = {
+      commands: [{ name: 'work', transactional: 1 as unknown as boolean }],
+    };
     expect(validator.validate(def).errors.map((e) => e.path)).toEqual([
-      "states.pending.events.approve.commands[0].transactional",
-      "states.approved.onEnter.commands[0].transactional",
+      'states.pending.events.approve.commands[0].transactional',
+      'states.approved.onEnter.commands[0].transactional',
     ]);
     def.states.pending.events!.approve.commands[0].transactional = true;
     def.states.approved.onEnter.commands![0].transactional = false;
     expect(validator.validate(def).valid).toBe(true);
   });
 
-  it("returns valid:true for a valid definition with states and events", () => {
+  it('returns valid:true for a valid definition with states and events', () => {
     const result = validator.validate(validDefinition());
 
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
 
-  it("returns an error when name is empty", () => {
+  it('returns an error when name is empty', () => {
     const def = validDefinition();
-    def.name = "";
+    def.name = '';
 
     const result = validator.validate(def);
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
-      expect.objectContaining({ path: "name", message: expect.stringContaining("non-empty") }),
+      expect.objectContaining({ path: 'name', message: expect.stringContaining('non-empty') }),
     );
   });
 
-  it("returns an error when initial state does not exist in states", () => {
+  it('returns an error when initial state does not exist in states', () => {
     const def = validDefinition();
-    def.initialState = "nonexistent";
+    def.initialState = 'nonexistent';
 
     const result = validator.validate(def);
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "initialState",
-        message: expect.stringContaining("nonexistent"),
+        path: 'initialState',
+        message: expect.stringContaining('nonexistent'),
       }),
     );
   });
 
-  it("returns an error when the initial state is an inherited Object.prototype name", () => {
+  it('returns an error when the initial state is an inherited Object.prototype name', () => {
     const def = validDefinition();
-    def.initialState = "constructor";
+    def.initialState = 'constructor';
 
     const result = validator.validate(def);
 
     expect(result.valid).toBe(false);
-    expect(result.errors).toContainEqual(expect.objectContaining({ path: "initialState" }));
+    expect(result.errors).toContainEqual(expect.objectContaining({ path: 'initialState' }));
   });
 
   it.each([
-    ["event targetState", { events: { go: { targetState: "toString" } } }, "states.start.events.go.targetState"],
     [
-      "event errorState",
-      { events: { go: { targetState: "end", errorState: "valueOf", commands: [{ name: "c" }] } } },
-      "states.start.events.go.errorState",
+      'event targetState',
+      { events: { go: { targetState: 'toString' } } },
+      'states.start.events.go.targetState',
     ],
-    ["onEnter targetState", { onEnter: { targetState: "toString" } }, "states.start.onEnter.targetState"],
     [
-      "onEnter errorState",
-      { onEnter: { errorState: "hasOwnProperty", commands: [{ name: "c" }] } },
-      "states.start.onEnter.errorState",
+      'event errorState',
+      { events: { go: { targetState: 'end', errorState: 'valueOf', commands: [{ name: 'c' }] } } },
+      'states.start.events.go.errorState',
     ],
-  ])("returns an error when an %s names an inherited Object.prototype property", (_label, start, path) => {
+    [
+      'onEnter targetState',
+      { onEnter: { targetState: 'toString' } },
+      'states.start.onEnter.targetState',
+    ],
+    [
+      'onEnter errorState',
+      { onEnter: { errorState: 'hasOwnProperty', commands: [{ name: 'c' }] } },
+      'states.start.onEnter.errorState',
+    ],
+  ])(
+    'returns an error when an %s names an inherited Object.prototype property',
+    (_label, start, path) => {
+      const def: WorkflowDefinition = {
+        name: 'inherited-state-names',
+        initialState: 'start',
+        states: { start, end: {} } as WorkflowDefinition['states'],
+      };
+
+      const result = validator.validate(def);
+
+      expect(result.valid).toBe(false);
+      expect(result.errors).toContainEqual(expect.objectContaining({ path }));
+    },
+  );
+
+  it('returns an error when no states are defined', () => {
     const def: WorkflowDefinition = {
-      name: "inherited-state-names",
-      initialState: "start",
-      states: { start, end: {} } as WorkflowDefinition["states"],
-    };
-
-    const result = validator.validate(def);
-
-    expect(result.valid).toBe(false);
-    expect(result.errors).toContainEqual(expect.objectContaining({ path }));
-  });
-
-  it("returns an error when no states are defined", () => {
-    const def: WorkflowDefinition = {
-      name: "empty-workflow",
-      initialState: "start",
+      name: 'empty-workflow',
+      initialState: 'start',
       states: {},
     };
 
@@ -114,70 +129,70 @@ describe("WorkflowValidator", () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
-      expect.objectContaining({ path: "states", message: expect.stringContaining("at least one") }),
+      expect.objectContaining({ path: 'states', message: expect.stringContaining('at least one') }),
     );
   });
 
-  it("returns an error when targetState references a non-existent state", () => {
+  it('returns an error when targetState references a non-existent state', () => {
     const def = validDefinition();
-    def.states["pending"]!.events!["approve"]!.targetState = "ghost";
+    def.states['pending']!.events!['approve']!.targetState = 'ghost';
 
     const result = validator.validate(def);
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.pending.events.approve.targetState",
-        message: expect.stringContaining("ghost"),
+        path: 'states.pending.events.approve.targetState',
+        message: expect.stringContaining('ghost'),
       }),
     );
   });
 
-  it("returns an error when errorState references a non-existent state", () => {
+  it('returns an error when errorState references a non-existent state', () => {
     const def = validDefinition();
-    def.states["pending"]!.events!["approve"]!.errorState = "nowhere";
+    def.states['pending']!.events!['approve']!.errorState = 'nowhere';
 
     const result = validator.validate(def);
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.pending.events.approve.errorState",
-        message: expect.stringContaining("nowhere"),
+        path: 'states.pending.events.approve.errorState',
+        message: expect.stringContaining('nowhere'),
       }),
     );
   });
 
-  it("accepts an event with only commands (no state change on success)", () => {
+  it('accepts an event with only commands (no state change on success)', () => {
     const definition: WorkflowDefinition = {
-      name: "command-only-event",
-      initialState: "ready",
+      name: 'command-only-event',
+      initialState: 'ready',
       states: {
         ready: {
           events: {
             ping: {
-              commands: [{ name: "emitPing" }],
+              commands: [{ name: 'emitPing' }],
             },
           },
         },
       },
     };
 
-    const result = validator.validate(definition, { knownCommandNames: new Set(["emitPing"]) });
+    const result = validator.validate(definition, { knownCommandNames: new Set(['emitPing']) });
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
   });
 
-  it("accepts an event with only errorState (failure-only transition)", () => {
+  it('accepts an event with only errorState (failure-only transition)', () => {
     const definition: WorkflowDefinition = {
-      name: "error-only-event",
-      initialState: "ready",
+      name: 'error-only-event',
+      initialState: 'ready',
       states: {
         ready: {
           events: {
             process: {
-              errorState: "failed",
-              commands: [{ name: "risky" }],
+              errorState: 'failed',
+              commands: [{ name: 'risky' }],
             },
           },
         },
@@ -185,15 +200,15 @@ describe("WorkflowValidator", () => {
       },
     };
 
-    const result = validator.validate(definition, { knownCommandNames: new Set(["risky"]) });
+    const result = validator.validate(definition, { knownCommandNames: new Set(['risky']) });
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
   });
 
-  it("rejects a completely empty event (no targetState, no errorState, no commands)", () => {
+  it('rejects a completely empty event (no targetState, no errorState, no commands)', () => {
     const definition: WorkflowDefinition = {
-      name: "empty-event",
-      initialState: "ready",
+      name: 'empty-event',
+      initialState: 'ready',
       states: {
         ready: {
           events: {
@@ -205,18 +220,20 @@ describe("WorkflowValidator", () => {
 
     const result = validator.validate(definition);
     expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => e.message.includes("targetState, errorState, or commands"))).toBe(true);
+    expect(
+      result.errors.some((e) => e.message.includes('targetState, errorState, or commands')),
+    ).toBe(true);
   });
 
-  it("returns an error when a state has multiple events with timeouts", () => {
+  it('returns an error when a state has multiple events with timeouts', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
-            timeout1: { targetState: "expired", timeout: { afterMinutes: 30 } },
-            timeout2: { targetState: "expired", timeout: { afterHours: 1 } },
+            timeout1: { targetState: 'expired', timeout: { afterMinutes: 30 } },
+            timeout2: { targetState: 'expired', timeout: { afterHours: 1 } },
           },
         },
         expired: {},
@@ -228,20 +245,20 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.pending",
-        message: expect.stringContaining("one event per state"),
+        path: 'states.pending',
+        message: expect.stringContaining('one event per state'),
       }),
     );
   });
 
-  it("returns an error when a timeout has non-positive values", () => {
+  it('returns an error when a timeout has non-positive values', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
-            expire: { targetState: "expired", timeout: { afterMinutes: 0 } },
+            expire: { targetState: 'expired', timeout: { afterMinutes: 0 } },
           },
         },
         expired: {},
@@ -253,20 +270,20 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.pending.events.expire.timeout.afterMinutes",
-        message: expect.stringContaining("positive"),
+        path: 'states.pending.events.expire.timeout.afterMinutes',
+        message: expect.stringContaining('positive'),
       }),
     );
   });
 
-  it("returns an error when a timeout has no duration fields", () => {
+  it('returns an error when a timeout has no duration fields', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
-            expire: { targetState: "expired", timeout: {} },
+            expire: { targetState: 'expired', timeout: {} },
           },
         },
         expired: {},
@@ -278,22 +295,22 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.pending.events.expire.timeout",
-        message: expect.stringContaining("at least one duration"),
+        path: 'states.pending.events.expire.timeout',
+        message: expect.stringContaining('at least one duration'),
       }),
     );
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
-    "rejects non-finite timeout value %s",
+    'rejects non-finite timeout value %s',
     (value) => {
       const definition: WorkflowDefinition = {
-        name: "timeout-validation-wf",
-        initialState: "waiting",
+        name: 'timeout-validation-wf',
+        initialState: 'waiting',
         states: {
           waiting: {
             events: {
-              expire: { targetState: "expired", timeout: { afterMinutes: value } },
+              expire: { targetState: 'expired', timeout: { afterMinutes: value } },
             },
           },
           expired: {},
@@ -305,167 +322,197 @@ describe("WorkflowValidator", () => {
       expect(result.valid).toBe(false);
       expect(result.errors).toContainEqual(
         expect.objectContaining({
-          path: expect.stringContaining("afterMinutes"),
-          message: expect.stringContaining("positive finite number"),
+          path: expect.stringContaining('afterMinutes'),
+          message: expect.stringContaining('positive finite number'),
         }),
       );
     },
   );
 
-  describe("timeout duration limit", () => {
+  describe('timeout duration limit', () => {
     function withTimeout(timeout: Record<string, number>): WorkflowDefinition {
       return {
-        name: "timeout-limit-wf",
-        initialState: "waiting",
-        states: { waiting: { events: { expire: { targetState: "expired", timeout } } }, expired: {} },
+        name: 'timeout-limit-wf',
+        initialState: 'waiting',
+        states: {
+          waiting: { events: { expire: { targetState: 'expired', timeout } } },
+          expired: {},
+        },
       };
     }
 
     it.each([
-      ["afterDays: 1e11", { afterDays: 1e11 }],
-      ["afterMinutes above the limit", { afterMinutes: 1e15 / 60_000 + 1 }],
-      ["fields that only exceed the limit together", { afterDays: 1e15 / 86_400_000, afterMinutes: 1 }],
-    ])("rejects a total duration above MAX_TIMEOUT_MS: %s", (_label, timeout) => {
+      ['afterDays: 1e11', { afterDays: 1e11 }],
+      ['afterMinutes above the limit', { afterMinutes: 1e15 / 60_000 + 1 }],
+      [
+        'fields that only exceed the limit together',
+        { afterDays: 1e15 / 86_400_000, afterMinutes: 1 },
+      ],
+    ])('rejects a total duration above MAX_TIMEOUT_MS: %s', (_label, timeout) => {
       const result = validator.validate(withTimeout(timeout));
 
       expect(result.valid).toBe(false);
       expect(result.errors).toContainEqual({
-        path: "states.waiting.events.expire.timeout",
+        path: 'states.waiting.events.expire.timeout',
         message: `Timeout duration must not exceed ${MAX_TIMEOUT_MS} ms (about 31,700 years)`,
       });
     });
 
-    it("accepts a total duration exactly at the limit, and fractional values", () => {
+    it('accepts a total duration exactly at the limit, and fractional values', () => {
       expect(validator.validate(withTimeout({ afterDays: 1e15 / 86_400_000 })).valid).toBe(true);
-      expect(validator.validate(withTimeout({ afterHours: 0.5, afterDays: 1.25 })).valid).toBe(true);
+      expect(validator.validate(withTimeout({ afterHours: 0.5, afterDays: 1.25 })).valid).toBe(
+        true,
+      );
     });
 
-    it("exports the limit as 1e15 ms", () => {
+    it('exports the limit as 1e15 ms', () => {
       expect(MAX_TIMEOUT_MS).toBe(1e15);
     });
   });
 
-  describe("malformed definitions", () => {
+  describe('malformed definitions', () => {
     function malformed(overrides: Record<string, unknown>): WorkflowDefinition {
-      return { name: "malformed-wf", initialState: "a", ...overrides } as unknown as WorkflowDefinition;
+      return {
+        name: 'malformed-wf',
+        initialState: 'a',
+        ...overrides,
+      } as unknown as WorkflowDefinition;
     }
 
     it.each([
-      ["a non-object definition", null, "", "Workflow definition must be an object"],
-      ["missing states", malformed({}), "states", "states must be an object"],
-      ["null states", malformed({ states: null }), "states", "states must be an object"],
-      ["array states", malformed({ states: [{}] }), "states", "states must be an object"],
-      ["a string states", malformed({ states: "a" }), "states", "states must be an object"],
-      ["a null state", malformed({ states: { a: null } }), "states.a", "State definition must be an object"],
-      ["a number state", malformed({ states: { a: 5 } }), "states.a", "State definition must be an object"],
+      ['a non-object definition', null, '', 'Workflow definition must be an object'],
+      ['missing states', malformed({}), 'states', 'states must be an object'],
+      ['null states', malformed({ states: null }), 'states', 'states must be an object'],
+      ['array states', malformed({ states: [{}] }), 'states', 'states must be an object'],
+      ['a string states', malformed({ states: 'a' }), 'states', 'states must be an object'],
       [
-        "a non-object events map",
+        'a null state',
+        malformed({ states: { a: null } }),
+        'states.a',
+        'State definition must be an object',
+      ],
+      [
+        'a number state',
+        malformed({ states: { a: 5 } }),
+        'states.a',
+        'State definition must be an object',
+      ],
+      [
+        'a non-object events map',
         malformed({ states: { a: { events: 5 } } }),
-        "states.a.events",
-        "events must be an object",
+        'states.a.events',
+        'events must be an object',
       ],
       [
-        "a null event",
+        'a null event',
         malformed({ states: { a: { events: { go: null } } } }),
-        "states.a.events.go",
-        "Event definition must be an object",
+        'states.a.events.go',
+        'Event definition must be an object',
       ],
       [
-        "a string event",
-        malformed({ states: { a: { events: { go: "b" } } } }),
-        "states.a.events.go",
-        "Event definition must be an object",
+        'a string event',
+        malformed({ states: { a: { events: { go: 'b' } } } }),
+        'states.a.events.go',
+        'Event definition must be an object',
       ],
       [
-        "a non-object onEnter",
-        malformed({ states: { a: { onEnter: "b" } } }),
-        "states.a.onEnter",
-        "onEnter must be an object",
+        'a non-object onEnter',
+        malformed({ states: { a: { onEnter: 'b' } } }),
+        'states.a.onEnter',
+        'onEnter must be an object',
       ],
       [
-        "a non-array event commands list",
-        malformed({ states: { a: { events: { go: { commands: { name: "c" } } } } } }),
-        "states.a.events.go.commands",
-        "commands must be an array",
+        'a non-array event commands list',
+        malformed({ states: { a: { events: { go: { commands: { name: 'c' } } } } } }),
+        'states.a.events.go.commands',
+        'commands must be an array',
       ],
       [
-        "a null event command reference",
+        'a null event command reference',
         malformed({ states: { a: { events: { go: { commands: [null] } } } } }),
-        "states.a.events.go.commands[0]",
-        "Command reference must be an object",
+        'states.a.events.go.commands[0]',
+        'Command reference must be an object',
       ],
       [
-        "a null onEnter command reference",
+        'a null onEnter command reference',
         malformed({ states: { a: { onEnter: { commands: [null] } } } }),
-        "states.a.onEnter.commands[0]",
-        "Command reference must be an object",
+        'states.a.onEnter.commands[0]',
+        'Command reference must be an object',
       ],
       [
-        "a non-object timeout",
-        malformed({ states: { a: { events: { go: { targetState: "a", timeout: 5 } } } } }),
-        "states.a.events.go.timeout",
-        "Timeout must be an object",
+        'a non-object timeout',
+        malformed({ states: { a: { events: { go: { targetState: 'a', timeout: 5 } } } } }),
+        'states.a.events.go.timeout',
+        'Timeout must be an object',
       ],
       [
-        "a numeric name",
+        'a numeric name',
         malformed({ name: 42, states: { a: {} } }),
-        "name",
-        "Workflow name must be a non-empty string",
+        'name',
+        'Workflow name must be a non-empty string',
       ],
       [
-        "a missing name",
+        'a missing name',
         malformed({ name: undefined, states: { a: {} } }),
-        "name",
-        "Workflow name must be a non-empty string",
+        'name',
+        'Workflow name must be a non-empty string',
       ],
-    ])("reports %s as a validation error instead of throwing", (_label, definition, path, message) => {
-      const result = validator.validate(definition as WorkflowDefinition);
+    ])(
+      'reports %s as a validation error instead of throwing',
+      (_label, definition, path, message) => {
+        const result = validator.validate(definition as WorkflowDefinition);
 
-      expect(result.valid).toBe(false);
-      expect(result.errors).toContainEqual({ path, message });
-    });
+        expect(result.valid).toBe(false);
+        expect(result.errors).toContainEqual({ path, message });
+      },
+    );
 
-    it("validates the remaining states and reachability around a malformed state", () => {
+    it('validates the remaining states and reachability around a malformed state', () => {
       const result = validator.validate(
         malformed({
           states: {
-            a: { events: { go: { targetState: "b" }, bad: null } },
+            a: { events: { go: { targetState: 'b' }, bad: null } },
             b: null,
-            c: { onEnter: { targetState: "a" } },
+            c: { onEnter: { targetState: 'a' } },
           },
         }),
       );
 
       expect(result.errors).toEqual([
-        { path: "states.a.events.bad", message: "Event definition must be an object" },
-        { path: "states.b", message: "State definition must be an object" },
+        { path: 'states.a.events.bad', message: 'Event definition must be an object' },
+        { path: 'states.b', message: 'State definition must be an object' },
       ]);
       expect(result.warnings).toEqual([
-        { path: "states.c", message: 'State "c" is unreachable from initial state "a"' },
+        { path: 'states.c', message: 'State "c" is unreachable from initial state "a"' },
       ]);
     });
 
-    it("tolerates malformed onEnter and events while checking onEnter cycles", () => {
+    it('tolerates malformed onEnter and events while checking onEnter cycles', () => {
       const result = validator.validate(
         malformed({
-          states: { a: { onEnter: { targetState: "b" } }, b: { onEnter: null, events: { x: null } } },
+          states: {
+            a: { onEnter: { targetState: 'b' } },
+            b: { onEnter: null, events: { x: null } },
+          },
         }),
       );
 
-      expect(result.errors).toEqual([{ path: "states.b.events.x", message: "Event definition must be an object" }]);
+      expect(result.errors).toEqual([
+        { path: 'states.b.events.x', message: 'Event definition must be an object' },
+      ]);
     });
   });
 
-  it("returns an error when a command name is not in knownCommandNames", () => {
+  it('returns an error when a command name is not in knownCommandNames', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
             approve: {
-              targetState: "approved",
-              commands: [{ name: "SendEmail" }, { name: "UnknownCmd" }],
+              targetState: 'approved',
+              commands: [{ name: 'SendEmail' }, { name: 'UnknownCmd' }],
             },
           },
         },
@@ -474,29 +521,29 @@ describe("WorkflowValidator", () => {
     };
 
     const result = validator.validate(def, {
-      knownCommandNames: new Set(["SendEmail"]),
+      knownCommandNames: new Set(['SendEmail']),
     });
 
     expect(result.valid).toBe(false);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toEqual(
       expect.objectContaining({
-        path: "states.pending.events.approve.commands[1]",
-        message: expect.stringContaining("UnknownCmd"),
+        path: 'states.pending.events.approve.commands[1]',
+        message: expect.stringContaining('UnknownCmd'),
       }),
     );
   });
 
-  it("passes validation when all command names are in knownCommandNames", () => {
+  it('passes validation when all command names are in knownCommandNames', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
             approve: {
-              targetState: "approved",
-              commands: [{ name: "SendEmail" }, { name: "NotifySlack" }],
+              targetState: 'approved',
+              commands: [{ name: 'SendEmail' }, { name: 'NotifySlack' }],
             },
           },
         },
@@ -505,23 +552,23 @@ describe("WorkflowValidator", () => {
     };
 
     const result = validator.validate(def, {
-      knownCommandNames: new Set(["SendEmail", "NotifySlack"]),
+      knownCommandNames: new Set(['SendEmail', 'NotifySlack']),
     });
 
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
 
-  it("does not validate command names when knownCommandNames is not provided", () => {
+  it('does not validate command names when knownCommandNames is not provided', () => {
     const def: WorkflowDefinition = {
-      name: "order-workflow",
-      initialState: "pending",
+      name: 'order-workflow',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
             approve: {
-              targetState: "approved",
-              commands: [{ name: "AnythingGoes" }],
+              targetState: 'approved',
+              commands: [{ name: 'AnythingGoes' }],
             },
           },
         },
@@ -537,33 +584,33 @@ describe("WorkflowValidator", () => {
 
   // --- onEnter validation ---
 
-  it("passes validation for a valid onEnter with targetState", () => {
+  it('passes validation for a valid onEnter with targetState', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "b", commands: [{ name: "cmd1" }] },
+          onEnter: { targetState: 'b', commands: [{ name: 'cmd1' }] },
         },
         b: {},
       },
     };
 
     const result = validator.validate(def, {
-      knownCommandNames: new Set(["cmd1"]),
+      knownCommandNames: new Set(['cmd1']),
     });
 
     expect(result.valid).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
 
-  it("returns an error when onEnter.targetState references a non-existent state", () => {
+  it('returns an error when onEnter.targetState references a non-existent state', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "ghost" },
+          onEnter: { targetState: 'ghost' },
         },
       },
     };
@@ -573,19 +620,19 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.a.onEnter.targetState",
-        message: expect.stringContaining("ghost"),
+        path: 'states.a.onEnter.targetState',
+        message: expect.stringContaining('ghost'),
       }),
     );
   });
 
-  it("returns an error when onEnter.errorState references a non-existent state", () => {
+  it('returns an error when onEnter.errorState references a non-existent state', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "b", errorState: "nowhere" },
+          onEnter: { targetState: 'b', errorState: 'nowhere' },
         },
         b: {},
       },
@@ -596,45 +643,45 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states.a.onEnter.errorState",
-        message: expect.stringContaining("nowhere"),
+        path: 'states.a.onEnter.errorState',
+        message: expect.stringContaining('nowhere'),
       }),
     );
   });
 
-  it("returns an error when onEnter command name is not in knownCommandNames", () => {
+  it('returns an error when onEnter command name is not in knownCommandNames', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { commands: [{ name: "known" }, { name: "unknown" }] },
+          onEnter: { commands: [{ name: 'known' }, { name: 'unknown' }] },
         },
         b: {},
       },
     };
 
     const result = validator.validate(def, {
-      knownCommandNames: new Set(["known"]),
+      knownCommandNames: new Set(['known']),
     });
 
     expect(result.valid).toBe(false);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]).toEqual(
       expect.objectContaining({
-        path: "states.a.onEnter.commands[1]",
-        message: expect.stringContaining("unknown"),
+        path: 'states.a.onEnter.commands[1]',
+        message: expect.stringContaining('unknown'),
       }),
     );
   });
 
-  it("detects a direct onEnter cycle (A -> A)", () => {
+  it('detects a direct onEnter cycle (A -> A)', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "a" },
+          onEnter: { targetState: 'a' },
         },
       },
     };
@@ -644,22 +691,22 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states",
-        message: expect.stringContaining("Cycle"),
+        path: 'states',
+        message: expect.stringContaining('Cycle'),
       }),
     );
   });
 
-  it("detects an indirect onEnter cycle (A -> B -> A)", () => {
+  it('detects an indirect onEnter cycle (A -> B -> A)', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "b" },
+          onEnter: { targetState: 'b' },
         },
         b: {
-          onEnter: { targetState: "a" },
+          onEnter: { targetState: 'a' },
         },
       },
     };
@@ -669,23 +716,23 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states",
-        message: expect.stringContaining("Cycle"),
+        path: 'states',
+        message: expect.stringContaining('Cycle'),
       }),
     );
   });
 
-  it("detects a cycle through errorState", () => {
+  it('detects a cycle through errorState', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "b", errorState: "c" },
+          onEnter: { targetState: 'b', errorState: 'c' },
         },
         b: {},
         c: {
-          onEnter: { targetState: "a" },
+          onEnter: { targetState: 'a' },
         },
       },
     };
@@ -695,22 +742,22 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual(
       expect.objectContaining({
-        path: "states",
-        message: expect.stringContaining("Cycle"),
+        path: 'states',
+        message: expect.stringContaining('Cycle'),
       }),
     );
   });
 
-  it("passes validation for an acyclic onEnter chain", () => {
+  it('passes validation for an acyclic onEnter chain', () => {
     const def: WorkflowDefinition = {
-      name: "wf",
-      initialState: "a",
+      name: 'wf',
+      initialState: 'a',
       states: {
         a: {
-          onEnter: { targetState: "b" },
+          onEnter: { targetState: 'b' },
         },
         b: {
-          onEnter: { targetState: "c" },
+          onEnter: { targetState: 'c' },
         },
         c: {},
       },
@@ -722,17 +769,17 @@ describe("WorkflowValidator", () => {
     expect(result.errors).toHaveLength(0);
   });
 
-  it("flags an event whose guard ref is not in knownGuardNames", () => {
+  it('flags an event whose guard ref is not in knownGuardNames', () => {
     const validator = new WorkflowValidator();
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "missingGuard" },
-              targetState: "submitted",
+              guard: { name: 'missingGuard' },
+              targetState: 'submitted',
             },
           },
         },
@@ -748,23 +795,23 @@ describe("WorkflowValidator", () => {
     expect(result.valid).toBe(false);
     expect(result.errors).toEqual([
       {
-        path: "states.draft.events.submit.guard",
+        path: 'states.draft.events.submit.guard',
         message: 'Guard "missingGuard" is not registered',
       },
     ]);
   });
 
-  it("accepts a guard ref that resolves in knownGuardNames", () => {
+  it('accepts a guard ref that resolves in knownGuardNames', () => {
     const validator = new WorkflowValidator();
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
             },
           },
         },
@@ -774,25 +821,25 @@ describe("WorkflowValidator", () => {
 
     const result = validator.validate(definition, {
       knownCommandNames: new Set(),
-      knownGuardNames: new Set(["isVerified"]),
+      knownGuardNames: new Set(['isVerified']),
     });
 
     expect(result.valid).toBe(true);
     expect(result.errors).toEqual([]);
   });
 
-  it("does not validate guard refs when knownGuardNames is not provided", () => {
+  it('does not validate guard refs when knownGuardNames is not provided', () => {
     // Mirrors how command-ref validation works: only enforced when the option is supplied.
     const validator = new WorkflowValidator();
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "anyGuard" },
-              targetState: "submitted",
+              guard: { name: 'anyGuard' },
+              targetState: 'submitted',
             },
           },
         },
@@ -808,13 +855,13 @@ describe("WorkflowValidator", () => {
 
   // --- unreachable state detection ---
 
-  describe("unreachable state detection", () => {
-    it("warns about states unreachable from the initial state", () => {
+  describe('unreachable state detection', () => {
+    it('warns about states unreachable from the initial state', () => {
       const result = new WorkflowValidator().validate({
-        name: "wf",
-        initialState: "a",
+        name: 'wf',
+        initialState: 'a',
         states: {
-          a: { events: { go: { targetState: "b" } } },
+          a: { events: { go: { targetState: 'b' } } },
           b: {},
           orphan: {},
         },
@@ -822,18 +869,18 @@ describe("WorkflowValidator", () => {
       expect(result.valid).toBe(true); // warnings do not fail validation
       expect(result.warnings).toEqual([
         {
-          path: "states.orphan",
+          path: 'states.orphan',
           message: 'State "orphan" is unreachable from initial state "a"',
         },
       ]);
     });
 
-    it("treats onEnter targets and errorStates as reachable", () => {
+    it('treats onEnter targets and errorStates as reachable', () => {
       const result = new WorkflowValidator().validate({
-        name: "wf",
-        initialState: "a",
+        name: 'wf',
+        initialState: 'a',
         states: {
-          a: { onEnter: { commands: [{ name: "x" }], targetState: "b", errorState: "c" } },
+          a: { onEnter: { commands: [{ name: 'x' }], targetState: 'b', errorState: 'c' } },
           b: {},
           c: {},
         },
@@ -844,22 +891,22 @@ describe("WorkflowValidator", () => {
 
   it('rejects event names starting with "$" as reserved', () => {
     const result = new WorkflowValidator().validate({
-      name: "wf",
-      initialState: "a",
-      states: { a: { events: { $migrated: { targetState: "b" } } }, b: {} },
+      name: 'wf',
+      initialState: 'a',
+      states: { a: { events: { $migrated: { targetState: 'b' } } }, b: {} },
     });
     expect(result.valid).toBe(false);
     expect(result.errors).toContainEqual({
-      path: "states.a.events.$migrated",
+      path: 'states.a.events.$migrated',
       message: 'Event names starting with "$" are reserved',
     });
   });
 
   it('accepts a "$" that is not the first character of an event name', () => {
     const result = new WorkflowValidator().validate({
-      name: "wf",
-      initialState: "a",
-      states: { a: { events: { pay$: { targetState: "b" } } }, b: {} },
+      name: 'wf',
+      initialState: 'a',
+      states: { a: { events: { pay$: { targetState: 'b' } } }, b: {} },
     });
     expect(result.valid).toBe(true);
   });

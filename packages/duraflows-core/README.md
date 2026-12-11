@@ -31,26 +31,26 @@ pnpm add @duraflows/core
 ### Define a Workflow
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/core";
+import type { WorkflowDefinition } from '@duraflows/core';
 
 const orderWorkflow: WorkflowDefinition = {
-  name: "order",
-  initialState: "new",
+  name: 'order',
+  initialState: 'new',
   states: {
     new: {
-      context: { paymentStatus: "pending" },
+      context: { paymentStatus: 'pending' },
       events: {
-        PaymentReceived: { targetState: "paid" },
-        Cancel: { targetState: "cancelled" },
+        PaymentReceived: { targetState: 'paid' },
+        Cancel: { targetState: 'cancelled' },
       },
     },
     paid: {
-      context: { paymentStatus: "paid" },
+      context: { paymentStatus: 'paid' },
       events: {
         Ship: {
-          targetState: "shipped",
-          errorState: "ship_failed",
-          commands: [{ name: "sendToWarehouse" }],
+          targetState: 'shipped',
+          errorState: 'ship_failed',
+          commands: [{ name: 'sendToWarehouse' }],
         },
       },
     },
@@ -64,19 +64,19 @@ const orderWorkflow: WorkflowDefinition = {
 ### Implement Command Handlers
 
 ```ts
-import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from '@duraflows/core';
 
 class SendToWarehouseCommand implements WorkflowCommand {
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
     const orderId = ctx.metadata.orderId as string;
     try {
       await warehouseApi.createShipment(orderId);
-      return { ok: true, code: "SHIPPED" };
+      return { ok: true, code: 'SHIPPED' };
     } catch (err) {
       // CommandResult is stored in history and can be served over REST: keep the
       // raw error in server logs and return a fixed code and a safe message.
-      console.error("sendToWarehouse failed", { orderId, err });
-      return { ok: false, code: "WH_ERROR", message: "Warehouse shipment failed" };
+      console.error('sendToWarehouse failed', { orderId, err });
+      return { ok: false, code: 'WH_ERROR', message: 'Warehouse shipment failed' };
     }
   }
 }
@@ -91,7 +91,7 @@ import {
   InMemoryCommandRegistry,
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
 // Without a validator and compiler, register() accepts an invalid definition
 // and the error only surfaces later, at createInstance.
@@ -102,7 +102,7 @@ const definitionRegistry = new InMemoryDefinitionRegistry({
 definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
-commandRegistry.register("sendToWarehouse", new SendToWarehouseCommand());
+commandRegistry.register('sendToWarehouse', new SendToWarehouseCommand());
 
 const runtime = new WorkflowRuntime({
   definitionRegistry,
@@ -114,13 +114,13 @@ const runtime = new WorkflowRuntime({
 });
 await runtime.initialize(); // surfaces definition/version errors at boot
 
-const instance = await runtime.createInstance({ workflowName: "order" });
+const instance = await runtime.createInstance({ workflowName: 'order' });
 
 // Get a handle — binds the UUID, no DB call
 const handle = runtime.getHandle(instance.uuid);
 
 // All operations go through the handle
-const result = await handle.triggerEvent("PaymentReceived", { subject: orderEntity });
+const result = await handle.triggerEvent('PaymentReceived', { subject: orderEntity });
 const events = await handle.getAvailableEvents();
 const current = await handle.getInstance();
 const history = await handle.getHistory();

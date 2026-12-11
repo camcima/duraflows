@@ -1,15 +1,15 @@
-import type { CommandResult, WorkflowCommand, WorkflowExecutionContext } from "../types/runtime.js";
-import type { WorkflowCommandRef } from "../types/definition.js";
-import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
-import { deepFreeze } from "../util/deep-freeze.js";
-import { describeThrown } from "../errors/index.js";
-import { sanitizeDiagnostic } from "../runtime/sanitize-diagnostic.js";
+import type { CommandResult, WorkflowCommand, WorkflowExecutionContext } from '../types/runtime.js';
+import type { WorkflowCommandRef } from '../types/definition.js';
+import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
+import { deepFreeze } from '../util/deep-freeze.js';
+import { describeThrown } from '../errors/index.js';
+import { sanitizeDiagnostic } from '../runtime/sanitize-diagnostic.js';
 
 /** A sanitized string property of a thrown value, or undefined when it is absent, not a string, or its getter throws. */
 function readDiagnostic(read: () => unknown): string | undefined {
   try {
     const value = read();
-    return typeof value === "string" ? sanitizeDiagnostic(value) : undefined;
+    return typeof value === 'string' ? sanitizeDiagnostic(value) : undefined;
   } catch {
     return undefined;
   }
@@ -20,25 +20,28 @@ function readDiagnostic(read: () => unknown): string | undefined {
  * string is bounded and safe for PostgreSQL text/JSONB, and no getter on a
  * hostile thrown value can escape, so the conversion never aborts the transition.
  */
-function toSerializableError(value: unknown, message: string): { name: string; message: string; stack?: string } {
+function toSerializableError(
+  value: unknown,
+  message: string,
+): { name: string; message: string; stack?: string } {
   let isError = false;
   try {
     isError = value instanceof Error;
   } catch {
     // A revoked Proxy throws on prototype lookup; treat it as a non-Error value.
   }
-  if (!isError) return { name: "UnknownError", message };
+  if (!isError) return { name: 'UnknownError', message };
   const error = value as Error;
   const stack = readDiagnostic(() => error.stack);
   return {
-    name: readDiagnostic(() => error.name) ?? "Error",
+    name: readDiagnostic(() => error.name) ?? 'Error',
     message,
     ...(stack === undefined ? {} : { stack }),
   };
 }
 
 export interface CommandExecutionResult {
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
 }
 
@@ -51,7 +54,7 @@ export class CommandExecutor {
     context: WorkflowExecutionContext,
   ): Promise<CommandExecutionResult> {
     if (commands.length === 0) {
-      return { outcome: "success", commandResults: [] };
+      return { outcome: 'success', commandResults: [] };
     }
 
     const commandResults: CommandResult[] = [];
@@ -71,7 +74,7 @@ export class CommandExecutor {
           const message = sanitizeDiagnostic(describeThrown(error));
           result = {
             ok: false,
-            code: "BEST_EFFORT_THROWN",
+            code: 'BEST_EFFORT_THROWN',
             message,
             error: toSerializableError(error, message),
           };
@@ -83,10 +86,10 @@ export class CommandExecutor {
       commandResults.push(result);
 
       if (!result.ok && !command.bestEffort) {
-        return { outcome: "failure", commandResults };
+        return { outcome: 'failure', commandResults };
       }
     }
 
-    return { outcome: "success", commandResults };
+    return { outcome: 'success', commandResults };
   }
 }

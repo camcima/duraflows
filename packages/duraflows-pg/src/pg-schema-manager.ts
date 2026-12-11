@@ -1,4 +1,4 @@
-export type UuidStrategy = "uuidv7" | "gen_random_uuid";
+export type UuidStrategy = 'uuidv7' | 'gen_random_uuid';
 
 export interface MigrationSqlOptions {
   /** Include the optional durable-execution table. Default false. */
@@ -20,7 +20,7 @@ export function generateIdempotencyMigrationSql(): { up: string; down: string } 
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (workflow_instance_uuid, idempotency_key)
 );`,
-    down: "DROP TABLE IF EXISTS workflow_event_idempotency;",
+    down: 'DROP TABLE IF EXISTS workflow_event_idempotency;',
   };
 }
 
@@ -46,7 +46,7 @@ export function generateIdempotencyMigrationSql(): { up: string; down: string } 
  * Copy the output into a dbmate migration file (or any other migration tool).
  */
 export function generateMigrationSql(options?: MigrationSqlOptions): { up: string; down: string } {
-  const uuidDefault = options?.uuidStrategy === "uuidv7" ? "uuidv7()" : "gen_random_uuid()";
+  const uuidDefault = options?.uuidStrategy === 'uuidv7' ? 'uuidv7()' : 'gen_random_uuid()';
 
   let up = `-- UUIDs for workflow_instances are generated application-side (randomUUID).
 -- UUIDs for workflow_history are generated database-side (${uuidDefault}).
@@ -119,7 +119,7 @@ CREATE TABLE workflow_definitions (
 
   if (options?.includeDurableExecution) up += `\n\n${generateDurableExecutionMigrationSql().up}`;
 
-  const down = `${options?.includeDurableExecution ? `${generateDurableExecutionMigrationSql().down}\n` : ""}${options?.includeIdempotency ? `${generateIdempotencyMigrationSql().down}\n` : ""}DROP TABLE IF EXISTS workflow_definitions;
+  const down = `${options?.includeDurableExecution ? `${generateDurableExecutionMigrationSql().down}\n` : ''}${options?.includeIdempotency ? `${generateIdempotencyMigrationSql().down}\n` : ''}DROP TABLE IF EXISTS workflow_definitions;
 DROP TABLE IF EXISTS workflow_history;
 DROP TABLE IF EXISTS workflow_instances;`;
 
@@ -144,6 +144,6 @@ CREATE UNIQUE INDEX workflow_executions_active_idx ON workflow_executions (workf
   WHERE status IN ('pending','running','parked');
 CREATE INDEX workflow_executions_due_idx ON workflow_executions (available_at, uuid)
   WHERE status IN ('pending','running');`,
-    down: "DROP TABLE IF EXISTS workflow_executions;",
+    down: 'DROP TABLE IF EXISTS workflow_executions;',
   };
 }

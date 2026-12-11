@@ -1,6 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
-import { PgTransactionContext } from "../../src/pg-transaction-context.js";
-import type { Pool, PoolClient } from "pg";
+import { describe, it, expect, vi } from 'vitest';
+import { PgTransactionContext } from '../../src/pg-transaction-context.js';
+import type { Pool, PoolClient } from 'pg';
 
 function mockPoolClient(): PoolClient {
   return {
@@ -9,13 +9,13 @@ function mockPoolClient(): PoolClient {
   } as unknown as PoolClient;
 }
 
-describe("PgTransactionContext", () => {
-  it("getClient() returns undefined outside run()", () => {
+describe('PgTransactionContext', () => {
+  it('getClient() returns undefined outside run()', () => {
     const pool = {} as Pool;
     expect(PgTransactionContext.getClient(pool)).toBeUndefined();
   });
 
-  it("getClient() returns the client inside run()", () => {
+  it('getClient() returns the client inside run()', () => {
     const pool = {} as Pool;
     const client = mockPoolClient();
     PgTransactionContext.run(pool, client, () => {
@@ -23,21 +23,21 @@ describe("PgTransactionContext", () => {
     });
   });
 
-  it("returns the callback result from run()", () => {
+  it('returns the callback result from run()', () => {
     const pool = {} as Pool;
     const client = mockPoolClient();
     const result = PgTransactionContext.run(pool, client, () => 42);
     expect(result).toBe(42);
   });
 
-  it("getClient() returns undefined after run() completes", () => {
+  it('getClient() returns undefined after run() completes', () => {
     const pool = {} as Pool;
     const client = mockPoolClient();
     PgTransactionContext.run(pool, client, () => {});
     expect(PgTransactionContext.getClient(pool)).toBeUndefined();
   });
 
-  it("scopes context per pool", () => {
+  it('scopes context per pool', () => {
     const poolA = {} as Pool;
     const poolB = {} as Pool;
     const client = {} as PoolClient;

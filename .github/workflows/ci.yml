@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    - cron: "0 6 * * 1" # Weekly, Monday 06:00 UTC
+    - cron: '0 6 * * 1' # Weekly, Monday 06:00 UTC
   workflow_dispatch:
 
 # Cancel superseded runs on pull requests only; runs on main and scheduled
@@ -197,7 +197,7 @@ jobs:
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
-          category: "/language:javascript-typescript"
+          category: '/language:javascript-typescript'
 
   # Repo-specific jobs go here (compat matrices, integration jobs with
   # services, ...). Every job you add MUST also be added to `ci-ok.needs`
@@ -247,7 +247,7 @@ jobs:
           # Turns a missing DATABASE_URL into a hard failure instead of a silent
           # skip, so a broken service container cannot leave this job green with
           # zero real-SQL coverage.
-          REQUIRE_INTEGRATION_DB: "1"
+          REQUIRE_INTEGRATION_DB: '1'
 
   # @duraflows/nestjs supports NestJS 11 and 12 (peer: ^11.0.0 || ^12.0.0). The
   # lockfile tracks 12; this matrix re-resolves each supported major and also
@@ -262,10 +262,10 @@ jobs:
       matrix:
         include:
           # `range` re-resolves @nestjs/* before testing; empty = keep the lockfile.
-          - { nest: "11.0.0 (floor)", range: "11.0.0", node: "22" }
-          - { nest: "11", range: "^11", node: "22" }
-          - { nest: "12", range: "", node: "22" }
-          - { nest: "12", range: "", node: "24" }
+          - { nest: '11.0.0 (floor)', range: '11.0.0', node: '22' }
+          - { nest: '11', range: '^11', node: '22' }
+          - { nest: '12', range: '', node: '22' }
+          - { nest: '12', range: '', node: '24' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

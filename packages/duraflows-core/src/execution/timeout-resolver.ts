@@ -1,6 +1,6 @@
-import type { WorkflowDefinition, WorkflowTimeoutDefinition } from "../types/definition.js";
-import { WorkflowError } from "../errors/index.js";
-import { timeoutDurationMs } from "../util/duration.js";
+import type { WorkflowDefinition, WorkflowTimeoutDefinition } from '../types/definition.js';
+import { WorkflowError } from '../errors/index.js';
+import { timeoutDurationMs } from '../util/duration.js';
 
 export class TimeoutResolver {
   computeDeadline(definition: WorkflowDefinition, stateName: string, now: Date): Date | null {
@@ -16,7 +16,7 @@ export class TimeoutResolver {
     if (Number.isNaN(deadline.getTime())) {
       throw new WorkflowError(
         `Timeout deadline of state "${stateName}" is out of range: now (${now.toISOString()}) + ${totalMs} ms ` +
-          "is not a valid Date",
+          'is not a valid Date',
       );
     }
     return deadline;
@@ -32,7 +32,10 @@ export class TimeoutResolver {
     return null;
   }
 
-  private findTimeout(definition: WorkflowDefinition, stateName: string): WorkflowTimeoutDefinition | null {
+  private findTimeout(
+    definition: WorkflowDefinition,
+    stateName: string,
+  ): WorkflowTimeoutDefinition | null {
     const stateDef = definition.states[stateName];
     if (!stateDef?.events) return null;
 

@@ -1,11 +1,22 @@
-import type { Pool, PoolClient } from "pg";
-import type { WorkflowInstanceStore, WorkflowInstance, WorkflowTimeoutRetry } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import { PgTransactionContext } from "./pg-transaction-context.js";
+import type { Pool, PoolClient } from 'pg';
+import type {
+  WorkflowInstanceStore,
+  WorkflowInstance,
+  WorkflowTimeoutRetry,
+} from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import { PgTransactionContext } from './pg-transaction-context.js';
 
 /** The four timeout-retry column values for `retry`, in column order (`null` ⇒ never failed). */
-function timeoutRetryParams(retry: WorkflowTimeoutRetry | null): [number, Date | null, string | null, Date | null] {
-  return [retry?.attempts ?? 0, retry?.retryAt ?? null, retry?.lastError ?? null, retry?.parkedAt ?? null];
+function timeoutRetryParams(
+  retry: WorkflowTimeoutRetry | null,
+): [number, Date | null, string | null, Date | null] {
+  return [
+    retry?.attempts ?? 0,
+    retry?.retryAt ?? null,
+    retry?.lastError ?? null,
+    retry?.parkedAt ?? null,
+  ];
 }
 
 function mapTimeoutRetry(row: Record<string, unknown>): WorkflowTimeoutRetry | null {
@@ -13,7 +24,7 @@ function mapTimeoutRetry(row: Record<string, unknown>): WorkflowTimeoutRetry | n
   if (attempts === 0) return null;
   return {
     attempts,
-    lastError: (row.timeout_last_error as string | null | undefined) ?? "",
+    lastError: (row.timeout_last_error as string | null | undefined) ?? '',
     retryAt: row.timeout_retry_at ? new Date(row.timeout_retry_at as string) : null,
     parkedAt: row.timeout_parked_at ? new Date(row.timeout_parked_at as string) : null,
   };
@@ -54,7 +65,7 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
 
   async findByUuid(uuid: string): Promise<WorkflowInstance | null> {
     const client = this.getClient();
-    const result = await client.query("SELECT * FROM workflow_instances WHERE uuid = $1", [uuid]);
+    const result = await client.query('SELECT * FROM workflow_instances WHERE uuid = $1', [uuid]);
     const row = result.rows[0] as Record<string, unknown> | undefined;
     if (!row) return null;
     return this.mapRow(row);
@@ -63,9 +74,12 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
     const client = PgTransactionContext.getClient(this.pool);
     if (!client) {
-      throw new WorkflowError("lockByUuid requires an active transaction");
+      throw new WorkflowError('lockByUuid requires an active transaction');
     }
-    const result = await client.query("SELECT * FROM workflow_instances WHERE uuid = $1 FOR UPDATE", [uuid]);
+    const result = await client.query(
+      'SELECT * FROM workflow_instances WHERE uuid = $1 FOR UPDATE',
+      [uuid],
+    );
     const row = result.rows[0] as Record<string, unknown> | undefined;
     if (!row) return null;
     return this.mapRow(row);
@@ -115,7 +129,7 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
   ): Promise<WorkflowInstance[]> {
     const client = PgTransactionContext.getClient(this.pool);
     if (!client) {
-      throw new WorkflowError("findExpired requires an active transaction");
+      throw new WorkflowError('findExpired requires an active transaction');
     }
     const result = await client.query(
       `SELECT * FROM workflow_instances
@@ -130,7 +144,7 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
            options?.excludeActiveExecutions
              ? `AND NOT EXISTS (SELECT 1 FROM workflow_executions e
            WHERE e.workflow_instance_uuid = workflow_instances.uuid AND e.status IN ('pending','running','parked'))`
-             : ""
+             : ''
          }
        ORDER BY coalesce(timeout_retry_at, expires_at)
        FOR UPDATE SKIP LOCKED
@@ -140,7 +154,10 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
     return result.rows.map((row: Record<string, unknown>) => this.mapRow(row));
   }
 
-  async findParkedTimeouts(options: { limit: number; workflowName?: string }): Promise<WorkflowInstance[]> {
+  async findParkedTimeouts(options: {
+    limit: number;
+    workflowName?: string;
+  }): Promise<WorkflowInstance[]> {
     const client = this.getClient();
     const result = await client.query(
       `SELECT * FROM workflow_instances

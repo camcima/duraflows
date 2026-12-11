@@ -1,26 +1,26 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-import { WorkflowRuntime } from "../../src/runtime/workflow-runtime.js";
-import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
-import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
-import { WorkflowValidator } from "../../src/validation/workflow-validator.js";
-import { WorkflowCompiler } from "../../src/compilation/workflow-compiler.js";
-import { OnEnterDepthExceededError } from "../../src/errors/index.js";
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { WorkflowRuntime } from '../../src/runtime/workflow-runtime.js';
+import { InMemoryDefinitionRegistry } from '../../src/registry/definition-registry.js';
+import { InMemoryCommandRegistry } from '../../src/registry/command-registry.js';
+import { WorkflowValidator } from '../../src/validation/workflow-validator.js';
+import { WorkflowCompiler } from '../../src/compilation/workflow-compiler.js';
+import { OnEnterDepthExceededError } from '../../src/errors/index.js';
 import {
   createInMemoryPersistence,
   type InMemoryHistoryStore,
   type InMemoryInstanceStore,
   type InMemoryTransactionRunner,
-} from "../helpers/in-memory-persistence.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
-import type { WorkflowCommand, WorkflowExecutionContext } from "../../src/types/runtime.js";
-import type { WorkflowClock } from "../../src/types/persistence.js";
+} from '../helpers/in-memory-persistence.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
+import type { WorkflowCommand, WorkflowExecutionContext } from '../../src/types/runtime.js';
+import type { WorkflowClock } from '../../src/types/persistence.js';
 
 // ---------------------------------------------------------------------------
 // Test suite
 // ---------------------------------------------------------------------------
 
-describe("WorkflowRuntime onEnter integration", () => {
-  const fixedDate = new Date("2025-06-15T12:00:00.000Z");
+describe('WorkflowRuntime onEnter integration', () => {
+  const fixedDate = new Date('2025-06-15T12:00:00.000Z');
   const clock: WorkflowClock = { now: () => fixedDate };
 
   let runtime: WorkflowRuntime;
@@ -50,20 +50,20 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
   });
 
-  it("triggerEvent with single onEnter hop produces correct result and history", async () => {
+  it('triggerEvent with single onEnter hop produces correct result and history', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-single",
-      initialState: "draft",
+      name: 'on-enter-single',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { targetState: "validating" },
+            submit: { targetState: 'validating' },
           },
         },
         validating: {
           onEnter: {
-            targetState: "validated",
-            commands: [{ name: "validate" }],
+            targetState: 'validated',
+            commands: [{ name: 'validate' }],
           },
         },
         validated: {},
@@ -71,67 +71,67 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("validate", {
-      execute: async () => ({ ok: true, code: "VALID" }),
+    commandRegistry.register('validate', {
+      execute: async () => ({ ok: true, code: 'VALID' }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-single",
+      workflowName: 'on-enter-single',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
-      triggerMetadata: { actor: "actor-1" },
+      eventName: 'submit',
+      triggerMetadata: { actor: 'actor-1' },
     });
 
     // Returns final state, not intermediate
-    expect(result.outcome).toBe("success");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("validated");
+    expect(result.outcome).toBe('success');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('validated');
     expect(result.commandResults).toHaveLength(1);
     expect(result.commandResults[0].ok).toBe(true);
 
     // Verify persisted state
     const updated = await instanceStore.findByUuid(instance.uuid);
-    expect(updated!.currentState).toBe("validated");
+    expect(updated!.currentState).toBe('validated');
     expect(updated!.version).toBe(2); // version 1 from event, version 2 from onEnter hop
 
     // Verify history — 2 records: event transition + onEnter hop
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
 
-    expect(history[0].fromState).toBe("draft");
-    expect(history[0].eventName).toBe("submit");
-    expect(history[0].toState).toBe("validating");
-    expect(history[0].triggerMetadata?.actor).toBe("actor-1");
+    expect(history[0].fromState).toBe('draft');
+    expect(history[0].eventName).toBe('submit');
+    expect(history[0].toState).toBe('validating');
+    expect(history[0].triggerMetadata?.actor).toBe('actor-1');
 
-    expect(history[1].fromState).toBe("validating");
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].toState).toBe("validated");
-    expect(history[1].triggerMetadata?.source).toBe("onEnter");
+    expect(history[1].fromState).toBe('validating');
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].toState).toBe('validated');
+    expect(history[1].triggerMetadata?.source).toBe('onEnter');
   });
 
-  it("multi-hop onEnter chain produces all history records", async () => {
+  it('multi-hop onEnter chain produces all history records', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-multi",
-      initialState: "start",
+      name: 'on-enter-multi',
+      initialState: 'start',
       states: {
         start: {
           events: {
-            go: { targetState: "step1" },
+            go: { targetState: 'step1' },
           },
         },
         step1: {
           onEnter: {
-            targetState: "step2",
-            commands: [{ name: "cmd1" }],
+            targetState: 'step2',
+            commands: [{ name: 'cmd1' }],
           },
         },
         step2: {
           onEnter: {
-            targetState: "step3",
-            commands: [{ name: "cmd2" }],
+            targetState: 'step3',
+            commands: [{ name: 'cmd2' }],
           },
         },
         step3: {},
@@ -139,50 +139,50 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("cmd1", { execute: async () => ({ ok: true }) });
-    commandRegistry.register("cmd2", { execute: async () => ({ ok: true }) });
+    commandRegistry.register('cmd1', { execute: async () => ({ ok: true }) });
+    commandRegistry.register('cmd2', { execute: async () => ({ ok: true }) });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-multi",
+      workflowName: 'on-enter-multi',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "go",
+      eventName: 'go',
     });
 
-    expect(result.toState).toBe("step3");
+    expect(result.toState).toBe('step3');
     expect(result.commandResults).toHaveLength(2);
 
     // History: event + 2 onEnter hops
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(3);
 
-    expect(history[0].eventName).toBe("go");
-    expect(history[0].toState).toBe("step1");
+    expect(history[0].eventName).toBe('go');
+    expect(history[0].toState).toBe('step1');
 
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].fromState).toBe("step1");
-    expect(history[1].toState).toBe("step2");
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].fromState).toBe('step1');
+    expect(history[1].toState).toBe('step2');
 
-    expect(history[2].eventName).toBe("onEnter");
-    expect(history[2].fromState).toBe("step2");
-    expect(history[2].toState).toBe("step3");
+    expect(history[2].eventName).toBe('onEnter');
+    expect(history[2].fromState).toBe('step2');
+    expect(history[2].toState).toBe('step3');
   });
 
-  it("onEnter with no targetState runs commands and stays", async () => {
+  it('onEnter with no targetState runs commands and stays', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-stay",
-      initialState: "idle",
+      name: 'on-enter-stay',
+      initialState: 'idle',
       states: {
         idle: {
           events: {
-            activate: { targetState: "active" },
+            activate: { targetState: 'active' },
           },
         },
         active: {
           onEnter: {
-            commands: [{ name: "logActivation" }],
+            commands: [{ name: 'logActivation' }],
           },
         },
       },
@@ -190,7 +190,7 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
     let commandCalled = false;
-    commandRegistry.register("logActivation", {
+    commandRegistry.register('logActivation', {
       execute: async () => {
         commandCalled = true;
         return { ok: true };
@@ -198,40 +198,40 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-stay",
+      workflowName: 'on-enter-stay',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "activate",
+      eventName: 'activate',
     });
 
-    expect(result.toState).toBe("active");
+    expect(result.toState).toBe('active');
     expect(commandCalled).toBe(true);
 
     // onEnter hop with no transition still generates a history record
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].fromState).toBe("active");
-    expect(history[1].toState).toBe("active");
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].fromState).toBe('active');
+    expect(history[1].toState).toBe('active');
   });
 
-  it("onEnter command failure transitions to errorState", async () => {
+  it('onEnter command failure transitions to errorState', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-error",
-      initialState: "draft",
+      name: 'on-enter-error',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            process: { targetState: "processing" },
+            process: { targetState: 'processing' },
           },
         },
         processing: {
           onEnter: {
-            targetState: "done",
-            errorState: "failed",
-            commands: [{ name: "doWork" }],
+            targetState: 'done',
+            errorState: 'failed',
+            commands: [{ name: 'doWork' }],
           },
         },
         done: {},
@@ -240,49 +240,49 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("doWork", {
-      execute: async () => ({ ok: false, code: "WORK_ERROR", message: "Something went wrong" }),
+    commandRegistry.register('doWork', {
+      execute: async () => ({ ok: false, code: 'WORK_ERROR', message: 'Something went wrong' }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-error",
+      workflowName: 'on-enter-error',
     });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "process",
+      eventName: 'process',
     });
 
-    expect(result.outcome).toBe("failure");
-    expect(result.toState).toBe("failed");
+    expect(result.outcome).toBe('failure');
+    expect(result.toState).toBe('failed');
 
     const updated = await instanceStore.findByUuid(instance.uuid);
-    expect(updated!.currentState).toBe("failed");
+    expect(updated!.currentState).toBe('failed');
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
-    expect(history[1].outcome).toBe("failure");
-    expect(history[1].toState).toBe("failed");
-    expect(history[1].errorMessage).toBe("Something went wrong");
+    expect(history[1].outcome).toBe('failure');
+    expect(history[1].toState).toBe('failed');
+    expect(history[1].errorMessage).toBe('Something went wrong');
   });
 
-  it("processExpiredWorkflows triggers onEnter on timeout target state", async () => {
+  it('processExpiredWorkflows triggers onEnter on timeout target state', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-timeout",
-      initialState: "waiting",
+      name: 'on-enter-timeout',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expiring",
+              targetState: 'expiring',
               timeout: { afterMinutes: 30 },
             },
           },
         },
         expiring: {
           onEnter: {
-            targetState: "expired",
-            commands: [{ name: "cleanup" }],
+            targetState: 'expired',
+            commands: [{ name: 'cleanup' }],
           },
         },
         expired: {},
@@ -290,16 +290,16 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("cleanup", {
+    commandRegistry.register('cleanup', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-timeout",
+      workflowName: 'on-enter-timeout',
     });
 
     // Manually set expiration in the past to trigger timeout processing
-    const pastDate = new Date("2025-06-15T11:00:00.000Z");
+    const pastDate = new Date('2025-06-15T11:00:00.000Z');
     const storedInstance = await instanceStore.findByUuid(instance.uuid);
     storedInstance!.expiresAt = pastDate;
     storedInstance!.version++;
@@ -309,26 +309,26 @@ describe("WorkflowRuntime onEnter integration", () => {
     expect(expiredResult.processed).toBe(1);
 
     const updated = await instanceStore.findByUuid(instance.uuid);
-    expect(updated!.currentState).toBe("expired");
+    expect(updated!.currentState).toBe('expired');
 
     // History: timeout event + onEnter hop
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
-    expect(history[0].eventName).toBe("expire");
-    expect(history[0].triggerMetadata?.source).toBe("timeout");
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].triggerMetadata?.source).toBe("onEnter");
+    expect(history[0].eventName).toBe('expire');
+    expect(history[0].triggerMetadata?.source).toBe('timeout');
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].triggerMetadata?.source).toBe('onEnter');
   });
 
-  it("createInstance triggers onEnter on initial state", async () => {
+  it('createInstance triggers onEnter on initial state', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-initial",
-      initialState: "initializing",
+      name: 'on-enter-initial',
+      initialState: 'initializing',
       states: {
         initializing: {
           onEnter: {
-            targetState: "ready",
-            commands: [{ name: "setup" }],
+            targetState: 'ready',
+            commands: [{ name: 'setup' }],
           },
         },
         ready: {},
@@ -336,65 +336,65 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("setup", {
+    commandRegistry.register('setup', {
       execute: async () => ({ ok: true }),
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-initial",
+      workflowName: 'on-enter-initial',
     });
 
     // The returned instance should reflect the final state after onEnter
-    expect(instance.currentState).toBe("ready");
+    expect(instance.currentState).toBe('ready');
     expect(instance.version).toBe(1);
 
     // History: onEnter hop
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(1);
-    expect(history[0].eventName).toBe("onEnter");
-    expect(history[0].fromState).toBe("initializing");
-    expect(history[0].toState).toBe("ready");
+    expect(history[0].eventName).toBe('onEnter');
+    expect(history[0].fromState).toBe('initializing');
+    expect(history[0].toState).toBe('ready');
   });
 
-  it("context merges correctly through onEnter chain", async () => {
+  it('context merges correctly through onEnter chain', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-context",
-      initialState: "start",
+      name: 'on-enter-context',
+      initialState: 'start',
       states: {
         start: {
-          context: { startVal: "a" },
+          context: { startVal: 'a' },
           events: {
-            go: { targetState: "mid" },
+            go: { targetState: 'mid' },
           },
         },
         mid: {
-          context: { midVal: "b" },
+          context: { midVal: 'b' },
           onEnter: {
-            targetState: "end",
-            commands: [{ name: "enrich" }],
+            targetState: 'end',
+            commands: [{ name: 'enrich' }],
           },
         },
         end: {
-          context: { endVal: "c" },
+          context: { endVal: 'c' },
         },
       },
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("enrich", {
+    commandRegistry.register('enrich', {
       execute: async (_subject, ctx) => {
-        ctx.context["commandVal"] = "d";
+        ctx.context['commandVal'] = 'd';
         return { ok: true };
       },
     });
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-context",
+      workflowName: 'on-enter-context',
     });
 
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "go",
+      eventName: 'go',
     });
 
     const updated = await instanceStore.findByUuid(instance.uuid);
@@ -403,25 +403,25 @@ describe("WorkflowRuntime onEnter integration", () => {
     // - midVal from mid state context (overlaid when entering mid)
     // - commandVal from the enrich command
     // - endVal from end state context (overlaid when entering end)
-    expect(updated!.context["startVal"]).toBe("a");
-    expect(updated!.context["midVal"]).toBe("b");
-    expect(updated!.context["commandVal"]).toBe("d");
-    expect(updated!.context["endVal"]).toBe("c");
+    expect(updated!.context['startVal']).toBe('a');
+    expect(updated!.context['midVal']).toBe('b');
+    expect(updated!.context['commandVal']).toBe('d');
+    expect(updated!.context['endVal']).toBe('c');
   });
 
-  it("onEnter history records have correct eventName and triggeredByType", async () => {
+  it('onEnter history records have correct eventName and triggeredByType', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-history",
-      initialState: "draft",
+      name: 'on-enter-history',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { targetState: "auto" },
+            submit: { targetState: 'auto' },
           },
         },
         auto: {
           onEnter: {
-            targetState: "final",
+            targetState: 'final',
           },
         },
         final: {},
@@ -431,47 +431,47 @@ describe("WorkflowRuntime onEnter integration", () => {
     definitionRegistry.register(definition);
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-history",
+      workflowName: 'on-enter-history',
     });
 
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
-      triggerMetadata: { actor: "user-1" },
+      eventName: 'submit',
+      triggerMetadata: { actor: 'user-1' },
     });
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
 
     // Event record — triggered by user
-    expect(history[0].eventName).toBe("submit");
-    expect(history[0].triggerMetadata?.actor).toBe("user-1");
+    expect(history[0].eventName).toBe('submit');
+    expect(history[0].triggerMetadata?.actor).toBe('user-1');
 
     // onEnter record — triggered by system
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].triggerMetadata?.source).toBe("onEnter");
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].triggerMetadata?.source).toBe('onEnter');
     expect(history[1].triggerMetadata?.actor).toBeUndefined();
   });
 
-  it("triggerEvent works on state reached only via onEnter", async () => {
+  it('triggerEvent works on state reached only via onEnter', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-then-event",
-      initialState: "pending",
+      name: 'on-enter-then-event',
+      initialState: 'pending',
       states: {
         pending: {
           events: {
-            pay: { targetState: "paid" },
+            pay: { targetState: 'paid' },
           },
         },
         paid: {
           onEnter: {
-            targetState: "ready_to_ship",
-            commands: [{ name: "allocate" }],
+            targetState: 'ready_to_ship',
+            commands: [{ name: 'allocate' }],
           },
         },
         ready_to_ship: {
           events: {
-            ship: { targetState: "shipped" },
+            ship: { targetState: 'shipped' },
           },
         },
         shipped: {},
@@ -479,64 +479,64 @@ describe("WorkflowRuntime onEnter integration", () => {
     };
 
     definitionRegistry.register(definition);
-    commandRegistry.register("allocate", {
-      execute: async () => ({ ok: true, code: "ALLOCATED" }),
+    commandRegistry.register('allocate', {
+      execute: async () => ({ ok: true, code: 'ALLOCATED' }),
     });
     const shipCmd: WorkflowCommand = {
-      execute: async () => ({ ok: true, code: "SHIPPED" }),
+      execute: async () => ({ ok: true, code: 'SHIPPED' }),
     };
-    commandRegistry.register("ship", shipCmd);
+    commandRegistry.register('ship', shipCmd);
 
     const instance = await runtime.createInstance({
-      workflowName: "on-enter-then-event",
+      workflowName: 'on-enter-then-event',
     });
 
     // Event triggers onEnter hop: pending → paid → ready_to_ship
     const payResult = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "pay",
+      eventName: 'pay',
     });
 
-    expect(payResult.toState).toBe("ready_to_ship");
+    expect(payResult.toState).toBe('ready_to_ship');
 
     // Now trigger an event on the state that was only reachable via onEnter
     const shipResult = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "ship",
+      eventName: 'ship',
     });
 
-    expect(shipResult.outcome).toBe("success");
-    expect(shipResult.fromState).toBe("ready_to_ship");
-    expect(shipResult.toState).toBe("shipped");
+    expect(shipResult.outcome).toBe('success');
+    expect(shipResult.fromState).toBe('ready_to_ship');
+    expect(shipResult.toState).toBe('shipped');
 
     const updated = await instanceStore.findByUuid(instance.uuid);
-    expect(updated!.currentState).toBe("shipped");
+    expect(updated!.currentState).toBe('shipped');
 
     // Full history: pay event + onEnter hop + ship event
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(3);
-    expect(history[0].eventName).toBe("pay");
-    expect(history[0].toState).toBe("paid");
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].toState).toBe("ready_to_ship");
-    expect(history[2].eventName).toBe("ship");
-    expect(history[2].toState).toBe("shipped");
+    expect(history[0].eventName).toBe('pay');
+    expect(history[0].toState).toBe('paid');
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].toState).toBe('ready_to_ship');
+    expect(history[2].eventName).toBe('ship');
+    expect(history[2].toState).toBe('shipped');
   });
 
-  it("onEnter respects maxOnEnterDepth configuration", async () => {
+  it('onEnter respects maxOnEnterDepth configuration', async () => {
     // Create a workflow with a 3-hop chain, but limit depth to 2
     const definition: WorkflowDefinition = {
-      name: "on-enter-depth",
-      initialState: "start",
+      name: 'on-enter-depth',
+      initialState: 'start',
       states: {
         start: {
           events: {
-            go: { targetState: "s1" },
+            go: { targetState: 's1' },
           },
         },
-        s1: { onEnter: { targetState: "s2" } },
-        s2: { onEnter: { targetState: "s3" } },
-        s3: { onEnter: { targetState: "s4" } },
+        s1: { onEnter: { targetState: 's2' } },
+        s2: { onEnter: { targetState: 's3' } },
+        s3: { onEnter: { targetState: 's4' } },
         s4: {},
       },
     };
@@ -555,26 +555,26 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
 
     const instance = await limitedRuntime.createInstance({
-      workflowName: "on-enter-depth",
+      workflowName: 'on-enter-depth',
     });
 
     await expect(
       limitedRuntime.triggerEvent({
         workflowInstanceUuid: instance.uuid,
-        eventName: "go",
+        eventName: 'go',
       }),
     ).rejects.toThrow(OnEnterDepthExceededError);
   });
 
-  it("createInstance passes fromState=null, toState=initialState, transitionUuid to initial onEnter commands", async () => {
+  it('createInstance passes fromState=null, toState=initialState, transitionUuid to initial onEnter commands', async () => {
     const definition: WorkflowDefinition = {
-      name: "ctx-fields-create",
-      initialState: "initializing",
+      name: 'ctx-fields-create',
+      initialState: 'initializing',
       states: {
         initializing: {
           onEnter: {
-            targetState: "ready",
-            commands: [{ name: "captureInitCtx" }],
+            targetState: 'ready',
+            commands: [{ name: 'captureInitCtx' }],
           },
         },
         ready: {},
@@ -584,38 +584,38 @@ describe("WorkflowRuntime onEnter integration", () => {
     definitionRegistry.register(definition);
 
     let captured: WorkflowExecutionContext | undefined;
-    commandRegistry.register("captureInitCtx", {
+    commandRegistry.register('captureInitCtx', {
       execute: async (_subject, ctx) => {
         captured = ctx;
         return { ok: true };
       },
     });
 
-    await runtime.createInstance({ workflowName: "ctx-fields-create" });
+    await runtime.createInstance({ workflowName: 'ctx-fields-create' });
 
     expect(captured).toBeDefined();
     expect(captured!.fromState).toBeNull();
-    expect(captured!.toState).toBe("initializing");
+    expect(captured!.toState).toBe('initializing');
     expect(captured!.transitionUuid).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("processExpiredWorkflows: a failing instance does not corrupt other instances or fire observers for the failure", async () => {
+  it('processExpiredWorkflows: a failing instance does not corrupt other instances or fire observers for the failure', async () => {
     const definition: WorkflowDefinition = {
-      name: "per-instance-txn",
-      initialState: "waiting",
+      name: 'per-instance-txn',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expiring",
+              targetState: 'expiring',
               timeout: { afterMinutes: 30 },
             },
           },
         },
         expiring: {
           onEnter: {
-            targetState: "expired",
-            commands: [{ name: "cleanupMaybeThrow" }],
+            targetState: 'expired',
+            commands: [{ name: 'cleanupMaybeThrow' }],
             // Deliberately no errorState — failure throws out of the chain.
           },
         },
@@ -643,24 +643,24 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
 
     definitionRegistry2.register(definition);
-    commandRegistry2.register("cleanupMaybeThrow", {
+    commandRegistry2.register('cleanupMaybeThrow', {
       execute: async (_subject, ctx) => {
-        if (ctx.context["poison"] === true) {
-          return { ok: false, code: "POISON" };
+        if (ctx.context['poison'] === true) {
+          return { ok: false, code: 'POISON' };
         }
         return { ok: true };
       },
     });
 
-    const okA = await runtime2.createInstance({ workflowName: "per-instance-txn" });
+    const okA = await runtime2.createInstance({ workflowName: 'per-instance-txn' });
     const badB = await runtime2.createInstance({
-      workflowName: "per-instance-txn",
+      workflowName: 'per-instance-txn',
       context: { poison: true },
     });
-    const okC = await runtime2.createInstance({ workflowName: "per-instance-txn" });
+    const okC = await runtime2.createInstance({ workflowName: 'per-instance-txn' });
 
     // Expire all three.
-    const past = new Date("2025-06-15T11:00:00.000Z");
+    const past = new Date('2025-06-15T11:00:00.000Z');
     for (const uuid of [okA.uuid, badB.uuid, okC.uuid]) {
       const stored = await instanceStore2.findByUuid(uuid);
       stored!.expiresAt = past;
@@ -671,7 +671,7 @@ describe("WorkflowRuntime onEnter integration", () => {
     // Register an observer AFTER creation so we only see events from processExpiredWorkflows.
     const observedStates: string[] = [];
     runtime2.addObserver({
-      name: "capture-post-expire",
+      name: 'capture-post-expire',
       onEnter: (event) => {
         observedStates.push(`${event.instanceUuid}:${event.state}`);
       },
@@ -686,13 +686,13 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // A and C ended in "expired" state (both timeout event AND onEnter chain completed).
     const finalA = await instanceStore2.findByUuid(okA.uuid);
-    expect(finalA!.currentState).toBe("expired");
+    expect(finalA!.currentState).toBe('expired');
     const finalC = await instanceStore2.findByUuid(okC.uuid);
-    expect(finalC!.currentState).toBe("expired");
+    expect(finalC!.currentState).toBe('expired');
 
     // B's per-instance transaction rolled back → still in "waiting".
     const finalB = await instanceStore2.findByUuid(badB.uuid);
-    expect(finalB!.currentState).toBe("waiting");
+    expect(finalB!.currentState).toBe('waiting');
 
     // Observer saw 4 events for A and C (2 per instance: expiring + expired), and 0 for B.
     const aEvents = observedStates.filter((s) => s.startsWith(okA.uuid));
@@ -707,20 +707,20 @@ describe("WorkflowRuntime onEnter integration", () => {
     expect(bHistory).toHaveLength(0);
   });
 
-  it("onEnter chain after event has fromState=event.fromState, toState=current state", async () => {
+  it('onEnter chain after event has fromState=event.fromState, toState=current state', async () => {
     const definition: WorkflowDefinition = {
-      name: "ctx-fields-chain-after-event",
-      initialState: "draft",
+      name: 'ctx-fields-chain-after-event',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            submit: { targetState: "validating" },
+            submit: { targetState: 'validating' },
           },
         },
         validating: {
           onEnter: {
-            targetState: "validated",
-            commands: [{ name: "captureChainCtx" }],
+            targetState: 'validated',
+            commands: [{ name: 'captureChainCtx' }],
           },
         },
         validated: {},
@@ -730,34 +730,34 @@ describe("WorkflowRuntime onEnter integration", () => {
     definitionRegistry.register(definition);
 
     let captured: WorkflowExecutionContext | undefined;
-    commandRegistry.register("captureChainCtx", {
+    commandRegistry.register('captureChainCtx', {
       execute: async (_subject, ctx) => {
         captured = ctx;
         return { ok: true };
       },
     });
 
-    const instance = await runtime.createInstance({ workflowName: "ctx-fields-chain-after-event" });
+    const instance = await runtime.createInstance({ workflowName: 'ctx-fields-chain-after-event' });
     await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "submit",
+      eventName: 'submit',
     });
 
     expect(captured).toBeDefined();
-    expect(captured!.fromState).toBe("draft");
-    expect(captured!.toState).toBe("validating");
+    expect(captured!.fromState).toBe('draft');
+    expect(captured!.toState).toBe('validating');
     expect(captured!.transitionUuid).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it("processExpiredWorkflows: does not count instances that another worker already processed", async () => {
+  it('processExpiredWorkflows: does not count instances that another worker already processed', async () => {
     const definition: WorkflowDefinition = {
-      name: "already-processed-not-counted",
-      initialState: "waiting",
+      name: 'already-processed-not-counted',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expired",
+              targetState: 'expired',
               timeout: { afterMinutes: 30 },
             },
           },
@@ -786,17 +786,19 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
     definitionRegistry2.register(definition);
 
-    const instance = await runtime2.createInstance({ workflowName: "already-processed-not-counted" });
+    const instance = await runtime2.createInstance({
+      workflowName: 'already-processed-not-counted',
+    });
 
     // Mark expired.
     const stored = await instanceStore2.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore2.update(stored!);
 
     // Simulate: between findExpired and lockByUuid, another worker cleared expiresAt.
     const originalLock = instanceStore2.lockByUuid.bind(instanceStore2);
-    const lockSpy = vi.spyOn(instanceStore2, "lockByUuid");
+    const lockSpy = vi.spyOn(instanceStore2, 'lockByUuid');
     lockSpy.mockImplementationOnce(async (uuid: string) => {
       const row = await originalLock(uuid);
       if (row) {
@@ -815,15 +817,15 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // Instance still in "waiting" (not processed).
     const final = await instanceStore2.findByUuid(instance.uuid);
-    expect(final!.currentState).toBe("waiting");
+    expect(final!.currentState).toBe('waiting');
 
     lockSpy.mockRestore();
   });
 
-  it("processExpiredWorkflows: does not count instances whose current state has no timeout event (only clears the deadline)", async () => {
+  it('processExpiredWorkflows: does not count instances whose current state has no timeout event (only clears the deadline)', async () => {
     const definition: WorkflowDefinition = {
-      name: "cleared-deadline-not-counted",
-      initialState: "idle",
+      name: 'cleared-deadline-not-counted',
+      initialState: 'idle',
       states: {
         idle: {}, // No events at all — no timeout
       },
@@ -849,11 +851,13 @@ describe("WorkflowRuntime onEnter integration", () => {
     });
     definitionRegistry2.register(definition);
 
-    const instance = await runtime2.createInstance({ workflowName: "cleared-deadline-not-counted" });
+    const instance = await runtime2.createInstance({
+      workflowName: 'cleared-deadline-not-counted',
+    });
 
     // Force a stale expiresAt on a state with no timeout event.
     const stored = await instanceStore2.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore2.update(stored!);
 
@@ -864,75 +868,78 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // Side effect: the stale deadline was cleared, but the instance is still in "idle".
     const final = await instanceStore2.findByUuid(instance.uuid);
-    expect(final!.currentState).toBe("idle");
+    expect(final!.currentState).toBe('idle');
     expect(final!.expiresAt).toBeNull();
     // The no-timeout branch still stamps definitionVersion on the update it performs
     // (the definition omits `version`, so it defaults to 1).
     expect(final!.definitionVersion).toBe(1);
   });
 
-  it("can trigger an event from a state reachable only via onEnter.errorState", async () => {
+  it('can trigger an event from a state reachable only via onEnter.errorState', async () => {
     // This workflow uses a separate "retry" event that moves to a terminal "retried" state,
     // so the onEnter chain does not re-run on retry and the final toState is predictable.
     let callCount = 0;
     const definition: WorkflowDefinition = {
-      name: "errorstate-recovery",
-      initialState: "processing",
+      name: 'errorstate-recovery',
+      initialState: 'processing',
       states: {
         processing: {
           onEnter: {
-            targetState: "done",
-            errorState: "failed",
-            commands: [{ name: "mayFail" }],
+            targetState: 'done',
+            errorState: 'failed',
+            commands: [{ name: 'mayFail' }],
           },
         },
         done: {},
         failed: {
           events: {
-            retry: { targetState: "retried" },
+            retry: { targetState: 'retried' },
           },
         },
         retried: {},
       },
     };
     definitionRegistry.register(definition);
-    commandRegistry.register("mayFail", {
+    commandRegistry.register('mayFail', {
       execute: async () => {
         callCount++;
         // Fail on the first call (during createInstance), succeed on subsequent calls
-        return callCount === 1 ? { ok: false, code: "FAIL" } : { ok: true };
+        return callCount === 1 ? { ok: false, code: 'FAIL' } : { ok: true };
       },
     });
 
     // Create an instance — onEnter runs, command fails on first call, routes to "failed"
-    const instance = await runtime.createInstance({ workflowName: "errorstate-recovery" });
+    const instance = await runtime.createInstance({ workflowName: 'errorstate-recovery' });
     const stored = await instanceStore.findByUuid(instance.uuid);
-    expect(stored!.currentState).toBe("failed");
+    expect(stored!.currentState).toBe('failed');
 
     // Without the fix, finita throws "State 'failed' not found" because it was never registered.
     // With the fix, the event fires cleanly and moves to "retried".
-    const result = await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "retry" });
-    expect(result.toState).toBe("retried");
+    const result = await runtime.triggerEvent({
+      workflowInstanceUuid: instance.uuid,
+      eventName: 'retry',
+    });
+    expect(result.toState).toBe('retried');
   });
 
-  it("processExpiredWorkflows: resolves timeout event from freshly-locked state, not stale snapshot", async () => {
+  it('processExpiredWorkflows: resolves timeout event from freshly-locked state, not stale snapshot', async () => {
     // Two-state timeout: "waiting" times out to "expired-A"; "racing" times out to "expired-B".
     // An instance starts in "waiting", but BETWEEN findExpired and lockByUuid, another worker moves it to "racing".
     // With the bug: eventName is resolved from the stale "waiting" state, firing the wrong transition.
     // With the fix: eventName is resolved from freshly-locked "racing" state, firing the correct one.
 
     const definition: WorkflowDefinition = {
-      name: "stale-state-race",
-      initialState: "waiting",
+      name: 'stale-state-race',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             // Normal event so "racing" is in the finita graph (reachable from initial state).
             race: {
-              targetState: "racing",
+              targetState: 'racing',
             },
             expire: {
-              targetState: "expired-A",
+              targetState: 'expired-A',
               timeout: { afterMinutes: 30 },
             },
           },
@@ -940,13 +947,13 @@ describe("WorkflowRuntime onEnter integration", () => {
         racing: {
           events: {
             raceTimeout: {
-              targetState: "expired-B",
+              targetState: 'expired-B',
               timeout: { afterMinutes: 30 },
             },
           },
         },
-        "expired-A": {},
-        "expired-B": {},
+        'expired-A': {},
+        'expired-B': {},
       },
     };
 
@@ -971,25 +978,25 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry2.register(definition);
 
-    const instance = await runtime2.createInstance({ workflowName: "stale-state-race" });
+    const instance = await runtime2.createInstance({ workflowName: 'stale-state-race' });
 
     // Simulate: instance is in "waiting" with an expired deadline.
     const stored = await instanceStore2.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore2.update(stored!);
 
     // Race: immediately before the per-instance txn, another worker transitions to "racing" and refreshes the deadline but leaves it past.
     // We simulate this by patching lockByUuid to transition the state once, on the first call.
     const originalLock = instanceStore2.lockByUuid.bind(instanceStore2);
-    const lockSpy = vi.spyOn(instanceStore2, "lockByUuid");
+    const lockSpy = vi.spyOn(instanceStore2, 'lockByUuid');
     lockSpy.mockImplementationOnce(async (uuid: string) => {
       // Another worker already transitioned the instance to "racing" (still expired).
       const row = await originalLock(uuid);
       if (row) {
-        row.currentState = "racing";
+        row.currentState = 'racing';
         // Keep it expired, still past deadline.
-        row.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+        row.expiresAt = new Date('2025-06-15T11:00:00.000Z');
         row.version++;
         await instanceStore2.update(row);
         // Return the fresh lock AFTER the mutation — this is what processExpiredWorkflows should see.
@@ -1000,7 +1007,7 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     const observedStates: string[] = [];
     runtime2.addObserver({
-      name: "capture",
+      name: 'capture',
       onEnter: (event) => {
         observedStates.push(event.state);
       },
@@ -1011,9 +1018,9 @@ describe("WorkflowRuntime onEnter integration", () => {
     // With the fix: the timeout event fired is "raceTimeout" (from "racing"), landing in "expired-B".
     // Without the fix: "expire" (from stale "waiting") would fire, landing in "expired-A" — even though the actual state is "racing".
     const final = await instanceStore2.findByUuid(instance.uuid);
-    expect(final!.currentState).toBe("expired-B");
-    expect(observedStates).toContain("expired-B");
-    expect(observedStates).not.toContain("expired-A");
+    expect(final!.currentState).toBe('expired-B');
+    expect(observedStates).toContain('expired-B');
+    expect(observedStates).not.toContain('expired-A');
     expect(result.processed).toBe(1);
     expect(result.failed).toHaveLength(0);
 
@@ -1026,15 +1033,15 @@ describe("WorkflowRuntime onEnter integration", () => {
 
   it("commands mutating nested context do not mutate the workflow definition's default context", async () => {
     const sharedDefinition: WorkflowDefinition = {
-      name: "definition-integrity",
-      initialState: "ready",
+      name: 'definition-integrity',
+      initialState: 'ready',
       states: {
         ready: {
           context: { config: { threshold: 10 } }, // definition-level default
           events: {
             tweak: {
-              targetState: "done",
-              commands: [{ name: "mutateConfig" }],
+              targetState: 'done',
+              commands: [{ name: 'mutateConfig' }],
             },
           },
         },
@@ -1042,87 +1049,91 @@ describe("WorkflowRuntime onEnter integration", () => {
       },
     };
     definitionRegistry.register(sharedDefinition);
-    commandRegistry.register("mutateConfig", {
+    commandRegistry.register('mutateConfig', {
       execute: async (_subject, ctx) => {
         (ctx.context.config as { threshold: number }).threshold = 999;
         return { ok: true };
       },
     });
 
-    const instance = await runtime.createInstance({ workflowName: "definition-integrity" });
-    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "tweak" });
+    const instance = await runtime.createInstance({ workflowName: 'definition-integrity' });
+    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'tweak' });
 
     // The DEFINITION's default nested config must not have been mutated.
-    expect((sharedDefinition.states.ready.context!.config as { threshold: number }).threshold).toBe(10);
+    expect((sharedDefinition.states.ready.context!.config as { threshold: number }).threshold).toBe(
+      10,
+    );
   });
 
-  it("createInstance deep-clones caller-supplied nested context (caller keeps ownership)", async () => {
+  it('createInstance deep-clones caller-supplied nested context (caller keeps ownership)', async () => {
     const definition: WorkflowDefinition = {
-      name: "caller-input-isolation",
-      initialState: "ready",
+      name: 'caller-input-isolation',
+      initialState: 'ready',
       states: { ready: {} },
     };
     definitionRegistry.register(definition);
 
-    const callerContext = { audit: { tag: "caller" } };
+    const callerContext = { audit: { tag: 'caller' } };
     const instance = await runtime.createInstance({
-      workflowName: "caller-input-isolation",
+      workflowName: 'caller-input-isolation',
       context: callerContext,
     });
 
     // Caller mutates their own object — must not affect the instance.
-    callerContext.audit.tag = "mutated-by-caller";
+    callerContext.audit.tag = 'mutated-by-caller';
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    expect((stored!.context.audit as { tag: string }).tag).toBe("caller");
+    expect((stored!.context.audit as { tag: string }).tag).toBe('caller');
   });
 
-  it("onEnter merges into instance.context do not alias workflow-definition nested defaults", async () => {
+  it('onEnter merges into instance.context do not alias workflow-definition nested defaults', async () => {
     const sharedDefinition: WorkflowDefinition = {
-      name: "onenter-def-integrity",
-      initialState: "draft",
+      name: 'onenter-def-integrity',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            go: { targetState: "processing" },
+            go: { targetState: 'processing' },
           },
         },
         processing: {
           context: { policy: { retries: 3 } }, // definition-level default merged on hop
           onEnter: {
-            targetState: "done",
-            commands: [{ name: "mutatePolicy" }],
+            targetState: 'done',
+            commands: [{ name: 'mutatePolicy' }],
           },
         },
         done: {},
       },
     };
     definitionRegistry.register(sharedDefinition);
-    commandRegistry.register("mutatePolicy", {
+    commandRegistry.register('mutatePolicy', {
       execute: async (_subject, ctx) => {
         (ctx.context.policy as { retries: number }).retries = 99;
         return { ok: true };
       },
     });
 
-    const instance = await runtime.createInstance({ workflowName: "onenter-def-integrity" });
-    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+    const instance = await runtime.createInstance({ workflowName: 'onenter-def-integrity' });
+    await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
-    expect((sharedDefinition.states.processing.context!.policy as { retries: number }).retries).toBe(3);
+    expect(
+      (sharedDefinition.states.processing.context!.policy as { retries: number }).retries,
+    ).toBe(3);
   });
 
-  it("processExpiredWorkflows routes a mandatory timeout-command failure to errorState with the fallback error message", async () => {
+  it('processExpiredWorkflows routes a mandatory timeout-command failure to errorState with the fallback error message', async () => {
     const definition: WorkflowDefinition = {
-      name: "timeout-error-route",
-      initialState: "waiting",
+      name: 'timeout-error-route',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expired",
-              errorState: "expireFailed",
+              targetState: 'expired',
+              errorState: 'expireFailed',
               timeout: { afterMinutes: 30 },
-              commands: [{ name: "bareFail" }],
+              commands: [{ name: 'bareFail' }],
             },
           },
         },
@@ -1133,15 +1144,15 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
     // Bare failure: no message, no code — exercises the "Command failed" fallback.
-    commandRegistry.register("bareFail", {
+    commandRegistry.register('bareFail', {
       execute: async () => ({ ok: false }),
     });
 
-    const instance = await runtime.createInstance({ workflowName: "timeout-error-route" });
+    const instance = await runtime.createInstance({ workflowName: 'timeout-error-route' });
 
     // Force expiration in the past.
     const stored = await instanceStore.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore.update(stored!);
 
@@ -1151,26 +1162,26 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // The instance moved to the errorState, not the targetState.
     const updated = await instanceStore.findByUuid(instance.uuid);
-    expect(updated!.currentState).toBe("expireFailed");
+    expect(updated!.currentState).toBe('expireFailed');
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(1);
-    expect(history[0].eventName).toBe("expire");
-    expect(history[0].fromState).toBe("waiting");
-    expect(history[0].toState).toBe("expireFailed");
-    expect(history[0].outcome).toBe("failure");
-    expect(history[0].errorMessage).toBe("Command failed");
+    expect(history[0].eventName).toBe('expire');
+    expect(history[0].fromState).toBe('waiting');
+    expect(history[0].toState).toBe('expireFailed');
+    expect(history[0].outcome).toBe('failure');
+    expect(history[0].errorMessage).toBe('Command failed');
   });
 
-  it("processExpiredWorkflows skips an instance that disappeared between scan and re-lock", async () => {
+  it('processExpiredWorkflows skips an instance that disappeared between scan and re-lock', async () => {
     const definition: WorkflowDefinition = {
-      name: "vanished-between-scan-and-lock",
-      initialState: "waiting",
+      name: 'vanished-between-scan-and-lock',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expired",
+              targetState: 'expired',
               timeout: { afterMinutes: 30 },
             },
           },
@@ -1181,19 +1192,27 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
 
-    const instance = await runtime.createInstance({ workflowName: "vanished-between-scan-and-lock" });
+    const instance = await runtime.createInstance({
+      workflowName: 'vanished-between-scan-and-lock',
+    });
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore.update(stored!);
 
     // Simulate: instance deleted by another worker between findExpired and lockByUuid.
-    const lockSpy = vi.spyOn(instanceStore, "lockByUuid").mockResolvedValueOnce(null);
+    const lockSpy = vi.spyOn(instanceStore, 'lockByUuid').mockResolvedValueOnce(null);
 
     const result = await runtime.processExpiredWorkflows();
 
-    expect(result).toEqual({ processed: 0, rejected: 0, businessFailed: [], failed: [], parked: [] });
+    expect(result).toEqual({
+      processed: 0,
+      rejected: 0,
+      businessFailed: [],
+      failed: [],
+      parked: [],
+    });
 
     // Nothing was transitioned or recorded.
     const history = await historyStore.findByInstanceUuid(instance.uuid);
@@ -1202,15 +1221,15 @@ describe("WorkflowRuntime onEnter integration", () => {
     lockSpy.mockRestore();
   });
 
-  it("processExpiredWorkflows skips an instance that is no longer expired at re-lock", async () => {
+  it('processExpiredWorkflows skips an instance that is no longer expired at re-lock', async () => {
     const definition: WorkflowDefinition = {
-      name: "deadline-pushed-out-at-relock",
-      initialState: "waiting",
+      name: 'deadline-pushed-out-at-relock',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expired",
+              targetState: 'expired',
               timeout: { afterMinutes: 30 },
             },
           },
@@ -1221,20 +1240,22 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
 
-    const instance = await runtime.createInstance({ workflowName: "deadline-pushed-out-at-relock" });
+    const instance = await runtime.createInstance({
+      workflowName: 'deadline-pushed-out-at-relock',
+    });
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore.update(stored!);
 
     // Simulate: another worker pushed the deadline into the future between scan and re-lock.
     const originalLock = instanceStore.lockByUuid.bind(instanceStore);
-    const lockSpy = vi.spyOn(instanceStore, "lockByUuid");
+    const lockSpy = vi.spyOn(instanceStore, 'lockByUuid');
     lockSpy.mockImplementationOnce(async (uuid: string) => {
       const row = await originalLock(uuid);
       if (row) {
-        row.expiresAt = new Date("2025-06-15T13:00:00.000Z"); // future vs fixed clock 12:00
+        row.expiresAt = new Date('2025-06-15T13:00:00.000Z'); // future vs fixed clock 12:00
       }
       return row;
     });
@@ -1246,22 +1267,22 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // Instance untouched: still waiting, no history.
     const final = await instanceStore.findByUuid(instance.uuid);
-    expect(final!.currentState).toBe("waiting");
+    expect(final!.currentState).toBe('waiting');
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(0);
 
     lockSpy.mockRestore();
   });
 
-  it("processExpiredWorkflows records a non-Error throw as a failed instance via String(error)", async () => {
+  it('processExpiredWorkflows records a non-Error throw as a failed instance via String(error)', async () => {
     const definition: WorkflowDefinition = {
-      name: "non-error-throw",
-      initialState: "waiting",
+      name: 'non-error-throw',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             expire: {
-              targetState: "expired",
+              targetState: 'expired',
               timeout: { afterMinutes: 30 },
             },
           },
@@ -1272,15 +1293,15 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
 
-    const instance = await runtime.createInstance({ workflowName: "non-error-throw" });
+    const instance = await runtime.createInstance({ workflowName: 'non-error-throw' });
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore.update(stored!);
 
     // Re-lock throws a plain string (not an Error instance).
-    const lockSpy = vi.spyOn(instanceStore, "lockByUuid").mockRejectedValueOnce("boom");
+    const lockSpy = vi.spyOn(instanceStore, 'lockByUuid').mockRejectedValueOnce('boom');
 
     const result = await runtime.processExpiredWorkflows();
 
@@ -1288,23 +1309,28 @@ describe("WorkflowRuntime onEnter integration", () => {
     // The re-lock in the failing attempt threw, but the *separate* failure-recording
     // transaction re-locks successfully and records the first retry attempt.
     expect(result.failed).toEqual([
-      { uuid: instance.uuid, error: "boom", attempts: 1, retryAt: new Date(fixedDate.getTime() + 60_000) },
+      {
+        uuid: instance.uuid,
+        error: 'boom',
+        attempts: 1,
+        retryAt: new Date(fixedDate.getTime() + 60_000),
+      },
     ]);
 
     lockSpy.mockRestore();
   });
 
-  it("processExpiredWorkflows handles a timeout event without targetState — instance stays in current state", async () => {
+  it('processExpiredWorkflows handles a timeout event without targetState — instance stays in current state', async () => {
     const definition: WorkflowDefinition = {
-      name: "timeout-no-target",
-      initialState: "waiting",
+      name: 'timeout-no-target',
+      initialState: 'waiting',
       states: {
         waiting: {
           events: {
             heartbeat: {
               // No targetState: prospectiveToState falls back to the current state.
               timeout: { afterMinutes: 30 },
-              commands: [{ name: "recordHeartbeat" }],
+              commands: [{ name: 'recordHeartbeat' }],
             },
           },
         },
@@ -1314,17 +1340,17 @@ describe("WorkflowRuntime onEnter integration", () => {
     definitionRegistry.register(definition);
 
     let captured: WorkflowExecutionContext | undefined;
-    commandRegistry.register("recordHeartbeat", {
+    commandRegistry.register('recordHeartbeat', {
       execute: async (_subject, ctx) => {
         captured = ctx;
         return { ok: true };
       },
     });
 
-    const instance = await runtime.createInstance({ workflowName: "timeout-no-target" });
+    const instance = await runtime.createInstance({ workflowName: 'timeout-no-target' });
 
     const stored = await instanceStore.findByUuid(instance.uuid);
-    stored!.expiresAt = new Date("2025-06-15T11:00:00.000Z");
+    stored!.expiresAt = new Date('2025-06-15T11:00:00.000Z');
     stored!.version++;
     await instanceStore.update(stored!);
 
@@ -1334,35 +1360,35 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     // prospectiveToState fell back to the current state.
     expect(captured).toBeDefined();
-    expect(captured!.toState).toBe("waiting");
+    expect(captured!.toState).toBe('waiting');
 
     // On success with no targetState the instance stays where it was.
     const final = await instanceStore.findByUuid(instance.uuid);
-    expect(final!.currentState).toBe("waiting");
+    expect(final!.currentState).toBe('waiting');
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(1);
-    expect(history[0].eventName).toBe("heartbeat");
-    expect(history[0].fromState).toBe("waiting");
-    expect(history[0].toState).toBe("waiting");
-    expect(history[0].outcome).toBe("success");
+    expect(history[0].eventName).toBe('heartbeat');
+    expect(history[0].fromState).toBe('waiting');
+    expect(history[0].toState).toBe('waiting');
+    expect(history[0].outcome).toBe('success');
   });
 
-  it("onEnter hop failure with a bare {ok:false} result records the fallback error message", async () => {
+  it('onEnter hop failure with a bare {ok:false} result records the fallback error message', async () => {
     const definition: WorkflowDefinition = {
-      name: "on-enter-bare-failure",
-      initialState: "draft",
+      name: 'on-enter-bare-failure',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
-            process: { targetState: "processing" },
+            process: { targetState: 'processing' },
           },
         },
         processing: {
           onEnter: {
-            targetState: "done",
-            errorState: "failed",
-            commands: [{ name: "bareFailOnEnter" }],
+            targetState: 'done',
+            errorState: 'failed',
+            commands: [{ name: 'bareFailOnEnter' }],
           },
         },
         done: {},
@@ -1372,193 +1398,205 @@ describe("WorkflowRuntime onEnter integration", () => {
 
     definitionRegistry.register(definition);
     // Bare failure: no message, no code — exercises the "Command failed" fallback.
-    commandRegistry.register("bareFailOnEnter", {
+    commandRegistry.register('bareFailOnEnter', {
       execute: async () => ({ ok: false }),
     });
 
-    const instance = await runtime.createInstance({ workflowName: "on-enter-bare-failure" });
+    const instance = await runtime.createInstance({ workflowName: 'on-enter-bare-failure' });
 
     const result = await runtime.triggerEvent({
       workflowInstanceUuid: instance.uuid,
-      eventName: "process",
+      eventName: 'process',
     });
 
-    expect(result.outcome).toBe("failure");
-    expect(result.toState).toBe("failed");
+    expect(result.outcome).toBe('failure');
+    expect(result.toState).toBe('failed');
 
     const history = await historyStore.findByInstanceUuid(instance.uuid);
     expect(history).toHaveLength(2);
-    expect(history[1].eventName).toBe("onEnter");
-    expect(history[1].toState).toBe("failed");
-    expect(history[1].outcome).toBe("failure");
-    expect(history[1].errorMessage).toBe("Command failed");
+    expect(history[1].eventName).toBe('onEnter');
+    expect(history[1].toState).toBe('failed');
+    expect(history[1].outcome).toBe('failure');
+    expect(history[1].errorMessage).toBe('Command failed');
   });
 
-  describe("context at each onEnter hop", () => {
+  describe('context at each onEnter hop', () => {
     it("a later hop's commands see the declared context of the state they run in", async () => {
       definitionRegistry.register({
-        name: "hop-context-read",
-        initialState: "start",
+        name: 'hop-context-read',
+        initialState: 'start',
         states: {
-          start: { events: { go: { targetState: "a" } } },
-          a: { context: { phase: "a" }, onEnter: { targetState: "b", commands: [{ name: "noop" }] } },
-          b: { context: { phase: "b" }, onEnter: { commands: [{ name: "readPhase" }] } },
+          start: { events: { go: { targetState: 'a' } } },
+          a: {
+            context: { phase: 'a' },
+            onEnter: { targetState: 'b', commands: [{ name: 'noop' }] },
+          },
+          b: { context: { phase: 'b' }, onEnter: { commands: [{ name: 'readPhase' }] } },
         },
       });
       const seen: unknown[] = [];
-      commandRegistry.register("noop", { execute: async () => ({ ok: true }) });
-      commandRegistry.register("readPhase", {
+      commandRegistry.register('noop', { execute: async () => ({ ok: true }) });
+      commandRegistry.register('readPhase', {
         execute: async (_subject, ctx) => {
-          seen.push(ctx.context["phase"]);
+          seen.push(ctx.context['phase']);
           return { ok: true };
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-read" });
-      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-read' });
+      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
-      expect(seen).toEqual(["b"]);
+      expect(seen).toEqual(['b']);
     });
 
     it("an errorState hop's commands see the error state's declared context", async () => {
       definitionRegistry.register({
-        name: "hop-context-error",
-        initialState: "start",
+        name: 'hop-context-error',
+        initialState: 'start',
         states: {
-          start: { events: { go: { targetState: "a" } } },
+          start: { events: { go: { targetState: 'a' } } },
           a: {
-            context: { phase: "a" },
-            onEnter: { targetState: "done", errorState: "err", commands: [{ name: "fail" }] },
+            context: { phase: 'a' },
+            onEnter: { targetState: 'done', errorState: 'err', commands: [{ name: 'fail' }] },
           },
-          err: { context: { phase: "err" }, onEnter: { commands: [{ name: "readPhase" }] } },
+          err: { context: { phase: 'err' }, onEnter: { commands: [{ name: 'readPhase' }] } },
           done: {},
         },
       });
       const seen: unknown[] = [];
-      commandRegistry.register("fail", { execute: async () => ({ ok: false }) });
-      commandRegistry.register("readPhase", {
+      commandRegistry.register('fail', { execute: async () => ({ ok: false }) });
+      commandRegistry.register('readPhase', {
         execute: async (_subject, ctx) => {
-          seen.push(ctx.context["phase"]);
+          seen.push(ctx.context['phase']);
           return { ok: true };
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-error" });
-      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-error' });
+      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
-      expect(seen).toEqual(["err"]);
+      expect(seen).toEqual(['err']);
     });
 
     it("an onEnter command's write to a key its own state declares is persisted (terminal state)", async () => {
       definitionRegistry.register({
-        name: "hop-context-write-terminal",
-        initialState: "start",
+        name: 'hop-context-write-terminal',
+        initialState: 'start',
         states: {
-          start: { events: { go: { targetState: "a" } } },
-          a: { context: { phase: "a" }, onEnter: { commands: [{ name: "writePhase" }] } },
+          start: { events: { go: { targetState: 'a' } } },
+          a: { context: { phase: 'a' }, onEnter: { commands: [{ name: 'writePhase' }] } },
         },
       });
-      commandRegistry.register("writePhase", {
+      commandRegistry.register('writePhase', {
         execute: async (_subject, ctx) => {
-          ctx.context["phase"] = "written-in-a";
+          ctx.context['phase'] = 'written-in-a';
           return { ok: true };
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-write-terminal" });
-      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-write-terminal' });
+      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
       const stored = await instanceStore.findByUuid(instance.uuid);
-      expect(stored!.context["phase"]).toBe("written-in-a");
+      expect(stored!.context['phase']).toBe('written-in-a');
     });
 
     it("an onEnter command's write to a key its own state declares is persisted (later hop)", async () => {
       definitionRegistry.register({
-        name: "hop-context-write-chain",
-        initialState: "start",
+        name: 'hop-context-write-chain',
+        initialState: 'start',
         states: {
-          start: { events: { go: { targetState: "a" } } },
-          a: { onEnter: { targetState: "b", commands: [{ name: "noop" }] } },
-          b: { context: { phase: "b" }, onEnter: { targetState: "c", commands: [{ name: "writePhase" }] } },
+          start: { events: { go: { targetState: 'a' } } },
+          a: { onEnter: { targetState: 'b', commands: [{ name: 'noop' }] } },
+          b: {
+            context: { phase: 'b' },
+            onEnter: { targetState: 'c', commands: [{ name: 'writePhase' }] },
+          },
           c: {},
         },
       });
-      commandRegistry.register("noop", { execute: async () => ({ ok: true }) });
-      commandRegistry.register("writePhase", {
+      commandRegistry.register('noop', { execute: async () => ({ ok: true }) });
+      commandRegistry.register('writePhase', {
         execute: async (_subject, ctx) => {
-          ctx.context["phase"] = "written-in-b";
+          ctx.context['phase'] = 'written-in-b';
           return { ok: true };
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-write-chain" });
-      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-write-chain' });
+      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
       const stored = await instanceStore.findByUuid(instance.uuid);
-      expect(stored!.currentState).toBe("c");
-      expect(stored!.context["phase"]).toBe("written-in-b");
+      expect(stored!.currentState).toBe('c');
+      expect(stored!.context['phase']).toBe('written-in-b');
     });
 
     it("the initial state's onEnter write to a key it declares survives createInstance", async () => {
       definitionRegistry.register({
-        name: "hop-context-write-initial",
-        initialState: "a",
+        name: 'hop-context-write-initial',
+        initialState: 'a',
         states: {
-          a: { context: { phase: "a" }, onEnter: { commands: [{ name: "writePhase" }] } },
+          a: { context: { phase: 'a' }, onEnter: { commands: [{ name: 'writePhase' }] } },
         },
       });
-      commandRegistry.register("writePhase", {
+      commandRegistry.register('writePhase', {
         execute: async (_subject, ctx) => {
-          ctx.context["phase"] = "written-in-a";
+          ctx.context['phase'] = 'written-in-a';
           return { ok: true };
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-write-initial" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-write-initial' });
 
       const stored = await instanceStore.findByUuid(instance.uuid);
-      expect(stored!.context["phase"]).toBe("written-in-a");
+      expect(stored!.context['phase']).toBe('written-in-a');
     });
 
     it("each observer snapshot holds the context at its own entry, without later commands' writes", async () => {
       definitionRegistry.register({
-        name: "hop-context-observers",
-        initialState: "start",
+        name: 'hop-context-observers',
+        initialState: 'start',
         states: {
-          start: { events: { go: { targetState: "a" } } },
-          a: { context: { phase: "a" }, onEnter: { targetState: "b", commands: [{ name: "markA" }] } },
-          b: { context: { phase: "b" }, onEnter: { targetState: "c", commands: [{ name: "markB" }] } },
+          start: { events: { go: { targetState: 'a' } } },
+          a: {
+            context: { phase: 'a' },
+            onEnter: { targetState: 'b', commands: [{ name: 'markA' }] },
+          },
+          b: {
+            context: { phase: 'b' },
+            onEnter: { targetState: 'c', commands: [{ name: 'markB' }] },
+          },
           c: {},
         },
       });
-      commandRegistry.register("markA", {
+      commandRegistry.register('markA', {
         execute: async (_subject, ctx) => {
-          ctx.context["markA"] = true;
+          ctx.context['markA'] = true;
           return { ok: true };
         },
       });
-      commandRegistry.register("markB", {
+      commandRegistry.register('markB', {
         execute: async (_subject, ctx) => {
-          ctx.context["markB"] = true;
+          ctx.context['markB'] = true;
           return { ok: true };
         },
       });
       const entries: Array<{ toState: string; context: Record<string, unknown> }> = [];
       runtime.addObserver({
-        name: "recorder",
+        name: 'recorder',
         onEnter: (event) => {
           entries.push({ toState: event.toState, context: { ...event.context } });
         },
       });
 
-      const instance = await runtime.createInstance({ workflowName: "hop-context-observers" });
+      const instance = await runtime.createInstance({ workflowName: 'hop-context-observers' });
       entries.length = 0;
-      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: "go" });
+      await runtime.triggerEvent({ workflowInstanceUuid: instance.uuid, eventName: 'go' });
 
       expect(entries).toEqual([
-        { toState: "a", context: { phase: "a" } },
-        { toState: "b", context: { phase: "b", markA: true } },
-        { toState: "c", context: { phase: "b", markA: true, markB: true } },
+        { toState: 'a', context: { phase: 'a' } },
+        { toState: 'b', context: { phase: 'b', markA: true } },
+        { toState: 'c', context: { phase: 'b', markA: true, markB: true } },
       ]);
     });
   });

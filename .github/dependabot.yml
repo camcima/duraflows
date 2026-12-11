@@ -12,14 +12,14 @@ updates:
     cooldown:
       default-days: 7
     commit-message:
-      prefix: "chore(deps)"
+      prefix: 'chore(deps)'
     # Every ignore entry needs a comment with the reason AND the exit condition.
     ignore:
       # Majors only: @types/node majors track Node.js majors, so moving to a
       # new one is a deliberate decision rather than a weekly bump. Minor and
       # patch updates within the current major still flow through. Lift this
       # entry when the repo's minimum supported Node major moves.
-      - dependency-name: "@types/node"
+      - dependency-name: '@types/node'
         update-types:
           - version-update:semver-major
       # TypeScript majors are held: the repo stays on 5.x (the `typescript`
@@ -32,7 +32,7 @@ updates:
       # Held by the maintainer (2026-10): the lockfile tracks NestJS 12 and the
       # nestjs-compat CI matrix re-resolves NestJS 11 and 12 on every run. Remove
       # this entry to resume updates once the maintainer lifts the hold.
-      - dependency-name: "@nestjs/*"
+      - dependency-name: '@nestjs/*'
     # Dependabot places a dependency in the FIRST group whose patterns match,
     # so order matters: catch-alls stay last. Anything matching no group still
     # gets its own PR, which is what keeps majors reviewable.
@@ -70,7 +70,7 @@ updates:
     cooldown:
       default-days: 7
     commit-message:
-      prefix: "ci(deps)"
+      prefix: 'ci(deps)'
     groups:
       # init and analyze must always run the same version of the action; a
       # mismatch fails the job ("Loaded a configuration file for version X,
@@ -80,13 +80,13 @@ updates:
       # SHAs match, regardless of how far the version moved.
       codeql:
         patterns:
-          - "github/codeql-action*"
+          - 'github/codeql-action*'
       # Remaining actions are SHA-pinned and exercised by CI on every PR, so
       # minor and patch bumps batch safely. Majors fall through to their own
       # PR: an action major can change inputs or runtime.
       actions:
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch

@@ -1,20 +1,20 @@
-import { randomUUID } from "node:crypto";
-import type { WorkflowDefinition } from "../types/definition.js";
-import type { CommandResult, WorkflowExecutionContext } from "../types/runtime.js";
-import type { CommandExecutor } from "./command-executor.js";
-import { CommandFailureError, OnEnterDepthExceededError } from "../errors/index.js";
+import { randomUUID } from 'node:crypto';
+import type { WorkflowDefinition } from '../types/definition.js';
+import type { CommandResult, WorkflowExecutionContext } from '../types/runtime.js';
+import type { CommandExecutor } from './command-executor.js';
+import { CommandFailureError, OnEnterDepthExceededError } from '../errors/index.js';
 
 export interface OnEnterHopResult {
   fromState: string;
   toState: string;
   transitionUuid: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   commandResults: CommandResult[];
 }
 
 export interface OnEnterChainResult {
   finalState: string;
-  outcome: "success" | "failure";
+  outcome: 'success' | 'failure';
   hops: OnEnterHopResult[];
 }
 
@@ -50,7 +50,7 @@ export class OnEnterExecutor {
     let depth = 0;
     let predecessor: string | null = context.fromState;
     let currentEntryUuid: string = context.transitionUuid;
-    let chainOutcome: "success" | "failure" = "success";
+    let chainOutcome: 'success' | 'failure' = 'success';
 
     while (true) {
       const stateDef = definition.states[currentState];
@@ -77,25 +77,26 @@ export class OnEnterExecutor {
 
       const outcome = commandExecResult.outcome;
 
-      if (outcome === "failure") {
+      if (outcome === 'failure') {
         if (onEnter.errorState) {
           const errorEntryUuid = this.newUuid();
           await recordHop({
             fromState,
             toState: onEnter.errorState,
             transitionUuid: errorEntryUuid,
-            outcome: "failure",
+            outcome: 'failure',
             commandResults: commandExecResult.commandResults,
           });
-          chainOutcome = "failure";
+          chainOutcome = 'failure';
           predecessor = currentState;
           currentState = onEnter.errorState;
           currentEntryUuid = errorEntryUuid;
           continue;
         }
-        const failedResult = commandExecResult.commandResults[commandExecResult.commandResults.length - 1];
+        const failedResult =
+          commandExecResult.commandResults[commandExecResult.commandResults.length - 1];
         const failedCommandName = commands[commandExecResult.commandResults.length - 1].name;
-        throw new CommandFailureError(instanceUuid, "onEnter", failedCommandName, failedResult);
+        throw new CommandFailureError(instanceUuid, 'onEnter', failedCommandName, failedResult);
       }
 
       if (onEnter.targetState) {
@@ -104,7 +105,7 @@ export class OnEnterExecutor {
           fromState,
           toState: onEnter.targetState,
           transitionUuid: nextEntryUuid,
-          outcome: "success",
+          outcome: 'success',
           commandResults: commandExecResult.commandResults,
         });
         predecessor = currentState;
@@ -118,7 +119,7 @@ export class OnEnterExecutor {
           fromState,
           toState: currentState,
           transitionUuid: currentEntryUuid,
-          outcome: "success",
+          outcome: 'success',
           commandResults: commandExecResult.commandResults,
         });
       }

@@ -1,8 +1,12 @@
-import type { Kysely, Selectable } from "kysely";
-import type { WorkflowDefinitionStore, StoredWorkflowDefinition, WorkflowDefinition } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import type { WorkflowDatabase, WorkflowDefinitionsTable } from "./kysely-database.js";
-import { KyselyTransactionContext } from "./kysely-transaction-context.js";
+import type { Kysely, Selectable } from 'kysely';
+import type {
+  WorkflowDefinitionStore,
+  StoredWorkflowDefinition,
+  WorkflowDefinition,
+} from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import type { WorkflowDatabase, WorkflowDefinitionsTable } from './kysely-database.js';
+import { KyselyTransactionContext } from './kysely-transaction-context.js';
 
 export class KyselyWorkflowDefinitionStore implements WorkflowDefinitionStore {
   constructor(private readonly db: Kysely<WorkflowDatabase>) {}
@@ -19,14 +23,14 @@ export class KyselyWorkflowDefinitionStore implements WorkflowDefinitionStore {
   }): Promise<StoredWorkflowDefinition> {
     const executor = this.getExecutor();
     await executor
-      .insertInto("workflow_definitions")
+      .insertInto('workflow_definitions')
       .values({
         workflow_name: record.workflowName,
         version: record.version,
         content_hash: record.contentHash,
         definition_json: JSON.stringify(record.definitionJson),
       })
-      .onConflict((oc) => oc.columns(["workflow_name", "version"]).doNothing())
+      .onConflict((oc) => oc.columns(['workflow_name', 'version']).doNothing())
       .execute();
 
     const stored = await this.findByNameAndVersion(record.workflowName, record.version);
@@ -40,13 +44,16 @@ export class KyselyWorkflowDefinitionStore implements WorkflowDefinitionStore {
     return stored;
   }
 
-  async findByNameAndVersion(workflowName: string, version: number): Promise<StoredWorkflowDefinition | null> {
+  async findByNameAndVersion(
+    workflowName: string,
+    version: number,
+  ): Promise<StoredWorkflowDefinition | null> {
     const executor = this.getExecutor();
     const row = await executor
-      .selectFrom("workflow_definitions")
+      .selectFrom('workflow_definitions')
       .selectAll()
-      .where("workflow_name", "=", workflowName)
-      .where("version", "=", version)
+      .where('workflow_name', '=', workflowName)
+      .where('version', '=', version)
       .executeTakeFirst();
     if (!row) return null;
     return this.mapRow(row);
@@ -54,10 +61,10 @@ export class KyselyWorkflowDefinitionStore implements WorkflowDefinitionStore {
 
   async listVersions(workflowName: string): Promise<StoredWorkflowDefinition[]> {
     const rows = await this.getExecutor()
-      .selectFrom("workflow_definitions")
+      .selectFrom('workflow_definitions')
       .selectAll()
-      .where("workflow_name", "=", workflowName)
-      .orderBy("version")
+      .where('workflow_name', '=', workflowName)
+      .orderBy('version')
       .execute();
     return rows.map((row) => this.mapRow(row));
   }

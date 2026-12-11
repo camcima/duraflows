@@ -1,14 +1,18 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { Statemachine, WrongEventForStateError } from "@camcima/finita";
-import { EventExecutor } from "../../src/execution/event-executor.js";
-import { CommandExecutor } from "../../src/execution/command-executor.js";
-import { WorkflowCompiler } from "../../src/compilation/workflow-compiler.js";
-import { InvalidEventError, CommandFailureError, WorkflowError } from "../../src/errors/index.js";
-import type { WorkflowDefinition } from "../../src/types/definition.js";
-import type { WorkflowCommand, WorkflowExecutionContext, CommandResult } from "../../src/types/runtime.js";
-import type { WorkflowCommandRegistry } from "../../src/registry/command-registry.js";
-import type { WorkflowGuard } from "../../src/types/runtime.js";
-import type { WorkflowGuardRegistry } from "../../src/registry/guard-registry.js";
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { Statemachine, WrongEventForStateError } from '@camcima/finita';
+import { EventExecutor } from '../../src/execution/event-executor.js';
+import { CommandExecutor } from '../../src/execution/command-executor.js';
+import { WorkflowCompiler } from '../../src/compilation/workflow-compiler.js';
+import { InvalidEventError, CommandFailureError, WorkflowError } from '../../src/errors/index.js';
+import type { WorkflowDefinition } from '../../src/types/definition.js';
+import type {
+  WorkflowCommand,
+  WorkflowExecutionContext,
+  CommandResult,
+} from '../../src/types/runtime.js';
+import type { WorkflowCommandRegistry } from '../../src/registry/command-registry.js';
+import type { WorkflowGuard } from '../../src/types/runtime.js';
+import type { WorkflowGuardRegistry } from '../../src/registry/guard-registry.js';
 
 function makeGuardRegistry(guards: Record<string, WorkflowGuard>): WorkflowGuardRegistry {
   return {
@@ -30,9 +34,9 @@ function makeContext(overrides: Partial<WorkflowExecutionContext> = {}): Workflo
     context: {},
     metadata: {},
     commandMetadata: Object.freeze({}),
-    fromState: "test-from",
-    toState: "test-to",
-    transitionUuid: "00000000-0000-0000-0000-000000000002",
+    fromState: 'test-from',
+    toState: 'test-to',
+    transitionUuid: '00000000-0000-0000-0000-000000000002',
     ...overrides,
   };
 }
@@ -62,8 +66,8 @@ function failureCommand(resultOverrides: Partial<CommandResult> = {}): WorkflowC
   return {
     execute: async () => ({
       ok: false,
-      code: "FAIL",
-      message: "command failed",
+      code: 'FAIL',
+      message: 'command failed',
       ...resultOverrides,
     }),
   };
@@ -71,17 +75,17 @@ function failureCommand(resultOverrides: Partial<CommandResult> = {}): WorkflowC
 
 const compiler = new WorkflowCompiler();
 
-describe("EventExecutor", () => {
-  it("should transition to targetState when all commands succeed", async () => {
+describe('EventExecutor', () => {
+  it('should transition to targetState when all commands succeed', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf",
-      initialState: "draft",
+      name: 'test-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              targetState: "submitted",
-              commands: [{ name: "validate" }],
+              targetState: 'submitted',
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -96,26 +100,33 @@ describe("EventExecutor", () => {
     const commandExecutor = new CommandExecutor(registry);
     const executor = new EventExecutor(commandExecutor);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("success");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("submitted");
+    expect(result.outcome).toBe('success');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('submitted');
     expect(result.commandResults).toHaveLength(1);
     expect(result.commandResults[0].ok).toBe(true);
   });
 
-  it("should transition to errorState when a command fails and errorState is defined", async () => {
+  it('should transition to errorState when a command fails and errorState is defined', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-error",
-      initialState: "draft",
+      name: 'test-wf-error',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              targetState: "submitted",
-              errorState: "failed",
-              commands: [{ name: "validate" }],
+              targetState: 'submitted',
+              errorState: 'failed',
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -131,24 +142,31 @@ describe("EventExecutor", () => {
     const commandExecutor = new CommandExecutor(registry);
     const executor = new EventExecutor(commandExecutor);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-2", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-2',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("failure");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("failed");
+    expect(result.outcome).toBe('failure');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('failed');
     expect(result.commandResults).toHaveLength(1);
     expect(result.commandResults[0].ok).toBe(false);
   });
 
-  it("should throw InvalidEventError when event does not exist on state", async () => {
+  it('should throw InvalidEventError when event does not exist on state', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-invalid",
-      initialState: "draft",
+      name: 'test-wf-invalid',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              targetState: "submitted",
+              targetState: 'submitted',
             },
           },
         },
@@ -162,18 +180,18 @@ describe("EventExecutor", () => {
     const executor = new EventExecutor(commandExecutor);
 
     await expect(
-      executor.execute(compiled, "draft", "nonExistentEvent", "instance-6", {}, makeContext()),
+      executor.execute(compiled, 'draft', 'nonExistentEvent', 'instance-6', {}, makeContext()),
     ).rejects.toThrow(InvalidEventError);
   });
 
-  it.each(["toString", "constructor", "hasOwnProperty", "valueOf"])(
-    "should throw InvalidEventError for the inherited Object.prototype name %s",
+  it.each(['toString', 'constructor', 'hasOwnProperty', 'valueOf'])(
+    'should throw InvalidEventError for the inherited Object.prototype name %s',
     async (eventName) => {
       const definition: WorkflowDefinition = {
-        name: "test-wf-inherited",
-        initialState: "draft",
+        name: 'test-wf-inherited',
+        initialState: 'draft',
         states: {
-          draft: { events: { submit: { targetState: "submitted" } } },
+          draft: { events: { submit: { targetState: 'submitted' } } },
           submitted: {},
         },
       };
@@ -182,17 +200,17 @@ describe("EventExecutor", () => {
       const executor = new EventExecutor(new CommandExecutor(makeRegistry({})));
 
       await expect(
-        executor.execute(compiled, "draft", eventName, "instance-inherited", {}, makeContext()),
+        executor.execute(compiled, 'draft', eventName, 'instance-inherited', {}, makeContext()),
       ).rejects.toThrow(InvalidEventError);
     },
   );
 
-  it("should execute an event explicitly declared under an Object.prototype name", async () => {
+  it('should execute an event explicitly declared under an Object.prototype name', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-declared-tostring",
-      initialState: "draft",
+      name: 'test-wf-declared-tostring',
+      initialState: 'draft',
       states: {
-        draft: { events: { toString: { targetState: "submitted" } } },
+        draft: { events: { toString: { targetState: 'submitted' } } },
         submitted: {},
       },
     };
@@ -200,23 +218,30 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})));
 
-    const result = await executor.execute(compiled, "draft", "toString", "instance-declared", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'toString',
+      'instance-declared',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("success");
-    expect(result.toState).toBe("submitted");
+    expect(result.outcome).toBe('success');
+    expect(result.toState).toBe('submitted');
   });
 
-  it("should throw CommandFailureError when command fails and no errorState is defined", async () => {
+  it('should throw CommandFailureError when command fails and no errorState is defined', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-cmd-fail",
-      initialState: "draft",
+      name: 'test-wf-cmd-fail',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              targetState: "submitted",
+              targetState: 'submitted',
               // no errorState
-              commands: [{ name: "validate" }],
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -226,25 +251,25 @@ describe("EventExecutor", () => {
 
     const compiled = compiler.compile(definition);
     const registry = makeRegistry({
-      validate: failureCommand({ code: "VALIDATION_ERROR" }),
+      validate: failureCommand({ code: 'VALIDATION_ERROR' }),
     });
     const commandExecutor = new CommandExecutor(registry);
     const executor = new EventExecutor(commandExecutor);
 
-    await expect(executor.execute(compiled, "draft", "submit", "instance-7", {}, makeContext())).rejects.toThrow(
-      CommandFailureError,
-    );
+    await expect(
+      executor.execute(compiled, 'draft', 'submit', 'instance-7', {}, makeContext()),
+    ).rejects.toThrow(CommandFailureError);
   });
 
-  it("should succeed with no commands and transition to targetState", async () => {
+  it('should succeed with no commands and transition to targetState', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-no-cmds",
-      initialState: "draft",
+      name: 'test-wf-no-cmds',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              targetState: "submitted",
+              targetState: 'submitted',
               // no commands
             },
           },
@@ -258,24 +283,31 @@ describe("EventExecutor", () => {
     const commandExecutor = new CommandExecutor(registry);
     const executor = new EventExecutor(commandExecutor);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-8", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-8',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("success");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("submitted");
+    expect(result.outcome).toBe('success');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('submitted');
     expect(result.commandResults).toHaveLength(0);
   });
 
-  it("should make context mutations from commands available in the execution context", async () => {
+  it('should make context mutations from commands available in the execution context', async () => {
     const definition: WorkflowDefinition = {
-      name: "test-wf-ctx",
-      initialState: "draft",
+      name: 'test-wf-ctx',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             enrich: {
-              targetState: "enriched",
-              commands: [{ name: "setFlag" }, { name: "readFlag" }],
+              targetState: 'enriched',
+              commands: [{ name: 'setFlag' }, { name: 'readFlag' }],
             },
           },
         },
@@ -287,14 +319,14 @@ describe("EventExecutor", () => {
 
     const setFlagCommand: WorkflowCommand = {
       execute: async (_subject, ctx) => {
-        ctx.context["enriched"] = true;
+        ctx.context['enriched'] = true;
         return { ok: true };
       },
     };
 
     const readFlagCommand: WorkflowCommand = {
       execute: async (_subject, ctx) => {
-        capturedValue = ctx.context["enriched"];
+        capturedValue = ctx.context['enriched'];
         return { ok: true };
       },
     };
@@ -308,24 +340,24 @@ describe("EventExecutor", () => {
     const executor = new EventExecutor(commandExecutor);
 
     const ctx = makeContext();
-    const result = await executor.execute(compiled, "draft", "enrich", "instance-9", {}, ctx);
+    const result = await executor.execute(compiled, 'draft', 'enrich', 'instance-9', {}, ctx);
 
-    expect(result.outcome).toBe("success");
+    expect(result.outcome).toBe('success');
     expect(capturedValue).toBe(true);
-    expect(ctx.context["enriched"]).toBe(true);
+    expect(ctx.context['enriched']).toBe(true);
   });
 
-  it("runs commands when guard returns true", async () => {
+  it('runs commands when guard returns true', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
-              commands: [{ name: "validate" }],
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -336,29 +368,36 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const cmdRegistry = makeRegistry({ validate: successCommand() });
     const guardRegistry = makeGuardRegistry({
-      isVerified: { name: "isVerified", evaluate: () => true },
+      isVerified: { name: 'isVerified', evaluate: () => true },
     });
     const executor = new EventExecutor(new CommandExecutor(cmdRegistry), guardRegistry);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("success");
-    expect(result.toState).toBe("submitted");
+    expect(result.outcome).toBe('success');
+    expect(result.toState).toBe('submitted');
     expect(result.commandResults).toHaveLength(1);
     expect(result.rejectedBy).toBeUndefined();
   });
 
-  it("short-circuits with guard-rejected when guard returns false", async () => {
+  it('short-circuits with guard-rejected when guard returns false', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
-              commands: [{ name: "validate" }],
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -377,33 +416,40 @@ describe("EventExecutor", () => {
       },
     });
     const guardRegistry = makeGuardRegistry({
-      isVerified: { name: "isVerified", evaluate: () => false },
+      isVerified: { name: 'isVerified', evaluate: () => false },
     });
     const executor = new EventExecutor(new CommandExecutor(cmdRegistry), guardRegistry);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.fromState).toBe("draft");
-    expect(result.toState).toBe("draft");
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.fromState).toBe('draft');
+    expect(result.toState).toBe('draft');
     expect(result.commandResults).toEqual([]);
-    expect(result.rejectedBy).toBe("isVerified");
+    expect(result.rejectedBy).toBe('isVerified');
     expect(validateCalls).toBe(0);
   });
 
-  it("throws if a guard mutates ctx.context (guards are contractually pure)", async () => {
+  it('throws if a guard mutates ctx.context (guards are contractually pure)', async () => {
     // Defends the documented contract that guards are read-only predicates.
     // Without isolation, a mutation would silently leak into the persisted
     // instance.context downstream.
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "naughty" },
-              targetState: "submitted",
+              guard: { name: 'naughty' },
+              targetState: 'submitted',
             },
           },
         },
@@ -414,9 +460,9 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const guardRegistry = makeGuardRegistry({
       naughty: {
-        name: "naughty",
+        name: 'naughty',
         evaluate: (_subject, ctx) => {
-          (ctx.context as Record<string, unknown>).leak = "should not stick";
+          (ctx.context as Record<string, unknown>).leak = 'should not stick';
           return true;
         },
       },
@@ -424,24 +470,24 @@ describe("EventExecutor", () => {
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
     const baseContext = makeContext({ context: { existing: 1 } });
 
-    await expect(executor.execute(compiled, "draft", "submit", "instance-1", {}, baseContext)).rejects.toThrow(
-      /Cannot add property leak|object is not extensible|read[- ]only/i,
-    );
+    await expect(
+      executor.execute(compiled, 'draft', 'submit', 'instance-1', {}, baseContext),
+    ).rejects.toThrow(/Cannot add property leak|object is not extensible|read[- ]only/i);
 
     // Verify the original caller-owned context was not mutated.
     expect(baseContext.context).toEqual({ existing: 1 });
   });
 
-  it("supports async guards", async () => {
+  it('supports async guards', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
             },
           },
         },
@@ -451,28 +497,35 @@ describe("EventExecutor", () => {
 
     const compiled = compiler.compile(definition);
     const guardRegistry = makeGuardRegistry({
-      isVerified: { name: "isVerified", evaluate: async () => false },
+      isVerified: { name: 'isVerified', evaluate: async () => false },
     });
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.rejectedBy).toBe("isVerified");
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.rejectedBy).toBe('isVerified');
   });
 
   it("reports rejectedBy as the declared event-ref name, not the registered guard's own name property", async () => {
     // Defends against custom registries that store a guard under an alias key.
     // History/results should always cite the name the workflow definition uses.
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "submitterIsVerified" },
-              targetState: "submitted",
+              guard: { name: 'submitterIsVerified' },
+              targetState: 'submitted',
             },
           },
         },
@@ -483,26 +536,33 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     // Registry resolves "submitterIsVerified" to a guard whose internal `name` is different.
     const guardRegistry = makeGuardRegistry({
-      submitterIsVerified: { name: "internal-impl-id", evaluate: () => false },
+      submitterIsVerified: { name: 'internal-impl-id', evaluate: () => false },
     });
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.rejectedBy).toBe("submitterIsVerified");
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.rejectedBy).toBe('submitterIsVerified');
   });
 
-  it("propagates errors thrown by the guard", async () => {
+  it('propagates errors thrown by the guard', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "boom" },
-              targetState: "submitted",
+              guard: { name: 'boom' },
+              targetState: 'submitted',
             },
           },
         },
@@ -513,29 +573,29 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const guardRegistry = makeGuardRegistry({
       boom: {
-        name: "boom",
+        name: 'boom',
         evaluate: () => {
-          throw new Error("guard exploded");
+          throw new Error('guard exploded');
         },
       },
     });
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
 
-    await expect(executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext())).rejects.toThrow(
-      "guard exploded",
-    );
+    await expect(
+      executor.execute(compiled, 'draft', 'submit', 'instance-1', {}, makeContext()),
+    ).rejects.toThrow('guard exploded');
   });
 
-  it("exposes guard ref metadata via commandMetadata during evaluate", async () => {
+  it('exposes guard ref metadata via commandMetadata during evaluate', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "hasRole", metadata: { requiredRole: "manager" } },
-              targetState: "submitted",
+              guard: { name: 'hasRole', metadata: { requiredRole: 'manager' } },
+              targetState: 'submitted',
             },
           },
         },
@@ -547,7 +607,7 @@ describe("EventExecutor", () => {
     let observed: unknown;
     const guardRegistry = makeGuardRegistry({
       hasRole: {
-        name: "hasRole",
+        name: 'hasRole',
         evaluate: (_subject, ctx) => {
           observed = ctx.commandMetadata;
           return true;
@@ -556,21 +616,21 @@ describe("EventExecutor", () => {
     });
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
 
-    await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    await executor.execute(compiled, 'draft', 'submit', 'instance-1', {}, makeContext());
 
-    expect(observed).toEqual({ requiredRole: "manager" });
+    expect(observed).toEqual({ requiredRole: 'manager' });
   });
 
-  it("passes triggerMetadata and instance context through to the guard", async () => {
+  it('passes triggerMetadata and instance context through to the guard', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "checkBoth" },
-              targetState: "submitted",
+              guard: { name: 'checkBoth' },
+              targetState: 'submitted',
             },
           },
         },
@@ -583,7 +643,7 @@ describe("EventExecutor", () => {
     let seenContext: unknown;
     const guardRegistry = makeGuardRegistry({
       checkBoth: {
-        name: "checkBoth",
+        name: 'checkBoth',
         evaluate: (_subject, ctx) => {
           seenTrigger = ctx.triggerMetadata;
           seenContext = ctx.context;
@@ -595,30 +655,30 @@ describe("EventExecutor", () => {
 
     await executor.execute(
       compiled,
-      "draft",
-      "submit",
-      "instance-1",
+      'draft',
+      'submit',
+      'instance-1',
       {},
       makeContext({
-        triggerMetadata: { actor: "user-42" },
+        triggerMetadata: { actor: 'user-42' },
         context: { submitterVerified: true },
       }),
     );
 
-    expect(seenTrigger).toEqual({ actor: "user-42" });
+    expect(seenTrigger).toEqual({ actor: 'user-42' });
     expect(seenContext).toEqual({ submitterVerified: true });
   });
 
-  it("passes the subject through to the guard", async () => {
+  it('passes the subject through to the guard', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "subjectAware" },
-              targetState: "submitted",
+              guard: { name: 'subjectAware' },
+              targetState: 'submitted',
             },
           },
         },
@@ -630,7 +690,7 @@ describe("EventExecutor", () => {
     let seenSubject: unknown;
     const guardRegistry = makeGuardRegistry({
       subjectAware: {
-        name: "subjectAware",
+        name: 'subjectAware',
         evaluate: (subject) => {
           seenSubject = subject;
           return true;
@@ -638,25 +698,25 @@ describe("EventExecutor", () => {
       },
     });
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})), guardRegistry);
-    const subject = { orderId: "abc-123" };
+    const subject = { orderId: 'abc-123' };
 
-    await executor.execute(compiled, "draft", "submit", "instance-1", subject, makeContext());
+    await executor.execute(compiled, 'draft', 'submit', 'instance-1', subject, makeContext());
 
     expect(seenSubject).toBe(subject);
   });
 
-  it("returns guard-rejected (not failure routed to errorState) when guard rejects on an event with errorState", async () => {
+  it('returns guard-rejected (not failure routed to errorState) when guard rejects on an event with errorState', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
-              errorState: "submitFailed",
-              commands: [{ name: "validate" }],
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
+              errorState: 'submitFailed',
+              commands: [{ name: 'validate' }],
             },
           },
         },
@@ -668,28 +728,35 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const cmdRegistry = makeRegistry({ validate: successCommand() });
     const guardRegistry = makeGuardRegistry({
-      isVerified: { name: "isVerified", evaluate: () => false },
+      isVerified: { name: 'isVerified', evaluate: () => false },
     });
     const executor = new EventExecutor(new CommandExecutor(cmdRegistry), guardRegistry);
 
-    const result = await executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'draft',
+      'submit',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.toState).toBe("draft"); // not "submitFailed"
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.toState).toBe('draft'); // not "submitFailed"
     expect(result.commandResults).toEqual([]);
-    expect(result.rejectedBy).toBe("isVerified");
+    expect(result.rejectedBy).toBe('isVerified');
   });
 
-  it("rejects a command-only event with no targetState/errorState when guard returns false", async () => {
+  it('rejects a command-only event with no targetState/errorState when guard returns false', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "active",
+      name: 'guarded-wf',
+      initialState: 'active',
       states: {
         active: {
           events: {
             ping: {
-              guard: { name: "isAllowed" },
-              commands: [{ name: "log" }],
+              guard: { name: 'isAllowed' },
+              commands: [{ name: 'log' }],
             },
           },
         },
@@ -707,27 +774,34 @@ describe("EventExecutor", () => {
       },
     });
     const guardRegistry = makeGuardRegistry({
-      isAllowed: { name: "isAllowed", evaluate: () => false },
+      isAllowed: { name: 'isAllowed', evaluate: () => false },
     });
     const executor = new EventExecutor(new CommandExecutor(cmdRegistry), guardRegistry);
 
-    const result = await executor.execute(compiled, "active", "ping", "instance-1", {}, makeContext());
+    const result = await executor.execute(
+      compiled,
+      'active',
+      'ping',
+      'instance-1',
+      {},
+      makeContext(),
+    );
 
-    expect(result.outcome).toBe("guard-rejected");
-    expect(result.toState).toBe("active");
+    expect(result.outcome).toBe('guard-rejected');
+    expect(result.toState).toBe('active');
     expect(logCalls).toBe(0);
   });
 
-  it("throws when an event declares a guard but no guard registry is configured", async () => {
+  it('throws when an event declares a guard but no guard registry is configured', async () => {
     const definition: WorkflowDefinition = {
-      name: "guarded-wf",
-      initialState: "draft",
+      name: 'guarded-wf',
+      initialState: 'draft',
       states: {
         draft: {
           events: {
             submit: {
-              guard: { name: "isVerified" },
-              targetState: "submitted",
+              guard: { name: 'isVerified' },
+              targetState: 'submitted',
             },
           },
         },
@@ -738,38 +812,38 @@ describe("EventExecutor", () => {
     const compiled = compiler.compile(definition);
     const executor = new EventExecutor(new CommandExecutor(makeRegistry({})));
 
-    await expect(executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext())).rejects.toThrow(
-      WorkflowError,
-    );
-    await expect(executor.execute(compiled, "draft", "submit", "instance-1", {}, makeContext())).rejects.toThrow(
-      /guard "isVerified" but no guard registry/,
-    );
+    await expect(
+      executor.execute(compiled, 'draft', 'submit', 'instance-1', {}, makeContext()),
+    ).rejects.toThrow(WorkflowError);
+    await expect(
+      executor.execute(compiled, 'draft', 'submit', 'instance-1', {}, makeContext()),
+    ).rejects.toThrow(/guard "isVerified" but no guard registry/);
   });
 
-  describe("FinitaError handling", () => {
+  describe('FinitaError handling', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
 
-    it("wraps a FinitaError thrown by Statemachine.triggerEvent as WorkflowError with cause", async () => {
+    it('wraps a FinitaError thrown by Statemachine.triggerEvent as WorkflowError with cause', async () => {
       // Arrange: a definition with one event that has a targetState (so the
       // executor takes the Statemachine path, not the command-only short-circuit).
       const compiler = new WorkflowCompiler();
       const compiledWorkflow = compiler.compile({
-        name: "wrap-test",
-        initialState: "pending",
+        name: 'wrap-test',
+        initialState: 'pending',
         states: {
           pending: {
             events: {
-              go: { targetState: "done" },
+              go: { targetState: 'done' },
             },
           },
           done: {},
         },
       });
 
-      const original = new WrongEventForStateError("pending", "go");
-      vi.spyOn(Statemachine.prototype, "triggerEvent").mockRejectedValue(original);
+      const original = new WrongEventForStateError('pending', 'go');
+      vi.spyOn(Statemachine.prototype, 'triggerEvent').mockRejectedValue(original);
 
       const executor = new EventExecutor(new CommandExecutor(makeRegistry({})));
 
@@ -777,16 +851,18 @@ describe("EventExecutor", () => {
       try {
         await executor.execute(
           compiledWorkflow,
-          "pending",
-          "go",
-          "00000000-0000-0000-0000-000000000001",
+          'pending',
+          'go',
+          '00000000-0000-0000-0000-000000000001',
           { id: 1 },
           makeContext(),
         );
-        throw new Error("expected execute() to throw");
+        throw new Error('expected execute() to throw');
       } catch (err: unknown) {
         expect(err).toBeInstanceOf(WorkflowError);
-        expect((err as WorkflowError).message).toMatch(/Statemachine error during event "go" on state "pending"/);
+        expect((err as WorkflowError).message).toMatch(
+          /Statemachine error during event "go" on state "pending"/,
+        );
         expect((err as { cause: unknown }).cause).toBe(original);
       }
     });

@@ -1,5 +1,5 @@
-import type { WorkflowCommand } from "../types/runtime.js";
-import { WorkflowError } from "../errors/index.js";
+import type { WorkflowCommand } from '../types/runtime.js';
+import { WorkflowError } from '../errors/index.js';
 
 export interface WorkflowCommandRegistry {
   get(name: string): WorkflowCommand;

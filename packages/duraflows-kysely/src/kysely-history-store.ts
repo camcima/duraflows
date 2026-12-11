@@ -1,8 +1,8 @@
-import type { Kysely } from "kysely";
-import type { WorkflowHistoryStore, WorkflowHistoryRecord } from "@duraflows/core";
-import { WorkflowError } from "@duraflows/core";
-import type { WorkflowDatabase } from "./kysely-database.js";
-import { KyselyTransactionContext } from "./kysely-transaction-context.js";
+import type { Kysely } from 'kysely';
+import type { WorkflowHistoryStore, WorkflowHistoryRecord } from '@duraflows/core';
+import { WorkflowError } from '@duraflows/core';
+import type { WorkflowDatabase } from './kysely-database.js';
+import { KyselyTransactionContext } from './kysely-transaction-context.js';
 
 export class KyselyWorkflowHistoryStore implements WorkflowHistoryStore {
   constructor(private readonly db: Kysely<WorkflowDatabase>) {}
@@ -14,7 +14,7 @@ export class KyselyWorkflowHistoryStore implements WorkflowHistoryStore {
   async append(entry: WorkflowHistoryRecord): Promise<string> {
     const executor = this.getExecutor();
     const row = await executor
-      .insertInto("workflow_history")
+      .insertInto('workflow_history')
       .values({
         workflow_instance_uuid: entry.workflowInstanceUuid,
         from_state: entry.fromState,
@@ -27,12 +27,15 @@ export class KyselyWorkflowHistoryStore implements WorkflowHistoryStore {
         trigger_metadata_json: JSON.stringify(entry.triggerMetadata ?? {}),
         definition_version: entry.definitionVersion ?? null,
       })
-      .returning("uuid")
+      .returning('uuid')
       // `INSERT ... RETURNING` always yields a row, so an empty result means the
       // statement did not do what the adapter assumes. Surface that as the
       // library's own error type rather than kysely's `NoResultError`.
       .executeTakeFirstOrThrow(
-        () => new WorkflowError("Failed to append workflow history: INSERT ... RETURNING uuid returned no row"),
+        () =>
+          new WorkflowError(
+            'Failed to append workflow history: INSERT ... RETURNING uuid returned no row',
+          ),
       );
 
     return row.uuid;
@@ -47,11 +50,11 @@ export class KyselyWorkflowHistoryStore implements WorkflowHistoryStore {
     const offset = options?.offset ?? 0;
 
     const rows = await executor
-      .selectFrom("workflow_history")
+      .selectFrom('workflow_history')
       .selectAll()
-      .where("workflow_instance_uuid", "=", workflowInstanceUuid)
-      .orderBy("created_at", "desc")
-      .orderBy("uuid", "desc")
+      .where('workflow_instance_uuid', '=', workflowInstanceUuid)
+      .orderBy('created_at', 'desc')
+      .orderBy('uuid', 'desc')
       .limit(limit)
       .offset(offset)
       .execute();
@@ -61,10 +64,11 @@ export class KyselyWorkflowHistoryStore implements WorkflowHistoryStore {
       fromState: row.from_state,
       eventName: row.event_name,
       toState: row.to_state,
-      outcome: row.outcome as "success" | "failure" | "guard-rejected",
+      outcome: row.outcome as 'success' | 'failure' | 'guard-rejected',
       errorMessage: row.error_message ?? undefined,
       rejectedBy: row.rejected_by ?? undefined,
-      commandResultsJson: row.command_results_json as unknown as WorkflowHistoryRecord["commandResultsJson"],
+      commandResultsJson:
+        row.command_results_json as unknown as WorkflowHistoryRecord['commandResultsJson'],
       triggerMetadata: row.trigger_metadata_json as Record<string, unknown> | undefined,
       definitionVersion: row.definition_version ?? undefined,
       createdAt: row.created_at,

@@ -1,8 +1,8 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable } from '@nestjs/common';
 // Deep import with an explicit `.js`: NestJS 12 maps `./*.js` in its exports
 // map, and NestJS 11 (CommonJS, no exports map) resolves the file directly.
-import { INJECTABLE_WATERMARK } from "@nestjs/common/constants.js";
-import { DiscoveryService } from "@nestjs/core";
+import { INJECTABLE_WATERMARK } from '@nestjs/common/constants.js';
+import { DiscoveryService } from '@nestjs/core';
 
 const WorkflowCommandDecorator = DiscoveryService.createDecorator<string>();
 

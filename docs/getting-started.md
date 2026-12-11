@@ -47,10 +47,10 @@ Copy **all** migration files in that directory and apply them in order with your
 Use this to choose between `gen_random_uuid()` (PG 13+) and `uuidv7()` (PG 18+, time-ordered):
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 // For PostgreSQL 18+ (time-ordered UUIDs)
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" });
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' });
 
 // For PostgreSQL 13-17 (random UUIDs, the default)
 const { up, down } = generateMigrationSql();
@@ -129,48 +129,48 @@ The migration creates six indexes:
 Create a workflow definition as a plain TypeScript object:
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/core";
+import type { WorkflowDefinition } from '@duraflows/core';
 
 export const ticketWorkflow: WorkflowDefinition = {
-  name: "support-ticket",
-  initialState: "open",
+  name: 'support-ticket',
+  initialState: 'open',
   states: {
     open: {
       events: {
         Assign: {
-          targetState: "in_progress",
+          targetState: 'in_progress',
         },
         Close: {
-          targetState: "closed",
+          targetState: 'closed',
         },
       },
     },
     in_progress: {
       events: {
         Resolve: {
-          targetState: "resolved",
-          commands: [{ name: "sendResolutionEmail" }],
+          targetState: 'resolved',
+          commands: [{ name: 'sendResolutionEmail' }],
         },
         Escalate: {
-          targetState: "escalated",
+          targetState: 'escalated',
         },
       },
     },
     escalated: {
       events: {
         Resolve: {
-          targetState: "resolved",
-          commands: [{ name: "sendResolutionEmail" }],
+          targetState: 'resolved',
+          commands: [{ name: 'sendResolutionEmail' }],
         },
       },
     },
     resolved: {
       events: {
         Reopen: {
-          targetState: "open",
+          targetState: 'open',
         },
         AutoClose: {
-          targetState: "closed",
+          targetState: 'closed',
           timeout: { afterDays: 7 },
         },
       },
@@ -185,23 +185,23 @@ export const ticketWorkflow: WorkflowDefinition = {
 **With NestJS** -- use the `@WorkflowCommand` decorator to auto-register:
 
 ```ts
-import { WorkflowCommand } from "@duraflows/nestjs";
+import { WorkflowCommand } from '@duraflows/nestjs';
 import type {
   WorkflowCommand as WorkflowCommandInterface,
   CommandResult,
   WorkflowExecutionContext,
-} from "@duraflows/core";
+} from '@duraflows/core';
 
-@WorkflowCommand("sendResolutionEmail")
+@WorkflowCommand('sendResolutionEmail')
 export class SendResolutionEmailCommand implements WorkflowCommandInterface {
   async execute(subject: unknown, context: WorkflowExecutionContext): Promise<CommandResult> {
     const ticket = subject as Ticket;
     await emailService.send({
       to: ticket.customerEmail,
-      template: "ticket-resolved",
+      template: 'ticket-resolved',
       data: { ticketId: ticket.id },
     });
-    return { ok: true, code: "EMAIL_SENT" };
+    return { ok: true, code: 'EMAIL_SENT' };
   }
 }
 ```
@@ -209,17 +209,17 @@ export class SendResolutionEmailCommand implements WorkflowCommandInterface {
 **Without NestJS:**
 
 ```ts
-import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from '@duraflows/core';
 
 export class SendResolutionEmailCommand implements WorkflowCommand {
   async execute(subject: unknown, context: WorkflowExecutionContext): Promise<CommandResult> {
     const ticket = subject as Ticket;
     await emailService.send({
       to: ticket.customerEmail,
-      template: "ticket-resolved",
+      template: 'ticket-resolved',
       data: { ticketId: ticket.id },
     });
-    return { ok: true, code: "EMAIL_SENT" };
+    return { ok: true, code: 'EMAIL_SENT' };
   }
 }
 ```
@@ -229,12 +229,12 @@ export class SendResolutionEmailCommand implements WorkflowCommand {
 **With NestJS:**
 
 ```ts
-import { Module } from "@nestjs/common";
-import { Pool } from "pg";
-import { WorkflowModule } from "@duraflows/nestjs";
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { ticketWorkflow } from "./workflows/ticket.workflow";
-import { SendResolutionEmailCommand } from "./commands/send-resolution-email.command";
+import { Module } from '@nestjs/common';
+import { Pool } from 'pg';
+import { WorkflowModule } from '@duraflows/nestjs';
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { ticketWorkflow } from './workflows/ticket.workflow';
+import { SendResolutionEmailCommand } from './commands/send-resolution-email.command';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -261,9 +261,9 @@ import {
   InMemoryCommandRegistry,
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
-import { pgWorkflowProviders } from "@duraflows/pg";
-import { Pool } from "pg";
+} from '@duraflows/core';
+import { pgWorkflowProviders } from '@duraflows/pg';
+import { Pool } from 'pg';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -274,7 +274,7 @@ const definitionRegistry = new InMemoryDefinitionRegistry({
 definitionRegistry.register(ticketWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
-commandRegistry.register("sendResolutionEmail", new SendResolutionEmailCommand());
+commandRegistry.register('sendResolutionEmail', new SendResolutionEmailCommand());
 
 const runtime = new WorkflowRuntime({
   definitionRegistry,
@@ -290,8 +290,8 @@ await runtime.initialize(); // surfaces definition/version errors at boot
 ```ts
 // Create a new ticket workflow instance
 const instance = await runtime.createInstance({
-  workflowName: "support-ticket",
-  metadata: { ticketId: "TK-001" },
+  workflowName: 'support-ticket',
+  metadata: { ticketId: 'TK-001' },
 });
 // instance.currentState === "open"
 
@@ -299,17 +299,17 @@ const instance = await runtime.createInstance({
 const handle = runtime.getHandle(instance.uuid);
 
 // Assign the ticket
-const result = await handle.triggerEvent("Assign", {
+const result = await handle.triggerEvent('Assign', {
   subject: ticket,
-  triggerMetadata: { source: "user", actor: agentUuid },
+  triggerMetadata: { source: 'user', actor: agentUuid },
 });
 // result.outcome === "success"
 // result.toState === "in_progress"
 
 // Resolve it (executes sendResolutionEmail command)
-const resolveResult = await handle.triggerEvent("Resolve", {
+const resolveResult = await handle.triggerEvent('Resolve', {
   subject: ticket,
-  triggerMetadata: { source: "user", actor: agentUuid },
+  triggerMetadata: { source: 'user', actor: agentUuid },
 });
 // resolveResult.toState === "resolved"
 // resolveResult.commandResults[0].ok === true
@@ -324,16 +324,16 @@ The resolved state has a 7-day auto-close timeout. Run the timeout processor per
 const result = await runtime.processExpiredWorkflows({ limit: 100 });
 console.log(`Processed ${result.processed}, guard-rejected ${result.rejected}`);
 if (result.failed.length > 0) {
-  console.warn(`Failed: ${result.failed.map((f) => f.uuid).join(", ")}`);
+  console.warn(`Failed: ${result.failed.map((f) => f.uuid).join(', ')}`);
 }
 ```
 
 In NestJS, use a cron job:
 
 ```ts
-import { Injectable } from "@nestjs/common";
-import { Cron, CronExpression } from "@nestjs/schedule";
-import { WorkflowTimeoutService } from "@duraflows/nestjs";
+import { Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { WorkflowTimeoutService } from '@duraflows/nestjs';
 
 @Injectable()
 export class TimeoutScheduler {
@@ -379,9 +379,9 @@ When a workflow enters `validating` (via any event or timeout), the `runValidati
 Apply optional migration `007_event_idempotency.sql` and configure your persistence with `{ idempotency: true }`. Use the provider's webhook event ID for every retry of that occurrence:
 
 ```ts
-await handle.triggerEvent("PaymentReceived", {
+await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  idempotencyKey: "payment-provider:event_123",
+  idempotencyKey: 'payment-provider:event_123',
 });
 ```
 
@@ -422,8 +422,8 @@ NestJS resolves constructor dependencies from emitted decorator metadata. These 
 
 ```ts
 // vitest.config.ts — only needed on Vite 7 (Vitest 4.0)
-import { defineConfig } from "vitest/config";
-import swc from "unplugin-swc";
+import { defineConfig } from 'vitest/config';
+import swc from 'unplugin-swc';
 
 export default defineConfig({
   plugins: [swc.vite()],

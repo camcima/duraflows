@@ -1,6 +1,6 @@
 ---
 name: duraflows-developer
-description: "Provides domain expertise for developing durable workflows with @duraflows/core, @duraflows/pg, @duraflows/kysely, and @duraflows/nestjs. Use when writing, reviewing, or debugging code that imports duraflows packages, defines WorkflowDefinition objects, implements WorkflowCommand handlers, configures WorkflowModule, or works with workflow states, events, commands, timeouts, or onEnter chains."
+description: 'Provides domain expertise for developing durable workflows with @duraflows/core, @duraflows/pg, @duraflows/kysely, and @duraflows/nestjs. Use when writing, reviewing, or debugging code that imports duraflows packages, defines WorkflowDefinition objects, implements WorkflowCommand handlers, configures WorkflowModule, or works with workflow states, events, commands, timeouts, or onEnter chains.'
 ---
 
 # duraflows Developer Guide
@@ -36,13 +36,13 @@ Commands call APIs, write to databases, and send messages. Synchronous `triggerE
 A plain TypeScript object describing the state machine:
 
 ```ts
-import type { WorkflowDefinition } from "@duraflows/core";
+import type { WorkflowDefinition } from '@duraflows/core';
 
 const workflow: WorkflowDefinition = {
-  name: "order", // unique identifier
+  name: 'order', // unique identifier
   version: 1, // (v5.0.0) optional, defaults to 1 — see Definition Versions below
-  versionPolicy: "pinned", // (v7.0.0) optional, defaults to "pinned" — see Definition Versions below
-  initialState: "new", // must exist in states
+  versionPolicy: 'pinned', // (v7.0.0) optional, defaults to "pinned" — see Definition Versions below
+  initialState: 'new', // must exist in states
   states: {
     new: {/* WorkflowStateDefinition */},
     processing: {/* ... */},
@@ -66,7 +66,7 @@ Opt out with `versionPolicy: "latest"` to keep pre-7.0.0 behavior for a workflow
 **Deploying a change safely:** bump `version`; keep the commands/guards the old version references registered until every instance stamped with it has drained -- `initialize()`'s startup executability check (`onUnresolvable: "fail"`, the default) fails startup if you delete them too early. Use `runtime.listDefinitionVersions(name)` to check `activeInstances === 0` before retiring them:
 
 ```ts
-const versions = await runtime.listDefinitionVersions("order");
+const versions = await runtime.listDefinitionVersions('order');
 // [{ version: 1, activeInstances: 0, ... }, { version: 2, activeInstances: 42, ... }]
 ```
 
@@ -81,22 +81,22 @@ const versions = await runtime.listDefinitionVersions("order");
 **(v7.2.0) Three behavior changes reach every caller**, even one that passes none of the new inputs below: a `transformContext` returning an object whose prototype isn't a plain object prototype (a `Date`, `Map`, class instance), or one whose `toJSON` turns it into a non-object, now fails that instance with `transformContext must return a plain object` (non-objects and arrays already did in 7.1; plain objects from another realm, such as Jest's vm contexts, are accepted); a `findInstanceUuids` page that isn't strictly ascending past the cursor, or that contains an entry that is not a non-empty string, now interrupts the call (`MigrationInterruptedError`, below) instead of being trusted, and an over-long page is truncated to the requested size; and a `findInstanceUuids` rejection now arrives wrapped as `MigrationInterruptedError`, `cause` set to the original error -- so an `instanceof <YourStoreError>` check must test `error.cause`, not `error`. `MigrateInstancesResult` also gains two required fields, `nextCursor` and `warnings` -- hand-built results, mocks and exact `toEqual` assertions need both.
 
 ```ts
-import { MigrationInterruptedError, type MigrateInstancesResult } from "@duraflows/core";
+import { MigrationInterruptedError, type MigrateInstancesResult } from '@duraflows/core';
 
 const input = {
-  workflowName: "order",
+  workflowName: 'order',
   fromVersion: 3,
   toVersion: 4,
-  stateMapping: { awaiting_review: "awaiting_approval" }, // renamed/removed states only
-  excludeStates: ["completed", "cancelled"], // leave finished instances alone
+  stateMapping: { awaiting_review: 'awaiting_approval' }, // renamed/removed states only
+  excludeStates: ['completed', 'cancelled'], // leave finished instances alone
 };
 
 // Always dry-run first, with the same filter as the real run.
 const preview = await runtime.migrateInstances({ ...input, dryRun: true });
 console.log(preview.migrated.length, preview.skipped, preview.failed, preview.warnings);
 
-const skipped: MigrateInstancesResult["skipped"] = [];
-const failed: MigrateInstancesResult["failed"] = [];
+const skipped: MigrateInstancesResult['skipped'] = [];
+const failed: MigrateInstancesResult['failed'] = [];
 let cursor: string | undefined;
 let interruptions = 0;
 for (;;) {
@@ -117,14 +117,17 @@ for (;;) {
 
 // The cursor never re-examines a failure: retry those once by UUID.
 if (failed.length > 0) {
-  const retry = await runtime.migrateInstances({ ...input, instanceUuids: failed.map((f) => f.uuid) });
+  const retry = await runtime.migrateInstances({
+    ...input,
+    instanceUuids: failed.map((f) => f.uuid),
+  });
   skipped.push(...retry.skipped);
   failed.splice(0, failed.length, ...retry.failed);
 }
-console.warn("left on v3:", skipped, failed);
+console.warn('left on v3:', skipped, failed);
 
 // Confirm the version drained.
-const v3 = (await runtime.listDefinitionVersions("order")).find((v) => v.version === 3);
+const v3 = (await runtime.listDefinitionVersions('order')).find((v) => v.version === 3);
 console.log(`v3 active instances: ${v3?.activeInstances ?? 0}`);
 ```
 
@@ -208,10 +211,10 @@ Per-event preconditions. A guard is a **read-only** predicate that decides wheth
 - "Is the deadline reached?" + a timeout → only auto-progress past business hours
 
 ```ts
-import type { WorkflowGuard, WorkflowExecutionContext } from "@duraflows/core";
+import type { WorkflowGuard, WorkflowExecutionContext } from '@duraflows/core';
 
 class IsVerifiedGuard implements WorkflowGuard<Customer> {
-  readonly name = "isVerified";
+  readonly name = 'isVerified';
   evaluate(subject: Customer, ctx: WorkflowExecutionContext): boolean {
     return subject.verified === true;
   }
@@ -272,7 +275,7 @@ Note: `getAvailableEvents` lists events by state shape — it does **not** evalu
 Commands implement the `WorkflowCommand` interface and execute side effects:
 
 ```ts
-import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from "@duraflows/core";
+import type { WorkflowCommand, CommandResult, WorkflowExecutionContext } from '@duraflows/core';
 
 class ChargePaymentCommand implements WorkflowCommand<Order> {
   async execute(subject: Order, ctx: WorkflowExecutionContext): Promise<CommandResult> {
@@ -282,10 +285,10 @@ class ChargePaymentCommand implements WorkflowCommand<Order> {
       const charge = await this.gateway.charge(subject.total, customerId);
       ctx.context.chargeId = charge.id; // write mutable context
       ctx.context.chargedAt = ctx.now.toISOString(); // use ctx.now, NOT Date.now()
-      return { ok: true, code: "CHARGED" };
+      return { ok: true, code: 'CHARGED' };
     } catch (err) {
-      console.error("chargePayment failed", { customerId, err }); // raw error stays in server logs
-      return { ok: false, code: "PAYMENT_FAILED", message: "Payment charge failed" };
+      console.error('chargePayment failed', { customerId, err }); // raw error stays in server logs
+      return { ok: false, code: 'PAYMENT_FAILED', message: 'Payment charge failed' };
     }
   }
 }
@@ -339,8 +342,8 @@ interface WorkflowExecutionContext {
 ```ts
 // In the workflow definition:
 commands: [
-  { name: "send-notification", metadata: { channel: "email", template: "payment-confirmed" } },
-  { name: "send-notification", metadata: { channel: "sms", template: "delivered" } },
+  { name: 'send-notification', metadata: { channel: 'email', template: 'payment-confirmed' } },
+  { name: 'send-notification', metadata: { channel: 'sms', template: 'delivered' } },
 ];
 
 // In the handler:
@@ -384,10 +387,10 @@ class SendNotificationCommand implements WorkflowCommand {
   async execute(subject, ctx): Promise<CommandResult> {
     try {
       await this.mailer.send(/* ... */);
-      return { ok: true, code: "NOTIFICATION_SENT" };
+      return { ok: true, code: 'NOTIFICATION_SENT' };
     } catch (err) {
-      console.error("sendNotification failed", err); // raw error stays in server logs
-      return { ok: false, code: "MAIL_DOWN", message: "Notification email failed" };
+      console.error('sendNotification failed', err); // raw error stays in server logs
+      return { ok: false, code: 'MAIL_DOWN', message: 'Notification email failed' };
     }
   }
 }
@@ -413,10 +416,10 @@ class SendNotificationCommand implements WorkflowCommand {
 Observers are post-commit lifecycle hooks (v1.0.0). The runtime fires a `StateEnterEvent` on every state entry — events, onEnter hops, timeouts, and the initial `createInstance` entry — **after** the transaction commits.
 
 ```ts
-import type { WorkflowObserver, StateEnterEvent } from "@duraflows/core";
+import type { WorkflowObserver, StateEnterEvent } from '@duraflows/core';
 
 const auditObserver: WorkflowObserver = {
-  name: "audit",
+  name: 'audit',
   onEnter: async (event: StateEnterEvent) => {
     await auditLog.record({
       workflow: event.workflowName,
@@ -498,12 +501,12 @@ This means state-defined context acts as "reset" values. If a command writes `pa
 ### NestJS (synchronous)
 
 ```ts
-import { WorkflowModule } from "@duraflows/nestjs";
-import { pgWorkflowProviders } from "@duraflows/pg";
+import { WorkflowModule } from '@duraflows/nestjs';
+import { pgWorkflowProviders } from '@duraflows/pg';
 
 WorkflowModule.forRoot({
   workflows: [orderWorkflow],
-  commands: [{ name: "chargePayment", useClass: ChargePaymentCommand }],
+  commands: [{ name: 'chargePayment', useClass: ChargePaymentCommand }],
   guards: [new IsVerifiedGuard()], // v1.1.0: built-in guards composed into an InMemoryGuardRegistry
   persistence: pgWorkflowProviders(pool),
   enableControllers: true, // optional REST endpoints
@@ -517,11 +520,11 @@ WorkflowModule.forRoot({
 ```ts
 WorkflowModule.forRootAsync<[ConfigService, AuditService]>({
   imports: [ConfigModule, AuditModule],
-  commands: [{ name: "chargePayment", useClass: ChargePaymentCommand }],
+  commands: [{ name: 'chargePayment', useClass: ChargePaymentCommand }],
   useFactory: (config, audit) => ({
     workflows: [orderWorkflow],
-    persistence: pgWorkflowProviders(new Pool({ connectionString: config.get("DATABASE_URL") })),
-    observers: [{ name: "audit", onEnter: (e) => audit.record(e) }],
+    persistence: pgWorkflowProviders(new Pool({ connectionString: config.get('DATABASE_URL') })),
+    observers: [{ name: 'audit', onEnter: (e) => audit.record(e) }],
     guards: [new IsVerifiedGuard()], // v1.1.0; or pass a prebuilt guardRegistry instead (mutually exclusive)
     onObserverError: (error, observer, event) => {
       logger.warn(`Observer "${observer.name}" failed for ${event.instanceUuid}: ${String(error)}`);
@@ -553,9 +556,9 @@ WorkflowModule.forRootAsync<[pg.Pool, OrderAuditObserver]>({
 ### NestJS @WorkflowCommand Decorator
 
 ```ts
-import { WorkflowCommand } from "@duraflows/nestjs";
+import { WorkflowCommand } from '@duraflows/nestjs';
 
-@WorkflowCommand("chargePayment") // auto-discovered, no need for explicit commands array
+@WorkflowCommand('chargePayment') // auto-discovered, no need for explicit commands array
 export class ChargePaymentCommand implements WorkflowCommandInterface {
   constructor(private readonly gateway: PaymentGateway) {} // NestJS DI
   async execute(subject: unknown, ctx: WorkflowExecutionContext): Promise<CommandResult> {
@@ -576,8 +579,8 @@ import {
   InMemoryGuardRegistry, // v1.1.0
   WorkflowValidator,
   WorkflowCompiler,
-} from "@duraflows/core";
-import { pgWorkflowProviders } from "@duraflows/pg";
+} from '@duraflows/core';
+import { pgWorkflowProviders } from '@duraflows/pg';
 
 const persistence = pgWorkflowProviders(pool);
 // Pass a validator and compiler: without them register() accepts an invalid
@@ -589,11 +592,11 @@ const definitionRegistry = new InMemoryDefinitionRegistry({
 definitionRegistry.register(orderWorkflow); // validates + compiles eagerly
 
 const commandRegistry = new InMemoryCommandRegistry();
-commandRegistry.register("chargePayment", new ChargePaymentCommand(gateway));
+commandRegistry.register('chargePayment', new ChargePaymentCommand(gateway));
 
 // v1.1.0: only required if any definition uses an event guard
 const guardRegistry = new InMemoryGuardRegistry();
-guardRegistry.register("isVerified", new IsVerifiedGuard());
+guardRegistry.register('isVerified', new IsVerifiedGuard());
 
 const runtime = new WorkflowRuntime({
   definitionRegistry,
@@ -616,10 +619,10 @@ In NestJS, `WorkflowModule` does this automatically -- it registers a `WorkflowR
 ### Database Setup
 
 ```ts
-import { generateMigrationSql } from "@duraflows/pg";
+import { generateMigrationSql } from '@duraflows/pg';
 
 const { up, down } = generateMigrationSql(); // PG 13+ (gen_random_uuid)
-const { up, down } = generateMigrationSql({ uuidStrategy: "uuidv7" }); // PG 18+ (time-ordered)
+const { up, down } = generateMigrationSql({ uuidStrategy: 'uuidv7' }); // PG 18+ (time-ordered)
 ```
 
 Or copy **all** the reference migrations from `node_modules/@duraflows/pg/sql/dbmate/` (`001` through `006`) and apply them in order. `005_timeout_retries.sql` adds the `timeout_*` columns and **must be applied before deploying 6.0.0**: the runtime reads and writes them on every operation. `006_definition_version_index.sql` is recommended, not required: it adds an index that keeps the 7.0.0 startup executability check and `listDefinitionVersions()` cheap on large tables.
@@ -631,12 +634,12 @@ Or copy **all** the reference migrations from `node_modules/@duraflows/pg/sql/db
 The recommended way to interact with workflow instances:
 
 ```ts
-const instance = await runtime.createInstance({ workflowName: "order", metadata: { orderId } });
+const instance = await runtime.createInstance({ workflowName: 'order', metadata: { orderId } });
 const handle = runtime.getHandle(instance.uuid); // sync, no DB call
 
-const result = await handle.triggerEvent("PaymentReceived", {
+const result = await handle.triggerEvent('PaymentReceived', {
   subject: order,
-  triggerMetadata: { source: "webhook" },
+  triggerMetadata: { source: 'webhook' },
 });
 
 const events = await handle.getAvailableEvents();
@@ -693,7 +696,7 @@ new WorkflowRuntime({
 Operators list parked instances, fix the cause, then re-arm them:
 
 ```ts
-const parked = await runtime.findParkedTimeouts({ workflowName: "order", limit: 50 }); // oldest-parked first; limit defaults to 100
+const parked = await runtime.findParkedTimeouts({ workflowName: 'order', limit: 50 }); // oldest-parked first; limit defaults to 100
 await runtime.rearmTimeout(parked[0].uuid); // clears timeoutRetry; the next sweep retries it
 ```
 

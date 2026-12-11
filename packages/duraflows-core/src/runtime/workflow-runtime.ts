@@ -1,5 +1,5 @@
-import { extractErrorMessage } from "./error-message.js";
-import { DurableExecutionRunner } from "./durable-execution.js";
+import { extractErrorMessage } from './error-message.js';
+import { DurableExecutionRunner } from './durable-execution.js';
 import type {
   WorkflowExecutionStore,
   DurableExecutionOptions,
@@ -7,11 +7,11 @@ import type {
   DurableWorkflowExecution,
   ProcessPendingExecutionsInput,
   ProcessPendingExecutionsResult,
-} from "../types/durable.js";
-import { randomUUID } from "node:crypto";
-import type { WorkflowDefinitionRegistry } from "../registry/definition-registry.js";
-import type { WorkflowDefinition } from "../types/definition.js";
-import { deepFreeze } from "../util/deep-freeze.js";
+} from '../types/durable.js';
+import { randomUUID } from 'node:crypto';
+import type { WorkflowDefinitionRegistry } from '../registry/definition-registry.js';
+import type { WorkflowDefinition } from '../types/definition.js';
+import { deepFreeze } from '../util/deep-freeze.js';
 import type {
   WorkflowInstanceStore,
   WorkflowHistoryStore,
@@ -20,7 +20,7 @@ import type {
   WorkflowClock,
   WorkflowDefinitionStore,
   WorkflowIdempotencyStore,
-} from "../types/persistence.js";
+} from '../types/persistence.js';
 import type {
   CreateWorkflowInstanceInput,
   TriggerWorkflowEventInput,
@@ -38,14 +38,14 @@ import type {
   DefinitionVersionSummary,
   MigrateInstancesInput,
   MigrateInstancesResult,
-} from "../types/runtime.js";
-import { WorkflowCompiler } from "../compilation/workflow-compiler.js";
-import { CommandExecutor } from "../execution/command-executor.js";
-import { EventExecutor } from "../execution/event-executor.js";
-import { OnEnterExecutor } from "../execution/on-enter-executor.js";
-import { TimeoutResolver } from "../execution/timeout-resolver.js";
-import type { WorkflowCommandRegistry } from "../registry/command-registry.js";
-import type { WorkflowGuardRegistry } from "../registry/guard-registry.js";
+} from '../types/runtime.js';
+import { WorkflowCompiler } from '../compilation/workflow-compiler.js';
+import { CommandExecutor } from '../execution/command-executor.js';
+import { EventExecutor } from '../execution/event-executor.js';
+import { OnEnterExecutor } from '../execution/on-enter-executor.js';
+import { TimeoutResolver } from '../execution/timeout-resolver.js';
+import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
+import type { WorkflowGuardRegistry } from '../registry/guard-registry.js';
 import {
   describeThrown,
   WorkflowInstanceNotFoundError,
@@ -57,19 +57,26 @@ import {
   IdempotencyNotSupportedError,
   DurableExecutionNotSupportedError,
   WorkflowInstanceBusyError,
-} from "../errors/index.js";
-import { WorkflowHandle } from "./workflow-handle.js";
-import type { WorkflowObserver, StateEnterEvent, ObserverErrorHandler } from "../types/observer.js";
-import { ObserverRegistry } from "./observer-registry.js";
-import { computeDefinitionHash } from "../util/definition-hash.js";
-import { assertNonNegativeSafeInteger, assertPositiveSafeInteger } from "../util/assert.js";
-import { assertIdempotencyIdentifier, assertStorableJson, assertStorableText } from "../util/storable-input.js";
-import { TimeoutRetryPolicy } from "./timeout-retry-policy.js";
-import { sanitizeDiagnostic } from "./sanitize-diagnostic.js";
-import { DefinitionResolver } from "./definition-resolver.js";
-import { countInstancesUsingVersion, findUnresolvableVersions } from "./definition-executability.js";
-import { buildStateEnterEvent } from "./state-enter-event.js";
-import { InstanceMigrator } from "./instance-migrator.js";
+} from '../errors/index.js';
+import { WorkflowHandle } from './workflow-handle.js';
+import type { WorkflowObserver, StateEnterEvent, ObserverErrorHandler } from '../types/observer.js';
+import { ObserverRegistry } from './observer-registry.js';
+import { computeDefinitionHash } from '../util/definition-hash.js';
+import { assertNonNegativeSafeInteger, assertPositiveSafeInteger } from '../util/assert.js';
+import {
+  assertIdempotencyIdentifier,
+  assertStorableJson,
+  assertStorableText,
+} from '../util/storable-input.js';
+import { TimeoutRetryPolicy } from './timeout-retry-policy.js';
+import { sanitizeDiagnostic } from './sanitize-diagnostic.js';
+import { DefinitionResolver } from './definition-resolver.js';
+import {
+  countInstancesUsingVersion,
+  findUnresolvableVersions,
+} from './definition-executability.js';
+import { buildStateEnterEvent } from './state-enter-event.js';
+import { InstanceMigrator } from './instance-migrator.js';
 
 const DEFAULT_MAX_ON_ENTER_DEPTH = 10;
 
@@ -139,7 +146,7 @@ export interface WorkflowRuntimeOptions {
    * `WorkflowDefinitionError`, `"warn"` logs it.
    * Only runs with a `definitionStore`.
    */
-  onUnresolvable?: "fail" | "warn";
+  onUnresolvable?: 'fail' | 'warn';
 }
 
 export class WorkflowRuntime {
@@ -165,7 +172,7 @@ export class WorkflowRuntime {
   private readonly timeoutRetryPolicy: TimeoutRetryPolicy;
   private readonly commandRegistry: WorkflowCommandRegistry;
   private readonly guardRegistry?: WorkflowGuardRegistry;
-  private readonly onUnresolvable: "fail" | "warn";
+  private readonly onUnresolvable: 'fail' | 'warn';
 
   constructor(options: WorkflowRuntimeOptions) {
     this.definitionRegistry = options.definitionRegistry;
@@ -179,14 +186,14 @@ export class WorkflowRuntime {
     this.guardRegistry = options.guardRegistry;
     if (
       options.onUnresolvable !== undefined &&
-      options.onUnresolvable !== "fail" &&
-      options.onUnresolvable !== "warn"
+      options.onUnresolvable !== 'fail' &&
+      options.onUnresolvable !== 'warn'
     ) {
       throw new InvalidArgumentError(
         `onUnresolvable must be "fail" or "warn", got ${JSON.stringify(options.onUnresolvable)}`,
       );
     }
-    this.onUnresolvable = options.onUnresolvable ?? "fail";
+    this.onUnresolvable = options.onUnresolvable ?? 'fail';
     this.compiler = new WorkflowCompiler();
     this.definitionResolver = new DefinitionResolver({
       definitionRegistry: options.definitionRegistry,
@@ -198,7 +205,7 @@ export class WorkflowRuntime {
     this.onEnterExecutor = new OnEnterExecutor(commandExecutor);
     this.timeoutResolver = new TimeoutResolver();
     if (options.maxOnEnterDepth !== undefined) {
-      assertPositiveSafeInteger(options.maxOnEnterDepth, "maxOnEnterDepth");
+      assertPositiveSafeInteger(options.maxOnEnterDepth, 'maxOnEnterDepth');
     }
     this.maxOnEnterDepth = options.maxOnEnterDepth ?? DEFAULT_MAX_ON_ENTER_DEPTH;
     this.observerRegistry = new ObserverRegistry(options.observers ?? [], options.onObserverError);
@@ -233,7 +240,8 @@ export class WorkflowRuntime {
       commandRegistry: this.commandRegistry,
       guardRegistry: this.guardRegistry,
       ensureSnapshot: (definition: WorkflowDefinition) => this.ensureSnapshot(definition),
-      runWithObservers: <T>(work: (eventsToFire: StateEnterEvent[]) => Promise<T>) => this.runWithObservers(work),
+      runWithObservers: <T>(work: (eventsToFire: StateEnterEvent[]) => Promise<T>) =>
+        this.runWithObservers(work),
     });
   }
 
@@ -284,8 +292,8 @@ export class WorkflowRuntime {
       guardRegistry: this.guardRegistry,
     });
     if (problems.length === 0) return;
-    const summary = problems.map((p) => p.description).join("; ");
-    if (this.onUnresolvable === "warn") {
+    const summary = problems.map((p) => p.description).join('; ');
+    if (this.onUnresolvable === 'warn') {
       console.warn(`[duraflows] ${summary}`);
       return;
     }
@@ -294,15 +302,17 @@ export class WorkflowRuntime {
     const first = problems[0];
     const details = summary.slice(`Workflow "${first.workflowName}": `.length);
     const remedies = [
-      "Register the missing commands and guards",
-      ...(problems.some((p) => !p.unfinishedExecutionsOnly) ? ['set versionPolicy: "latest" on the workflow'] : []),
+      'Register the missing commands and guards',
+      ...(problems.some((p) => !p.unfinishedExecutionsOnly)
+        ? ['set versionPolicy: "latest" on the workflow']
+        : []),
       ...(problems.some((p) => p.unfinishedExecutionsOnly)
-        ? ["let those durable executions finish or cancel them"]
+        ? ['let those durable executions finish or cancel them']
         : []),
     ];
     throw new WorkflowDefinitionError(
       first.workflowName,
-      `${details}. ${remedies.join(", ")}, or set onUnresolvable: "warn".`,
+      `${details}. ${remedies.join(', ')}, or set onUnresolvable: "warn".`,
     );
   }
 
@@ -314,7 +324,10 @@ export class WorkflowRuntime {
   }
 
   /** Stores `definition`'s snapshot if absent and enforces the version-bump guard. */
-  private async writeSnapshot(store: WorkflowDefinitionStore, definition: WorkflowDefinition): Promise<void> {
+  private async writeSnapshot(
+    store: WorkflowDefinitionStore,
+    definition: WorkflowDefinition,
+  ): Promise<void> {
     const version = this.definitionVersionOf(definition);
     const contentHash = computeDefinitionHash(definition);
     const stored = await store.ensure({
@@ -374,7 +387,7 @@ export class WorkflowRuntime {
   async createInstance(input: CreateWorkflowInstanceInput): Promise<WorkflowInstance> {
     // Persisted to jsonb (context and metadata on the instance row, triggerMetadata on onEnter
     // history); reject what PostgreSQL cannot store before any write or onEnter command.
-    for (const field of ["context", "metadata", "triggerMetadata"] as const) {
+    for (const field of ['context', 'metadata', 'triggerMetadata'] as const) {
       assertStorableJson(input[field] ?? {}, field);
     }
     await this.initialize();
@@ -388,7 +401,11 @@ export class WorkflowRuntime {
       ...structuredClone(input.context ?? {}),
     };
 
-    const expiresAt = this.timeoutResolver.computeDeadline(definition, definition.initialState, now);
+    const expiresAt = this.timeoutResolver.computeDeadline(
+      definition,
+      definition.initialState,
+      now,
+    );
 
     const instance: WorkflowInstance = {
       uuid: randomUUID(),
@@ -432,7 +449,13 @@ export class WorkflowRuntime {
           }),
         );
 
-        await this.processOnEnterChain(instance, definition, executionContext, undefined, eventsToFire);
+        await this.processOnEnterChain(
+          instance,
+          definition,
+          executionContext,
+          undefined,
+          eventsToFire,
+        );
 
         return instance;
       });
@@ -471,7 +494,9 @@ export class WorkflowRuntime {
     return runner.enqueue(input);
   }
 
-  async processPendingExecutions(input?: ProcessPendingExecutionsInput): Promise<ProcessPendingExecutionsResult> {
+  async processPendingExecutions(
+    input?: ProcessPendingExecutionsInput,
+  ): Promise<ProcessPendingExecutionsResult> {
     const runner = this.requireDurable();
     await this.initialize();
     return runner.process(input);
@@ -483,10 +508,10 @@ export class WorkflowRuntime {
   }
 
   async retryExecution(uuid: string): Promise<DurableWorkflowExecution> {
-    return this.requireDurable().control(uuid, "retry");
+    return this.requireDurable().control(uuid, 'retry');
   }
   async cancelExecution(uuid: string): Promise<DurableWorkflowExecution> {
-    return this.requireDurable().control(uuid, "cancel");
+    return this.requireDurable().control(uuid, 'cancel');
   }
 
   async triggerEvent(input: TriggerWorkflowEventInput): Promise<WorkflowExecutionResult> {
@@ -495,8 +520,8 @@ export class WorkflowRuntime {
     this.validateIdempotency(input);
     // Both are persisted (eventName to text columns, triggerMetadata to jsonb history) only after
     // the idempotency reservation and the commands; reject what PostgreSQL cannot store up front.
-    assertStorableText(input.eventName, "eventName");
-    assertStorableJson(input.triggerMetadata ?? {}, "triggerMetadata");
+    assertStorableText(input.eventName, 'eventName');
+    assertStorableJson(input.triggerMetadata ?? {}, 'triggerMetadata');
     await this.initialize();
 
     return this.runWithObservers(async (eventsToFire) => {
@@ -509,7 +534,10 @@ export class WorkflowRuntime {
         const store = this.idempotencyStore!;
         const record = await store.find(instance.uuid, input.idempotencyKey);
         if (record) {
-          if (record.eventName !== input.eventName || record.fingerprint !== input.idempotencyFingerprint) {
+          if (
+            record.eventName !== input.eventName ||
+            record.fingerprint !== input.idempotencyFingerprint
+          ) {
             throw new IdempotencyConflictError(instance.uuid);
           }
           if (record.result === null) throw new IdempotencyInProgressError(instance.uuid);
@@ -554,13 +582,13 @@ export class WorkflowRuntime {
 
       const now = this.clock.now();
 
-      if (eventResult.outcome === "guard-rejected") {
+      if (eventResult.outcome === 'guard-rejected') {
         const lastHistoryUuid = await this.historyStore.append({
           workflowInstanceUuid: instance.uuid,
           fromState: eventResult.fromState,
           eventName: input.eventName,
           toState: eventResult.toState,
-          outcome: "guard-rejected",
+          outcome: 'guard-rejected',
           rejectedBy: eventResult.rejectedBy,
           commandResultsJson: [],
           triggerMetadata: structuredClone(input.triggerMetadata ?? {}),
@@ -568,7 +596,7 @@ export class WorkflowRuntime {
         });
 
         return this.completeIdempotency(input, {
-          outcome: "guard-rejected" as const,
+          outcome: 'guard-rejected' as const,
           fromState: eventResult.fromState,
           toState: eventResult.toState,
           commandResults: [] as CommandResult[],
@@ -619,8 +647,10 @@ export class WorkflowRuntime {
         lastHistoryUuid = onEnterResult.lastHistoryUuid;
       }
 
-      const finalOutcome: "success" | "failure" =
-        eventResult.outcome === "failure" || onEnterResult.chainOutcome === "failure" ? "failure" : "success";
+      const finalOutcome: 'success' | 'failure' =
+        eventResult.outcome === 'failure' || onEnterResult.chainOutcome === 'failure'
+          ? 'failure'
+          : 'success';
 
       return this.completeIdempotency(input, {
         outcome: finalOutcome,
@@ -633,13 +663,14 @@ export class WorkflowRuntime {
   }
 
   private validateIdempotency(input: TriggerWorkflowEventInput): void {
-    for (const field of ["idempotencyKey", "idempotencyFingerprint"] as const) {
+    for (const field of ['idempotencyKey', 'idempotencyFingerprint'] as const) {
       if (input[field] !== undefined) assertIdempotencyIdentifier(input[field], field);
     }
     if (input.idempotencyFingerprint !== undefined && input.idempotencyKey === undefined) {
-      throw new InvalidArgumentError("idempotencyFingerprint requires idempotencyKey");
+      throw new InvalidArgumentError('idempotencyFingerprint requires idempotencyKey');
     }
-    if (input.idempotencyKey !== undefined && !this.idempotencyStore) throw new IdempotencyNotSupportedError();
+    if (input.idempotencyKey !== undefined && !this.idempotencyStore)
+      throw new IdempotencyNotSupportedError();
   }
 
   private async completeIdempotency(
@@ -651,22 +682,28 @@ export class WorkflowRuntime {
     try {
       snapshot = JSON.parse(JSON.stringify(result)) as WorkflowExecutionResult;
     } catch (error) {
-      throw new WorkflowError("Idempotent event result must be JSON-serializable", error);
+      throw new WorkflowError('Idempotent event result must be JSON-serializable', error);
     }
-    await this.idempotencyStore!.complete(input.workflowInstanceUuid, input.idempotencyKey, snapshot);
+    await this.idempotencyStore!.complete(
+      input.workflowInstanceUuid,
+      input.idempotencyKey,
+      snapshot,
+    );
     return structuredClone(snapshot);
   }
 
-  async processExpiredWorkflows(input?: ProcessExpiredWorkflowsInput): Promise<ProcessExpiredWorkflowsResult> {
+  async processExpiredWorkflows(
+    input?: ProcessExpiredWorkflowsInput,
+  ): Promise<ProcessExpiredWorkflowsResult> {
     await this.initialize();
     const limit = input?.limit ?? 100;
-    assertPositiveSafeInteger(limit, "limit");
+    assertPositiveSafeInteger(limit, 'limit');
     const now = this.clock.now();
     let processed = 0;
     let rejected = 0;
     const businessFailed: Array<{ uuid: string; finalState: string }> = [];
-    const failed: ProcessExpiredWorkflowsResult["failed"] = [];
-    const parked: ProcessExpiredWorkflowsResult["parked"] = [];
+    const failed: ProcessExpiredWorkflowsResult['failed'] = [];
+    const parked: ProcessExpiredWorkflowsResult['parked'] = [];
 
     // Step 1: find expired instances (short-lived txn; locks released immediately).
     const expired = await this.transactionRunner.runInTransaction(async () => {
@@ -677,7 +714,7 @@ export class WorkflowRuntime {
 
     // Step 2: process each instance in its own transaction.
     for (const staleInstance of expired) {
-      let outcome: "transitioned" | "business-failed" | "rejected" | null = null;
+      let outcome: 'transitioned' | 'business-failed' | 'rejected' | null = null;
       let finalState: string | null = null;
       try {
         await this.runWithObservers(async (eventsToFire) => {
@@ -701,7 +738,10 @@ export class WorkflowRuntime {
           if (instance.definitionVersion !== this.definitionVersionOf(definition)) {
             await this.ensureSnapshot(definition);
           }
-          const eventName = this.timeoutResolver.getTimeoutEventName(definition, instance.currentState);
+          const eventName = this.timeoutResolver.getTimeoutEventName(
+            definition,
+            instance.currentState,
+          );
 
           if (!eventName) {
             // No timeout event for this state; just clear the stale deadline.
@@ -717,11 +757,11 @@ export class WorkflowRuntime {
           outcome = await this.processTimeoutEvent(instance, definition, eventName, eventsToFire);
           finalState = instance.currentState;
         });
-        if (outcome === "transitioned" || outcome === "business-failed") processed++;
-        if (outcome === "business-failed" && finalState !== null) {
+        if (outcome === 'transitioned' || outcome === 'business-failed') processed++;
+        if (outcome === 'business-failed' && finalState !== null) {
           businessFailed.push({ uuid: staleInstance.uuid, finalState });
         }
-        if (outcome === "rejected") rejected++;
+        if (outcome === 'rejected') rejected++;
       } catch (error: unknown) {
         // This instance's work threw, so its observer events were never handed
         // over and none fire. Its writes are rolled back only if the runner
@@ -731,7 +771,12 @@ export class WorkflowRuntime {
         const message = sanitizeDiagnostic(describeThrown(error));
         const retry = await this.recordTimeoutFailure(staleInstance, message);
         if (retry) {
-          failed.push({ uuid: staleInstance.uuid, error: message, attempts: retry.attempts, retryAt: retry.retryAt });
+          failed.push({
+            uuid: staleInstance.uuid,
+            error: message,
+            attempts: retry.attempts,
+            retryAt: retry.retryAt,
+          });
           if (retry.parkedAt) parked.push({ uuid: staleInstance.uuid, error: message });
         } else {
           failed.push({ uuid: staleInstance.uuid, error: message });
@@ -749,13 +794,20 @@ export class WorkflowRuntime {
    * `snapshot` this sweep scanned (another worker or a user moved it, or it is
    * gone), or when recording itself fails; the next sweep then retries as usual.
    */
-  private async recordTimeoutFailure(snapshot: WorkflowInstance, error: string): Promise<WorkflowTimeoutRetry | null> {
+  private async recordTimeoutFailure(
+    snapshot: WorkflowInstance,
+    error: string,
+  ): Promise<WorkflowTimeoutRetry | null> {
     try {
       return await this.transactionRunner.runInTransaction(async () => {
         const instance = await this.instanceStore.lockByUuid(snapshot.uuid);
         if (await this.executionStore?.findActive(snapshot.uuid)) return null;
         const now = this.clock.now();
-        if (!instance || !matchesTimeoutSnapshot(instance, snapshot) || !isTimeoutDue(instance, now)) {
+        if (
+          !instance ||
+          !matchesTimeoutSnapshot(instance, snapshot) ||
+          !isTimeoutDue(instance, now)
+        ) {
           return null;
         }
         const retry = this.timeoutRetryPolicy.next(instance.timeoutRetry, error, now);
@@ -767,7 +819,9 @@ export class WorkflowRuntime {
       });
     } catch (recordingError: unknown) {
       const message = sanitizeDiagnostic(describeThrown(recordingError));
-      console.warn(`[duraflows] could not record the timeout failure of instance "${snapshot.uuid}": ${message}`);
+      console.warn(
+        `[duraflows] could not record the timeout failure of instance "${snapshot.uuid}": ${message}`,
+      );
       return null;
     }
   }
@@ -778,7 +832,9 @@ export class WorkflowRuntime {
    * so they fire only once the enclosing transaction commits, otherwise as
    * soon as this `runInTransaction` call returns.
    */
-  private async runWithObservers<T>(work: (eventsToFire: StateEnterEvent[]) => Promise<T>): Promise<T> {
+  private async runWithObservers<T>(
+    work: (eventsToFire: StateEnterEvent[]) => Promise<T>,
+  ): Promise<T> {
     let undelivered: StateEnterEvent[] = [];
     const result = await this.transactionRunner.runInTransaction(async () => {
       const eventsToFire: StateEnterEvent[] = [];
@@ -816,14 +872,14 @@ export class WorkflowRuntime {
     definition: WorkflowDefinition,
     eventName: string,
     eventsToFire: StateEnterEvent[],
-  ): Promise<"transitioned" | "business-failed" | "rejected"> {
+  ): Promise<'transitioned' | 'business-failed' | 'rejected'> {
     const compiled = this.compiler.compile(definition);
 
     const timeoutEventDef = definition.states[instance.currentState]?.events?.[eventName];
     const prospectiveToState = timeoutEventDef?.targetState ?? instance.currentState;
 
     const executionContext: WorkflowExecutionContext = {
-      triggerMetadata: deepFreeze({ source: "timeout" }),
+      triggerMetadata: deepFreeze({ source: 'timeout' }),
       now: this.clock.now(),
       context: { ...instance.context },
       metadata: deepFreeze(structuredClone(instance.metadata)),
@@ -842,7 +898,7 @@ export class WorkflowRuntime {
       executionContext,
     );
 
-    if (result.outcome === "guard-rejected") {
+    if (result.outcome === 'guard-rejected') {
       const now = this.clock.now();
       instance.expiresAt = null;
       instance.timeoutRetry = null;
@@ -857,13 +913,13 @@ export class WorkflowRuntime {
         fromState: result.fromState,
         eventName,
         toState: result.toState,
-        outcome: "guard-rejected",
+        outcome: 'guard-rejected',
         rejectedBy: result.rejectedBy,
         commandResultsJson: [],
-        triggerMetadata: { source: "timeout" },
+        triggerMetadata: { source: 'timeout' },
         definitionVersion: this.definitionVersionOf(definition),
       });
-      return "rejected";
+      return 'rejected';
     }
 
     const now = this.clock.now();
@@ -881,7 +937,7 @@ export class WorkflowRuntime {
       outcome: result.outcome,
       errorMessage,
       commandResultsJson: result.commandResults,
-      triggerMetadata: { source: "timeout" },
+      triggerMetadata: { source: 'timeout' },
       definitionVersion: this.definitionVersionOf(definition),
     });
 
@@ -891,7 +947,7 @@ export class WorkflowRuntime {
         toState: result.toState,
         transitionUuid: executionContext.transitionUuid,
         triggerEvent: eventName,
-        triggerMetadata: { source: "timeout" },
+        triggerMetadata: { source: 'timeout' },
         occurredAt: now,
       }),
     );
@@ -903,9 +959,9 @@ export class WorkflowRuntime {
       undefined,
       eventsToFire,
     );
-    return result.outcome === "failure" || onEnterResult.chainOutcome === "failure"
-      ? "business-failed"
-      : "transitioned";
+    return result.outcome === 'failure' || onEnterResult.chainOutcome === 'failure'
+      ? 'business-failed'
+      : 'transitioned';
   }
 
   /**
@@ -954,7 +1010,11 @@ export class WorkflowRuntime {
     executionContext: WorkflowExecutionContext,
     subject: unknown,
     eventsToFire: StateEnterEvent[],
-  ): Promise<{ commandResults: CommandResult[]; lastHistoryUuid: string | null; chainOutcome: "success" | "failure" }> {
+  ): Promise<{
+    commandResults: CommandResult[];
+    lastHistoryUuid: string | null;
+    chainOutcome: 'success' | 'failure';
+  }> {
     const allCommandResults: CommandResult[] = [];
     let lastHistoryUuid: string | null = null;
 
@@ -984,12 +1044,12 @@ export class WorkflowRuntime {
         lastHistoryUuid = await this.historyStore.append({
           workflowInstanceUuid: instance.uuid,
           fromState: hop.fromState,
-          eventName: "onEnter",
+          eventName: 'onEnter',
           toState: hop.toState,
           outcome: hop.outcome,
           errorMessage,
           commandResultsJson: hop.commandResults,
-          triggerMetadata: { source: "onEnter" },
+          triggerMetadata: { source: 'onEnter' },
           definitionVersion: this.definitionVersionOf(definition),
         });
 
@@ -998,8 +1058,8 @@ export class WorkflowRuntime {
             fromState: hop.fromState,
             toState: hop.toState,
             transitionUuid: hop.transitionUuid,
-            triggerEvent: "onEnter",
-            triggerMetadata: { source: "onEnter" },
+            triggerEvent: 'onEnter',
+            triggerMetadata: { source: 'onEnter' },
             occurredAt: now,
           }),
         );
@@ -1008,7 +1068,11 @@ export class WorkflowRuntime {
       },
     );
 
-    return { commandResults: allCommandResults, lastHistoryUuid, chainOutcome: chainResult.outcome };
+    return {
+      commandResults: allCommandResults,
+      lastHistoryUuid,
+      chainOutcome: chainResult.outcome,
+    };
   }
 
   async getAvailableEvents(input: GetAvailableEventsInput): Promise<AvailableWorkflowEvent[]> {
@@ -1048,7 +1112,7 @@ export class WorkflowRuntime {
    */
   async findParkedTimeouts(input?: FindParkedTimeoutsInput): Promise<WorkflowInstance[]> {
     const limit = input?.limit ?? 100;
-    assertPositiveSafeInteger(limit, "limit");
+    assertPositiveSafeInteger(limit, 'limit');
     return this.instanceStore.findParkedTimeouts({ limit, workflowName: input?.workflowName });
   }
 
@@ -1060,11 +1124,11 @@ export class WorkflowRuntime {
    */
   async listDefinitionVersions(workflowName: string): Promise<DefinitionVersionSummary[]> {
     if (!this.definitionStore) {
-      throw new WorkflowError("listDefinitionVersions requires a definition store");
+      throw new WorkflowError('listDefinitionVersions requires a definition store');
     }
     if (this.executionStore && !this.executionStore.countInstancesUsingDefinition) {
       throw new WorkflowError(
-        "Durable version inspection requires WorkflowExecutionStore.countInstancesUsingDefinition; implement it to count queued definition snapshots safely",
+        'Durable version inspection requires WorkflowExecutionStore.countInstancesUsingDefinition; implement it to count queued definition snapshots safely',
       );
     }
     const summaries: DefinitionVersionSummary[] = [];
@@ -1091,7 +1155,7 @@ export class WorkflowRuntime {
    */
   async migrateInstances(input: MigrateInstancesInput): Promise<MigrateInstancesResult> {
     if (!this.definitionStore) {
-      throw new WorkflowError("migrateInstances requires a definition store");
+      throw new WorkflowError('migrateInstances requires a definition store');
     }
     await this.ensureSynced();
     return this.instanceMigrator.migrate(input);
@@ -1126,10 +1190,10 @@ export class WorkflowRuntime {
     options?: { limit?: number; offset?: number },
   ): Promise<WorkflowHistoryRecord[]> {
     if (options?.limit !== undefined) {
-      assertPositiveSafeInteger(options.limit, "limit");
+      assertPositiveSafeInteger(options.limit, 'limit');
     }
     if (options?.offset !== undefined) {
-      assertNonNegativeSafeInteger(options.offset, "offset");
+      assertNonNegativeSafeInteger(options.offset, 'offset');
     }
     return this.historyStore.findByInstanceUuid(workflowInstanceUuid, options);
   }

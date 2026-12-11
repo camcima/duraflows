@@ -1,4 +1,4 @@
-import type { WorkflowTimeoutDefinition } from "../types/definition.js";
+import type { WorkflowTimeoutDefinition } from '../types/definition.js';
 
 /**
  * Upper bound, in milliseconds, on a timeout's total duration and on the

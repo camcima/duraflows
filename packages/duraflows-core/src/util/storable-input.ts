@@ -1,4 +1,4 @@
-import { InvalidArgumentError } from "../errors/index.js";
+import { InvalidArgumentError } from '../errors/index.js';
 
 /**
  * Rules for caller input that the runtime persists, checked at entry so a value PostgreSQL would
@@ -16,23 +16,25 @@ const LONE_SURROGATE = /\p{Cs}/u;
 
 function assertJsonbString(value: string, field: string): void {
   if (NOT_JSONB_STORABLE.test(value))
-    throw new InvalidArgumentError(`${field} must not contain NUL characters or unpaired UTF-16 surrogates`);
+    throw new InvalidArgumentError(
+      `${field} must not contain NUL characters or unpaired UTF-16 surrogates`,
+    );
 }
 
 /** Rejects a string that a PostgreSQL `text` column cannot store. Non-strings are left to other checks. */
 export function assertStorableText(value: unknown, field: string): void {
-  if (typeof value === "string" && value.includes("\0"))
+  if (typeof value === 'string' && value.includes('\0'))
     throw new InvalidArgumentError(`${field} must not contain NUL characters`);
 }
 
 /** An opaque idempotency key or fingerprint: nonblank, well-formed, at most 256 UTF-8 bytes, no NUL. */
 export function assertIdempotencyIdentifier(value: unknown, field: string): void {
   if (
-    typeof value !== "string" ||
+    typeof value !== 'string' ||
     !value.trim() ||
-    value.includes("\0") ||
+    value.includes('\0') ||
     LONE_SURROGATE.test(value) ||
-    Buffer.byteLength(value, "utf8") > 256
+    Buffer.byteLength(value, 'utf8') > 256
   ) {
     throw new InvalidArgumentError(
       `${field} must be a nonblank valid Unicode string of at most 256 UTF-8 bytes without NUL`,
@@ -44,10 +46,19 @@ export function assertIdempotencyIdentifier(value: unknown, field: string): void
  * Requires a plain JSON value (no functions, undefined, BigInt, non-finite numbers, cycles, Dates or
  * class instances) whose keys and strings `jsonb` can store.
  */
-export function assertJsonValue(value: unknown, field: string, ancestors = new Set<object>()): void {
-  if (typeof value === "string") return assertJsonbString(value, field);
-  if (value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return;
-  if (typeof value !== "object" || ancestors.has(value))
+export function assertJsonValue(
+  value: unknown,
+  field: string,
+  ancestors = new Set<object>(),
+): void {
+  if (typeof value === 'string') return assertJsonbString(value, field);
+  if (
+    value === null ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value))
+  )
+    return;
+  if (typeof value !== 'object' || ancestors.has(value))
     throw new InvalidArgumentError(`${field} must be a JSON value`);
   const prototype: unknown = Object.getPrototypeOf(value);
   if (!Array.isArray(value) && prototype !== null && Object.getPrototypeOf(prototype) !== null)
