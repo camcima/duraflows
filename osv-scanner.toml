@@ -1,23 +1,17 @@
-# osv-scanner runs against pnpm-lock.yaml, which is almost entirely development
-# tooling. The published packages share exactly ONE runtime dependency:
-# @camcima/finita (a first-party, zero-dependency leaf) via @duraflows/core. The
-# adapters take their runtime deps (pg, kysely, @nestjs/*) as peerDependencies,
-# so those belong to the consumer's tree, not ours.
+# OSV-Scanner checks the whole pnpm lockfile, dev dependencies included: it
+# cannot classify pnpm transitive dev dependencies as "dev", so dev-tooling
+# advisories surface as CI failures. The scan is blocking (no continue-on-error)
+# so the tooling that runs on every push stays patched, and advisories against
+# runtime dependencies must never be suppressed.
 #
-# Dev-tooling vulnerabilities affect only the local dev/test workflow, never
-# consumers, so they must not fail CI. `group = "dev"` is the intuitive filter,
-# but osv-scanner cannot classify pnpm (lockfileVersion 9) TRANSITIVE dev deps
-# as "dev", so transitive dev tooling (vite, undici, js-yaml, ...) failed CI
-# regardless. Ignoring the npm ecosystem is the reliable, low-maintenance way to
-# drop that noise.
+# Policy: only per-advisory [[IgnoredVulns]] entries, each with `id`,
+# `ignoreUntil` (at most 90 days out) and `reason`. No ecosystem-wide or
+# `group` ignores, and no [[PackageOverrides]] without a `name`. A named
+# [[PackageOverrides]] is allowed only for dev-only tooling, with a reason.
 #
-# TRADE-OFF: this also suppresses advisories for @camcima/finita. That is
-# tolerable here (first-party, zero transitive deps), but it is the one
-# consumer-facing package this scan would otherwise cover. If finita gains
-# advisories or a real third-party runtime dependency is ever added, narrow this
-# rule (e.g. ignore by explicit package name) and/or enable Dependabot security
-# alerts so that dependency stays under watch.
-[[PackageOverrides]]
-ecosystem = "npm"
-ignore = true
-reason = "npm tree is dev tooling plus first-party @camcima/finita; consumer-facing deps are peers"
+# When an advisory has been reviewed and cannot be fixed yet, ignore it by ID:
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-02-28
+# reason = "dev-only via <chain>; fix only in <version>, which <dependent> cannot take yet"

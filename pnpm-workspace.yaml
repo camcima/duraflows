@@ -56,3 +56,18 @@ overrides:
   # OSV-Scanner findings in the undici release-it pulls (dev-only); raised from
   # >=6.24.0 on 2026-06-23 (#54), first added 2026-04-06
   "release-it>undici": ">=8.5.0"
+  # Added 2026-12-10, when the blanket OSV ignore was removed. Each upstream pins
+  # the vulnerable version exactly, so no lockfile refresh can reach the fix:
+  # GHSA-q7qp-rjg7-q26m (high): @nestjs/platform-express 12.1.2 pins multer 2.4.0
+  # (NestJS is held, see dependabot.yml), first fixed in 2.5.0.
+  "@nestjs/platform-express>multer": 2.5.0
+  # GHSA-q8mj-m7cp-5q26, GHSA-4mjr-xmp4-gh2g, GHSA-x5fp-wj9c-mxmx, GHSA-6pq8-jhm2-2vcw:
+  # typed-rest-client (via @stryker-mutator/core, local mutation testing only) pins
+  # qs 6.15.1; 6.17.1 is the newest fixed 6.x old enough for minimumReleaseAge.
+  "typed-rest-client>qs": 6.17.1
+  # GHSA-c859-jr93-m5j4, GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 takes
+  # minimatch ~10.2.4, and no fixed 10.x exists (fixed in 11.0.1 / 11.0.8). Stryker
+  # uses minimatch() and Minimatch's match() (also partial), negate and hasMagic(),
+  # all kept in 11.x; `stryker run --dryRunOnly` selects the same 59 of 179 files as
+  # with 10.2.6. Local mutation testing only.
+  "@stryker-mutator/core>minimatch": 11.0.10
