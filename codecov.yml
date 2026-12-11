@@ -1,6 +1,8 @@
+# The project target is a floor just under where coverage actually sits (ratchet
+# it up, never down), not an aspiration. Match it to the vitest thresholds.
 coverage:
   status:
     project:
       default:
-        target: 95%
+        target: 99% # Codecov's combined lines+branches figure, rounded down
     patch: false
