@@ -1,2 +1,53 @@
 packages:
   - "packages/*"
+
+# Standard supply-chain settings shared by the camcima libraries; the drift
+# check compares the three settings below.
+
+# Refuse package versions published less than 7 days ago (minutes), so a hijacked release has time to be caught.
+minimumReleaseAge: 10080
+
+# Refuse transitive dependencies that resolve to git or tarball URLs instead of the registry.
+blockExoticSubdeps: true
+
+# Fail installs when a package's trust evidence (provenance/publisher) is weaker than in an earlier release.
+trustPolicy: no-downgrade
+
+# Add `trustPolicyExclude` entries only with a reason (advisory or why the
+# package lacks provenance) and a date.
+
+# Moved from .npmrc: link local workspace packages instead of fetching them.
+linkWorkspacePackages: true
+
+# Lifecycle scripts are denied by default. Every entry is true/false with a reason.
+allowBuilds:
+  # Hooks must install: `prepare` runs `lefthook install`.
+  lefthook: true
+
+# Moved from the package.json `pnpm` field. The patch makes the Stryker Vitest
+# runner work with Vitest 5 for the (local-only) mutation-testing scripts, 2026-10-06.
+patchedDependencies:
+  "@stryker-mutator/vitest-runner@10.0.0": patches/@stryker-mutator__vitest-runner@10.0.0.patch
+
+# Overrides are scoped (`parent>child` or `pkg@major`), commented with the
+# advisory or reason, and dated. Moved from the package.json `pnpm` field; each
+# carries the date it was first added (from git history). All of them pin
+# dev-only transitive dependencies: none reaches a published package's tree.
+overrides:
+  # GHSA-6v7q-wjvx-w8wg, GHSA-chqc-8p9q-pq6q, GHSA-rp42-5vxx-qpwr (OSV-Scanner), 2026-04-18
+  "get-uri>basic-ftp": ">=5.3.0"
+  # GHSA-jxxr-4gwj-5jf2 (large numeric range defeats `max`), 2026-05-30
+  "minimatch>brace-expansion": ^5.0.6
+  # GHSA-v39h-62p7-jpjc (host confusion via percent-encoded authority delimiters), 2026-05-30
+  "ajv>fast-uri": ^3.1.2
+  # GHSA-h67p-54hq-rp68 (OSV-Scanner); bounded to 4.x so the range cannot pull a 5.x major, 2026-06-23
+  "cosmiconfig>js-yaml": ^4.2.0
+  # GHSA-27v5-c462-wpq7, GHSA-j3q9-mxjg-w52f in 8.3.0, reached via @nestjs/core,
+  # @nestjs/platform-express and router, 2026-04-06
+  "path-to-regexp@8": ^8.4.0
+  # TypeScript 7 is held (typescript-eslint peers typescript <6.1.0): keeps every
+  # `typescript` peer (typescript-eslint, cosmiconfig) on the root 5.x compiler, 2026-05-01
+  typescript: ^5.9.3
+  # OSV-Scanner findings in the undici release-it pulls (dev-only); raised from
+  # >=6.24.0 on 2026-06-23 (#54), first added 2026-04-06
+  "release-it>undici": ">=8.5.0"
