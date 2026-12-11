@@ -10,7 +10,12 @@ import {
   InvalidArgumentError,
   computeDefinitionHash,
 } from "../../src/index.js";
-import type { CommandResult, TriggerWorkflowEventInput, WorkflowDefinition } from "../../src/index.js";
+import type {
+  CommandResult,
+  TriggerWorkflowEventInput,
+  WorkflowDefinition,
+  WorkflowObserver,
+} from "../../src/index.js";
 import { runIdempotencyStoreConformance } from "../../src/testing/index.js";
 import { createInMemoryPersistence, InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
 
@@ -43,7 +48,7 @@ describe("event idempotency", () => {
   let work: ReturnType<typeof vi.fn<() => Promise<CommandResult>>>;
   let enter: ReturnType<typeof vi.fn<() => Promise<CommandResult>>>;
   let guard: ReturnType<typeof vi.fn<() => boolean>>;
-  let observe: ReturnType<typeof vi.fn>;
+  let observe: ReturnType<typeof vi.fn<NonNullable<WorkflowObserver["onEnter"]>>>;
   let uuid: string;
 
   beforeEach(async () => {

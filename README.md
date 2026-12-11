@@ -12,7 +12,6 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7%2B-blue.svg)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-22.12%2B-green.svg)](https://nodejs.org/)
-[![CodeQL](https://github.com/camcima/duraflows/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/camcima/duraflows/actions/workflows/codeql.yml)
 
 </div>
 

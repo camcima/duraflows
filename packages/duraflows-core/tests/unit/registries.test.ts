@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from "vitest";
-import type { WorkflowDefinition, CommandResult, WorkflowExecutionContext, WorkflowGuard } from "../../src/index.js";
+import type {
+  WorkflowDefinition,
+  CommandResult,
+  WorkflowExecutionContext,
+  WorkflowGuard,
+  WorkflowValidator,
+  WorkflowCompiler,
+} from "../../src/index.js";
 import { WorkflowError, WorkflowDefinitionError, WorkflowNotFoundError } from "../../src/errors/index.js";
 import { InMemoryCommandRegistry } from "../../src/registry/command-registry.js";
 import { InMemoryDefinitionRegistry } from "../../src/registry/definition-registry.js";
@@ -182,7 +189,7 @@ describe("InMemoryDefinitionRegistry", () => {
         errors: [{ path: "initialState", message: 'Initial state "missing" does not exist' }],
       }),
     };
-    const registry = new InMemoryDefinitionRegistry({ validator: mockValidator });
+    const registry = new InMemoryDefinitionRegistry({ validator: mockValidator as unknown as WorkflowValidator });
 
     const badDef: WorkflowDefinition = {
       name: "bad",
@@ -199,7 +206,7 @@ describe("InMemoryDefinitionRegistry", () => {
     const mockCompiler = {
       compile: vi.fn().mockReturnValue({ definition: minimalDefinition, process: {} }),
     };
-    const registry = new InMemoryDefinitionRegistry({ compiler: mockCompiler });
+    const registry = new InMemoryDefinitionRegistry({ compiler: mockCompiler as unknown as WorkflowCompiler });
     registry.register(minimalDefinition);
     expect(mockCompiler.compile).toHaveBeenCalledWith(expect.objectContaining({ name: "test-wf" }));
   });
@@ -217,7 +224,7 @@ describe("InMemoryDefinitionRegistry", () => {
       validate: vi.fn().mockReturnValue({ valid: true, errors: [] }),
     };
     const registry = new InMemoryDefinitionRegistry({
-      validator: mockValidator,
+      validator: mockValidator as unknown as WorkflowValidator,
       validationOptions: { knownCommandNames: knownCommands },
     });
 
@@ -311,7 +318,7 @@ describe("InMemoryDefinitionRegistry onValidationWarning", () => {
     };
     const received: Array<{ name: string; path: string }> = [];
     const registry = new InMemoryDefinitionRegistry({
-      validator: mockValidator,
+      validator: mockValidator as unknown as WorkflowValidator,
       onValidationWarning: (name, warning) => received.push({ name, path: warning.path }),
     });
     registry.register(minimalDefinition);
@@ -321,7 +328,10 @@ describe("InMemoryDefinitionRegistry onValidationWarning", () => {
   it("does not invoke the callback when there are no warnings", () => {
     const mockValidator = { validate: vi.fn().mockReturnValue({ valid: true, errors: [], warnings: [] }) };
     const onValidationWarning = vi.fn();
-    const registry = new InMemoryDefinitionRegistry({ validator: mockValidator, onValidationWarning });
+    const registry = new InMemoryDefinitionRegistry({
+      validator: mockValidator as unknown as WorkflowValidator,
+      onValidationWarning,
+    });
     registry.register(minimalDefinition);
     expect(onValidationWarning).not.toHaveBeenCalled();
   });
@@ -331,7 +341,10 @@ describe("InMemoryDefinitionRegistry onValidationWarning", () => {
     // its absence via the `?? []` fallback.
     const mockValidator = { validate: vi.fn().mockReturnValue({ valid: true, errors: [] }) };
     const onValidationWarning = vi.fn();
-    const registry = new InMemoryDefinitionRegistry({ validator: mockValidator, onValidationWarning });
+    const registry = new InMemoryDefinitionRegistry({
+      validator: mockValidator as unknown as WorkflowValidator,
+      onValidationWarning,
+    });
     expect(() => registry.register(minimalDefinition)).not.toThrow();
     expect(onValidationWarning).not.toHaveBeenCalled();
   });

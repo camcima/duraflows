@@ -1,60 +1,100 @@
 # Releasing
 
-How maintainers cut a new `@duraflows/*` release to npm. All four packages
-(`core`, `pg`, `kysely`, `nestjs`) are versioned and published **in lockstep** —
-they always share the same version number.
+How maintainers cut a new release of the `@duraflows/*` packages. Releases are prepared
+through a pull request, tagged from `main`, and published **by CI** with npm
+trusted publishing, so every version carries provenance.
 
-The release is split in two phases because `main` is protected (see below):
+There is no npm token, no 2FA prompt, no `GITHUB_TOKEN` to export and no admin
+bypass: nothing is published from a laptop (apart from the one-time placeholder that
+[bootstraps a brand-new package](#first-release-of-a-new-package)).
 
-1. **Phase 1 (local + PR):** prepare the version bump + CHANGELOG and merge it.
-2. **Phase 2 (local):** from `main`, run release-it to tag, push the tag, publish
-   all four packages, and create the GitHub release. Publishing uses **your local
-   npm credentials** (`~/.npmrc`) — there is intentionally **no CI publish
-   workflow**.
+All packages are versioned and published in lockstep: `@duraflows/core`, `@duraflows/pg`,
+`@duraflows/kysely` and `@duraflows/nestjs` always share one version, and the adapters'
+`peerDependencies.@duraflows/core` is re-pinned to `^<version>` on every release.
 
-## Tooling
+## Overview
 
-Both phases use [release-it](https://github.com/release-it/release-it) +
-[`@release-it/conventional-changelog`](https://github.com/release-it/conventional-changelog):
+1. **Prepare (laptop, through a PR):** on a `chore/release-*` branch, `pnpm release` bumps the
+   version, updates `CHANGELOG.md` and commits `chore(release): v<version>`. Open a PR and merge it.
+2. **Tag (laptop, on `main`):** `pnpm release:tag` creates and pushes the annotated tag `v<version>`.
+3. **Publish (CI):** the tag triggers `.github/workflows/release.yml`, whose `build` job
+   verifies the tag against every package's version, builds, runs `verify:pack` and packs the
+   tarballs with a read-only token; the `publish` job, the only one that can publish, publishes
+   each tarball with provenance and creates the GitHub Release from the `CHANGELOG.md` section.
 
-- **Phase 1** uses [`.release-it.json`](./.release-it.json) as a **prepare-only**
-  config: it bumps every package, re-pins the internal `@duraflows/core` peer,
-  generates the `CHANGELOG.md` section, and commits — but does **not** tag, push,
-  or publish. Run it on a `chore/release-*` branch and merge via PR.
-- **Phase 2** uses [`.release-it.publish.json`](./.release-it.publish.json) with
-  `--no-increment` (no bump): from the merged `main` it tags `v<version>`, pushes
-  the tag, runs `pnpm -r publish` using your local npm credentials, and finally
-  creates the **GitHub release** for the tag. The release body is the matching
-  `CHANGELOG.md` section, printed by
-  [`scripts/extract-release-notes.mjs`](./scripts/extract-release-notes.mjs) — so
-  the release page and the CHANGELOG never drift. `main` itself is never pushed,
-  which is what keeps the flow compatible with the ruleset below.
+`main` is protected by the "Protect main" ruleset (PR required, squash only, required checks
+`ci-ok` and `pr-title`), so the bump goes through a PR. The tag is the only thing pushed
+directly, and tags matching `v*` can be created only by admins ("Protect release tags").
 
-## ⚠️ `main` is protected by a ruleset
+## Package setup
 
-`main` is protected by a **repository ruleset** ("protect main branch", under
-_Settings → Rules_ — note the classic _Branch protection_ API reports it as
-unprotected). The ruleset requires pull requests and blocks direct/force pushes,
-so release-it cannot commit the version bump straight to `main` — that is why
-Phase 1 goes through a PR. **Tags are not blocked**, so Phase 2 tags and publishes
-locally from `main` once the bump has merged.
+The workflows, hooks and `.release-it.json` call these package scripts, so every repo
+defines all of them:
 
-> **Do not run `pnpm run release` against `main`.** It would try to commit the
-> version bump onto `main`, which the ruleset rejects. Run Phase 1 on a
-> `chore/release-*` branch.
+| Script          | Command                                                                                 | Used by                               |
+| --------------- | --------------------------------------------------------------------------------------- | ------------------------------------- |
+| `lint`          | `tsc -p tsconfig.typecheck.json && eslint …` (type check of src and tests, then ESLint) | CI, `release-it` `before:init`        |
+| `format:check`  | `prettier --check .`                                                                    | CI                                    |
+| `test`          | `vitest run`                                                                            | CI, `release-it` `before:init`        |
+| `test:coverage` | `vitest run --coverage` (plus a JUnit report)                                           | CI (Node 22 leg, uploaded to Codecov) |
+| `build`         | `tsc --build`                                                                           | CI, `release.yml`, `after:bump`       |
+| `verify:pack`   | `node scripts/verify-pack.mjs --attw-profile esm-only --with vitest`                    | CI, `after:bump`                      |
+| `release`       | `release-it`                                                                            | Prepare the release commit (phase 1)  |
+| `release:tag`   | `node scripts/release-guard.mjs tag`                                                    | Tag and push from `main` (phase 2)    |
+| `prepare`       | `lefthook install`                                                                      | `pnpm install` (git hooks)            |
+
+Required devDependencies: `release-it`, `@release-it/conventional-changelog`, `publint`,
+`@arethetypeswrong/cli` (`verify-pack.mjs` runs `publint` and `attw`), `lefthook`,
+`@commitlint/cli` and `@commitlint/config-conventional`, plus whatever `lint`, `format:check`,
+`test` and `build` use.
+
+`verify:pack` defaults to `--attw-profile node16`, which skips the `node10` resolution that
+`exports`-only packages do not support. Two exceptions, each applied to **both** the script and
+the "Verify packed tarballs" step of the `build` job in `release.yml` (keep them identical):
+
+- An **ESM-only** package (no `require` condition, for example duraflows) uses
+  `--attw-profile esm-only`: the `node16` profile fails it with `CJSResolvesToESM`.
+- A package that ships `typesVersions` drops the flag (`node scripts/verify-pack.mjs`) in both
+  places.
+
+The duraflows packages are ESM-only, so this repo uses `--attw-profile esm-only`, plus
+`--with vitest`: `@duraflows/core/testing` imports Vitest, an optional peer that the scratch
+consumer would not otherwise install.
 
 ## Prerequisites
 
-- You have publish rights to the `@duraflows` npm scope and are logged in:
-  `npm whoami` prints your username (auth lives in `~/.npmrc`).
-- The GitHub CLI is authenticated (`gh auth status`).
-- `GITHUB_TOKEN` is exported with a token that has `repo` scope — release-it needs
-  it to create the GitHub release: `export GITHUB_TOKEN=$(gh auth token)`. Without
-  it release-it does **not** fail: it warns and falls back to a "web-based release"
-  that only prints a prefilled form URL, so the run looks green while no release is
-  created. A `before:init` hook in `.release-it.publish.json` therefore aborts up
-  front when the variable is missing — before anything is tagged or published.
+- Node.js 24 and `pnpm install` done (the `prepare` script installs the git hooks).
+- Each published package has a **trusted publisher** on npmjs.com naming this repository and the
+  workflow file `release.yml` (npm validates the calling workflow's filename).
 - `main` is green and you are up to date: `git checkout main && git pull`.
+
+## First release of a new package
+
+npm only lets you add a trusted publisher to a package that already exists, so CI cannot publish
+a brand-new package name. `release-guard.mjs publish` checks every package before publishing
+anything and stops with "`<name>` does not exist on npm yet" instead of publishing half a
+release. The package owner bootstraps each new package once, by hand:
+
+1. Publish a placeholder version under a non-`latest` dist-tag:
+
+   ```bash
+   mkdir -p /tmp/bootstrap && cd /tmp/bootstrap
+   printf '{ "name": "%s", "version": "0.0.0-bootstrap.0" }\n' "<package-name>" > package.json
+   npm login
+   npm publish --access public --tag bootstrap
+   ```
+
+   A package needs a `latest` tag, so npm may point `latest` at the placeholder too; the first
+   stable release from CI moves it.
+
+2. On npmjs.com, open the package's **Settings** and add a **trusted publisher**: GitHub Actions,
+   owner `camcima`, this repository, workflow filename `release.yml`, no environment.
+3. In the same settings, set **Publishing access** to "Require two-factor authentication and
+   disallow tokens".
+4. Release normally (phases 1 to 3 below). Optionally remove the placeholder tag afterwards with
+   `npm dist-tag rm <package-name> bootstrap`.
+
+In a monorepo, do this for every package that is new to npm before tagging the release.
 
 ## Choosing the version
 
@@ -67,117 +107,96 @@ Versions follow [SemVer](https://semver.org/), derived from the
 | `feat:`                              | **minor** |
 | any `!` or `BREAKING CHANGE:` footer | **major** |
 
-> **Note:** release-it computes the recommended bump from the last **git tag**.
-> If a version was published to npm but never tagged (see
-> [troubleshooting](#troubleshooting)), release-it may propose a version that is
-> already taken on npm — always pass the version explicitly to be safe.
->
-> **Merge the _content_ PRs (features/fixes) with a merge commit or rebase, not
-> squash.** Squashing collapses the individual `feat:`/`fix:`/`!` commits into
-> one, so conventional-changelog can no longer detect the bump or list the
-> changes. (The Phase 1 release PR itself is a single commit — squash it freely.)
+The version is always passed explicitly (`ignoreRecommendedBump: true`), so the semver decision
+stays with the maintainer. Pre-releases use `-alpha.N`, `-beta.N` or `-rc.N`; CI publishes them
+under the matching dist-tag and marks the GitHub Release as a pre-release.
 
-## Phase 1 — prepare the release PR
+Squash titles are what the changelog parses (the `pr-title` check enforces the format), so
+type each PR title for what it contains.
 
-Run from an up-to-date `main`. Replace `3.2.0` with your target version.
+## Phase 1: prepare the release PR
 
 ```bash
-VERSION=3.2.0
+VERSION=1.2.3
+git checkout main && git pull
 git checkout -b chore/release-$VERSION
-
-# Prepare-only release-it: bumps every package, re-pins the @duraflows/core peer,
-# generates the CHANGELOG section, and commits "chore: release v$VERSION".
-# Nothing is tagged, pushed, or published.
-pnpm exec release-it $VERSION --ci
+pnpm release $VERSION
 ```
 
-<details>
-<summary>Manual fallback (if you'd rather not use release-it)</summary>
+`release-it` first runs `scripts/release-guard.mjs prepare`, which fails unless you are on a
+`chore/release-*` branch with a clean working tree, then lint and tests. It then bumps the
+version of the root and of every package (the `before:bump` hook, which also sets each
+adapter's `peerDependencies.@duraflows/core` to `^$VERSION`), refreshes the lockfile
+(`pnpm install --lockfile-only`), writes the `CHANGELOG.md` section, rebuilds, runs
+`verify:pack` and commits `chore(release): v$VERSION`. It does **not** tag, push, publish or create a GitHub Release.
+
+Push and open the PR (title `chore(release): v$VERSION`):
 
 ```bash
-VERSION=3.2.0
-npm version $VERSION --no-git-tag-version --allow-same-version
-pnpm -r exec npm version $VERSION --no-git-tag-version --allow-same-version
-pnpm --filter @duraflows/pg     exec npm pkg set "peerDependencies.@duraflows/core=^$VERSION"
-pnpm --filter @duraflows/kysely exec npm pkg set "peerDependencies.@duraflows/core=^$VERSION"
-pnpm --filter @duraflows/nestjs exec npm pkg set "peerDependencies.@duraflows/core=^$VERSION"
-pnpm install --lockfile-only
-# Prepend a "## [<version>](<compare-url>) (<date>)" section to CHANGELOG.md with
-# ### ⚠ BREAKING CHANGES / ### Features / ### Bug Fixes, then:
-pnpm exec prettier --write CHANGELOG.md
-git commit -am "chore: release v$VERSION"
-```
-
-</details>
-
-Then verify, push, and open the PR:
-
-```bash
-pnpm run build && pnpm test          # sanity
 git push -u origin chore/release-$VERSION
-gh pr create --base main --title "chore: release v$VERSION" --body "Release v$VERSION"
+gh pr create --base main --title "chore(release): v$VERSION" --body "Release v$VERSION"
 ```
 
-**The PR contains only the version bump + CHANGELOG. Nothing is tagged or
-published yet.** Wait for CI to pass, then merge (squash is fine for this PR).
+Wait for CI, then squash-merge. Review the generated `CHANGELOG.md` section in the PR: it is
+the text the GitHub Release will show, and you can hand-edit it before merging.
 
-## Phase 2 — tag, publish & release (from `main`, after merge)
+## Phase 2: tag from `main`
 
 ```bash
-VERSION=3.2.0
-git checkout main
-git fetch origin && git reset --hard origin/main   # pick up the squashed release commit
-pnpm install --frozen-lockfile
-pnpm run build && pnpm test                          # final sanity
-
-# Tag v$VERSION, push the tag, publish all four packages with your local npm
-# credentials, and create the GitHub release. --no-increment means "don't bump" —
-# the version is already on main from Phase 1.
-export GITHUB_TOKEN=$(gh auth token)
-pnpm exec release-it --no-increment --ci --config .release-it.publish.json
+git checkout main && git pull
+pnpm release:tag
 ```
+
+`scripts/release-guard.mjs tag` fails if the tag already exists locally or on the remote, if the
+working tree is dirty or if `HEAD` is not `origin/main`. Otherwise it creates and pushes `v<version>`.
+
+## Phase 3: CI publishes
+
+Watch the **Release** workflow run. It fails before publishing if the tag does not equal every
+published package's version, or if the `CHANGELOG.md` section for the version is empty.
 
 Verify:
 
 ```bash
-for p in core pg kysely nestjs; do printf "@duraflows/%s: " "$p"; npm view "@duraflows/$p" version; done
-gh release view v$VERSION                                     # notes match the CHANGELOG section
-git push origin --delete chore/release-$VERSION 2>/dev/null   # if not auto-deleted on merge
+for pkg in core pg kysely nestjs; do npm view @duraflows/$pkg version; done
+gh release view v$VERSION
 ```
 
-## Footguns
+and check the provenance badge on each package's npm page.
 
-- **`release-it --dry-run` still executes the lifecycle hooks.** In Phase 1
-  `before:bump` runs `npm version`, which **mutates** every package.json; in
-  Phase 2 the hooks `git push` the tag and `pnpm -r publish` **for real**. It is
-  **not** side-effect-free — never dry-run Phase 2 against the real remote, and
-  run a Phase 1 dry-run on a throwaway branch you can discard.
-- **Don't run `pnpm run release -- … --ci`.** pnpm forwards the literal `--`,
-  which yargs treats as "end of options", so `--ci` is parsed as a positional and
-  release-it stays **interactive** (then hangs/aborts in a non-TTY shell). Use
-  `pnpm exec release-it <version> --ci`.
-- **Publishing is irreversible.** npm does not allow re-publishing a
-  version+name, and unpublishing public packages is heavily restricted. If a
-  Phase 2 publish fails partway, re-running is safe: `pnpm -r publish` **skips
-  versions already on the registry** and publishes only the missing ones.
-- **`git push` runs a semgrep pre-push hook (~100s)** — branch pushes can take a
-  while; don't kill them early. (Tag-only pushes are fast.)
+## Known limitations
+
+- **Orphaned `2.0.0`.** `@duraflows/*@2.0.0` was published to npm but never tagged. Do not
+  re-publish it; releases moved forward from it.
+
+- **Stable backports.** CI publishes every stable version as `latest` and marks its GitHub Release
+  as "Latest", so a backport such as `v1.4.3` after `v2.0.0` would move both back to the 1.x line.
+  Backports are out of scope for the automated flow: open an issue first, or publish the backport
+  manually under an explicit dist-tag (for example `--tag v1-latest`).
+
+- **Issue links in the changelog.** The shared `.release-it.json` cannot set
+  `parserOpts.issuePrefixes` to "`#` followed by a digit": the commit parser escapes string
+  prefixes, and JSON cannot hold a regular expression. Text like `#fff` in a commit body may
+  therefore be linked as an issue. If that bites, use a `.release-it.cjs` with
+  `parserOpts: { issuePrefixes: [/#(?=\d)/] }` in that repo.
 
 ## Troubleshooting
 
-**Phase 2 failed after the tag was pushed.** Re-running release-it aborts because
-the tag already exists. Finish the remaining steps by hand — both are safe to
-re-run (`pnpm -r publish` skips versions already on the registry):
+**The Release workflow failed before publishing.** Fix the cause (for example an empty
+changelog section) on `main`, then move the tag: delete it on the remote
+(`git push origin :refs/tags/v$VERSION`, admin only) **and** locally (`git tag -d v$VERSION`;
+`release:tag` refuses a tag that exists locally), then run `pnpm release:tag` again.
 
-```bash
-pnpm -r publish --no-git-checks
-gh release create v$VERSION --verify-tag --title "v$VERSION" \
-  --notes-file <(node scripts/extract-release-notes.mjs $VERSION)
-```
+**"`<name>` does not exist on npm yet".** The package has never been published, so it has no
+trusted publisher. Bootstrap it ([First release of a new package](#first-release-of-a-new-package)),
+then re-run the failed workflow; nothing was published.
 
-**npm has a version that `main` never tagged.** This happens if a release
-published to npm but the tag was never pushed. Because Phase 2 publishes from
-`main` after the bump has merged and pushes the tag right after, this should not
-occur — but if it does, do **not** re-publish that version. Move to the next
-version number, document the orphaned one (`@duraflows/*@2.0.0` is the known
-orphan), and release forward.
+**The workflow failed partway through publishing a monorepo.** Re-run the failed jobs: the
+publish step skips versions that already exist on npm and publishes only the missing ones, and
+the GitHub Release step skips an existing release.
+
+**`pnpm release` refuses to start.** `release-guard.mjs prepare` requires a `chore/release-*`
+branch and a clean tree. Do not run it on `main`; the ruleset would reject the push anyway.
+
+**`release-it --dry-run` still runs the hooks.** `before:init` and `after:bump` execute, and
+`after:bump` builds. Run a dry run on a throwaway branch.
