@@ -18,6 +18,9 @@ import { delimiter, join } from "node:path";
 import { listPublishable } from "./lib/workspace.mjs";
 
 const LOAD_TIMEOUT_MS = 60_000;
+// The consumer resolves dependencies and --with peers from the registry. Keep the
+// same 7-day release-age cooldown as pnpm's minimumReleaseAge (10080 minutes).
+const RELEASE_AGE_MS = 7 * 86_400_000;
 const PROFILES = ["strict", "node16", "esm-only"];
 const cwd = process.cwd();
 const env = { ...process.env, PATH: `${join(cwd, "node_modules", ".bin")}${delimiter}${process.env.PATH ?? ""}` };
@@ -172,7 +175,15 @@ async function main() {
     writeFileSync(join(consumer, "package.json"), JSON.stringify({ name: "verify-pack-consumer", private: true }));
     const install = run(
       "npm",
-      ["install", "--ignore-scripts", "--no-audit", "--no-fund", ...tarballs, ...opts.with],
+      [
+        "install",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        `--before=${new Date(Date.now() - RELEASE_AGE_MS).toISOString()}`,
+        ...tarballs,
+        ...opts.with,
+      ],
       { cwd: consumer },
     );
     if (install.status !== 0) throw new Error(`npm install of packed tarballs failed\n${output(install)}`);
