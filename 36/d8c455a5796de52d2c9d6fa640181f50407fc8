@@ -1,0 +1,33 @@
+.oxlintrc.json
+  s_3ba5b4e6c24bc7::t_79e0df9a300186 13
+packages/duraflows-core/package.json
+  s_3ba5b4e6c24bc7::t_79849eac7c25d6 49
+packages/duraflows-kysely/package.json
+  s_3ba5b4e6c24bc7::t_4e6002eb501497 46
+packages/duraflows-nestjs/package.json
+  s_3ba5b4e6c24bc7::t_32d04b74602601 45
+packages/duraflows-nestjs/src/decorators/workflow-command.decorator.ts
+  s_3ba5b4e6c24bc7::t_851a317f0a3081 12
+packages/duraflows-nestjs/tsconfig.json
+  s_3ba5b4e6c24bc7::t_8bdd3ef7e5b9f8 8-11
+packages/duraflows-pg/package.json
+  s_3ba5b4e6c24bc7::t_9635710455b09a 46
+tsconfig.typecheck.json
+  s_3ba5b4e6c24bc7::t_0fa3eb6294bda2 20-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36d8c455a5796de52d2c9d6fa640181f50407fc8",
+  "prompts": {},
+  "sessions": {
+    "s_3ba5b4e6c24bc7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "026b10e8-86f9-483c-a437-b1eb201e8c28",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
