@@ -1,45 +1,83 @@
 # Contributing to duraflows
 
-Thanks for your interest in contributing! This guide covers everything you need to get started.
+Thanks for your interest in contributing! This document covers the basics.
 
 ## Prerequisites
 
-- Node.js 22.12+
-- pnpm 9.15+ (the repo pins `pnpm@9.15.0` via the `packageManager` field; Corepack will fetch it automatically)
-- Docker (optional — only needed to run the adapter integration tests locally; set `DATABASE_URL` to point at a PostgreSQL 13+ instance and run `pnpm vitest run packages/duraflows-pg/tests/integration packages/duraflows-kysely/tests/integration`. Without `DATABASE_URL` these suites are skipped.)
+- Node.js 22.12+ or 24 for development, tests and builds; CI covers 22 and 24
+- Node.js 24 to cut a release
+- pnpm (the version is pinned by `packageManager`; use [Corepack](https://nodejs.org/api/corepack.html) or `npm i -g pnpm`)
+- On Windows, use [WSL](https://learn.microsoft.com/windows/wsl/): the release scripts spawn
+  `pnpm` and `npm` without a shell, and the git hooks run multi-line `sh` commands
+- Docker or another PostgreSQL 13+ instance, only for the adapter integration tests
+  (see [Integration tests](#integration-tests))
 
-## Getting Started
+## Setup
 
-1. Fork the repository and clone your fork:
+```bash
+git clone https://github.com/camcima/duraflows.git
+cd duraflows
+pnpm install
+```
 
-   ```bash
-   git clone https://github.com/<your-username>/duraflows.git
-   cd duraflows
-   ```
+`pnpm install` also installs the git hooks (`prepare` runs `lefthook install`).
 
-2. Install dependencies:
+## Development workflow
 
-   ```bash
-   pnpm install
-   ```
+```bash
+pnpm test              # run the tests
+pnpm run test:watch    # watch mode
+pnpm run lint          # type check (src and tests, tsconfig.typecheck.json) and ESLint
+pnpm run format        # format with Prettier
+pnpm run format:check  # check formatting without writing
+pnpm run build         # build every package (tsc --build)
+pnpm run verify:pack   # pack the tarballs and check them as a consumer would
+```
 
-   This also installs [Lefthook](https://github.com/evilmartians/lefthook) git hooks automatically.
+CI and the release tooling rely on these scripts plus `test:coverage`, `release`, `release:tag`
+and `prepare`; [RELEASING.md](./RELEASING.md#package-setup) lists all of them and the
+devDependencies they need.
 
-3. Build all packages:
+## Git hooks
 
-   ```bash
-   pnpm run build
-   ```
+[Lefthook](https://github.com/evilmartians/lefthook) runs these checks:
 
-4. Run the tests:
+- **pre-commit** (in parallel): ESLint and `prettier --check` on staged files, plus
+  `gitleaks git --pre-commit --staged --redact` when [gitleaks](https://github.com/gitleaks/gitleaks) is installed
+- **commit-msg**: commitlint validates the message against Conventional Commits
+- **pre-push**: gitleaks over the commits being pushed (`@{u}..HEAD`), when installed
 
-   ```bash
-   pnpm test
-   ```
+Install gitleaks if you can; CI scanning does not replace catching a secret before it is pushed.
 
-## Project Structure
+## Conventional Commits
 
-This is a monorepo with four packages:
+Commit messages and **pull request titles** must follow
+[Conventional Commits](https://www.conventionalcommits.org/). Pull requests are squash-merged and
+the squash title is what feeds `CHANGELOG.md`, so the `pr-title` check enforces it.
+
+```
+<type>[optional scope]: <description>
+
+[optional body]
+
+[optional footer(s)]
+```
+
+Common types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `build`, `ci`, `perf`.
+`feat`, `fix`, `perf`, `revert`, `docs` and `refactor` appear in the changelog; the rest are hidden.
+Type the title for what the change contains: a `fix:` that also adds public API undersells the release.
+
+## Making changes
+
+1. Create a feature branch from `main`.
+2. Make your changes, with tests for any new or changed behavior.
+3. Make sure `pnpm test`, `pnpm run lint` and `pnpm run format:check` pass.
+4. Update the documentation if the public API changes.
+5. Open a pull request. CI must pass (`ci-ok` is the required check, plus `pr-title`).
+
+## Project structure
+
+This is a monorepo with four packages, released in lockstep:
 
 | Package             | Path                        | Description                             |
 | ------------------- | --------------------------- | --------------------------------------- |
@@ -48,33 +86,21 @@ This is a monorepo with four packages:
 | `@duraflows/kysely` | `packages/duraflows-kysely` | PostgreSQL persistence adapter (Kysely) |
 | `@duraflows/nestjs` | `packages/duraflows-nestjs` | NestJS module integration               |
 
-## Development Workflow
+## Integration tests
 
-### Scripts
-
-| Command                 | Description                      |
-| ----------------------- | -------------------------------- |
-| `pnpm run build`        | Build all packages               |
-| `pnpm test`             | Run tests                        |
-| `pnpm run test:watch`   | Run tests in watch mode          |
-| `pnpm run lint`         | Lint all packages                |
-| `pnpm run format`       | Format code with Prettier        |
-| `pnpm run format:check` | Check formatting without writing |
-
-### Before Submitting
-
-Make sure your changes pass all checks:
+The `pg` and `kysely` integration suites need a PostgreSQL 13+ database. Without `DATABASE_URL`
+they are skipped; CI's `integration` job runs them against PostgreSQL 16 with
+`REQUIRE_INTEGRATION_DB=1`, which turns a missing database into a failure:
 
 ```bash
-pnpm run build
-pnpm run format:check
-pnpm run lint
-pnpm test
+docker run --rm -d --name duraflows-pg -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=duraflows_test -p 5432:5432 postgres:16
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/duraflows_test REQUIRE_INTEGRATION_DB=1 \
+  pnpm vitest run packages/duraflows-pg/tests/integration packages/duraflows-kysely/tests/integration
 ```
 
-### NestJS versions
+## NestJS versions
 
-`@duraflows/nestjs` supports NestJS 11 and 12. The lockfile tracks NestJS 12; CI's `nestjs-compat` job also re-resolves NestJS 11 and runs the package tests plus a smoke test of the packed `dist`, loaded through both `require()` (Node's `require(esm)`) and `import`. If you change `packages/duraflows-nestjs`, check NestJS 11 locally too, without committing the resulting `package.json`/lockfile changes:
+`@duraflows/nestjs` supports NestJS 11 and 12. The lockfile tracks NestJS 12; CI's `nestjs-compat` job also re-resolves NestJS 11 (the 11.0.0 floor and the latest 11.x) and runs the package tests plus a smoke test of the packed `dist`, loaded through both `require()` (Node's `require(esm)`) and `import`. If you change `packages/duraflows-nestjs`, check NestJS 11 locally too, without committing the resulting `package.json`/lockfile changes:
 
 ```bash
 pnpm --filter @duraflows/nestjs add -D "@nestjs/common@^11" "@nestjs/core@^11" "@nestjs/testing@^11" "@nestjs/platform-express@^11"
@@ -84,49 +110,13 @@ node scripts/smoke-nestjs-consumer.mjs   # packs core + nestjs and boots a real 
 git checkout -- packages/duraflows-nestjs/package.json pnpm-lock.yaml && pnpm install
 ```
 
-## Commit Messages
+## Mutation testing
 
-This project uses [Conventional Commits](https://www.conventionalcommits.org/) enforced by [commitlint](https://commitlint.js.org/) and [Lefthook](https://github.com/evilmartians/lefthook). Every commit message must follow this format:
+`pnpm run test:mutation` (unit suites) and `pnpm run test:mutation:postgres` (PostgreSQL adapters;
+needs `DATABASE_URL` pointing at a disposable test database) run
+[Stryker](https://stryker-mutator.io/). They are slow and run locally only, not in CI.
 
-```
-<type>(<optional scope>): <description>
-```
-
-**Examples:**
-
-```
-feat: add timeout cancellation support
-fix(pg): handle connection pool exhaustion
-docs: update persistence guide
-test: add workflow compiler edge cases
-chore: bump @camcima/finita to 2.1.0
-refactor(core): simplify event executor logic
-```
-
-**Common types:** `feat`, `fix`, `docs`, `test`, `chore`, `refactor`, `style`, `perf`, `ci`, `build`.
-
-If a commit message doesn't follow this format, the `commit-msg` hook will reject it.
-
-## Submitting a Pull Request
-
-1. Create a feature branch from `main`:
-
-   ```bash
-   git checkout -b feat/my-feature
-   ```
-
-2. Make your changes, with tests for any new behavior.
-
-3. Push your branch and open a pull request against `main`.
-
-4. Ensure CI passes -- the PR will be reviewed once all checks are green.
-
-## Releasing
-
-Maintainers: see [RELEASING.md](RELEASING.md) for how to cut a new
-`@duraflows/*` release to npm.
-
-## Reporting Issues
+## Reporting issues
 
 Use [GitHub Issues](https://github.com/camcima/duraflows/issues) to report bugs or request features. Please include:
 
@@ -134,6 +124,21 @@ Use [GitHub Issues](https://github.com/camcima/duraflows/issues) to report bugs 
 - Expected vs actual behavior
 - Node.js and PostgreSQL versions
 
+## Dependencies
+
+- pnpm refuses packages published less than 7 days ago (`minimumReleaseAge`); Dependabot waits
+  the same 7 days before opening a PR.
+- Install scripts are denied by default. Allowing one means an `allowBuilds` entry in
+  `pnpm-workspace.yaml` with a reason.
+- Security advisories are scanned by OSV-Scanner and the scan blocks CI. Ignoring one needs a
+  per-advisory `[[IgnoredVulns]]` entry in `osv-scanner.toml` with an `ignoreUntil` date at most
+  90 days out and a reason.
+
+## Releasing
+
+Maintainers: see [RELEASING.md](./RELEASING.md). Releases are published by CI; nothing is
+published from a laptop.
+
 ## License
 
-By contributing, you agree that your contributions will be licensed under the [MIT License](LICENSE).
+By contributing, you agree that your contributions will be licensed under the project's license.
