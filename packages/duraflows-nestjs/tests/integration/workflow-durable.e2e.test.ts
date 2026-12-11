@@ -105,7 +105,7 @@ describe.each(["sync", "async"])("NestJS %s durable execution", (mode) => {
       expectLeaseTokenOmitted(e.body);
       const processing = request("/workflows/executions/process", {});
       await reached;
-      const stored = await persistence.executionStore.findByUuid(e.uuid);
+      const stored = await persistence.executionStore!.findByUuid(e.uuid);
       expect(stored?.status).toBe("running");
       expect(stored?.leaseToken).toEqual(expect.any(String));
       const leased = await request(`/workflows/executions/${e.uuid}`);

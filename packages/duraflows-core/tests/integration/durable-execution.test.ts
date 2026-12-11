@@ -11,7 +11,13 @@ import {
   InvalidArgumentError,
   MAX_TIMEOUT_MS,
 } from "../../src/index.js";
-import type { WorkflowDefinition, WorkflowCommand, DurableExecutionOptions } from "../../src/index.js";
+import type {
+  WorkflowDefinition,
+  WorkflowCommand,
+  WorkflowGuard,
+  WorkflowObserver,
+  DurableExecutionOptions,
+} from "../../src/index.js";
 import { createInMemoryPersistence, InMemoryDefinitionStore } from "../helpers/in-memory-persistence.js";
 
 const definition: WorkflowDefinition = {
@@ -47,8 +53,8 @@ describe("durable command execution", () => {
   let definitions: InMemoryDefinitionRegistry;
   let definitionStore: InMemoryDefinitionStore;
   let commands: InMemoryCommandRegistry;
-  let guard: ReturnType<typeof vi.fn>;
-  let observer: ReturnType<typeof vi.fn>;
+  let guard: ReturnType<typeof vi.fn<WorkflowGuard["evaluate"]>>;
+  let observer: ReturnType<typeof vi.fn<NonNullable<WorkflowObserver["onEnter"]>>>;
   let now: number;
   let uuid: string;
   let charge: ReturnType<typeof vi.fn<WorkflowCommand["execute"]>>;
@@ -718,9 +724,9 @@ describe("durable command execution", () => {
           done: {},
         },
       });
-      guard.mockImplementation((subject = { allowed: true }) => subject.allowed);
-      charge.mockImplementation((subject = { allowed: true }) => ({ ok: subject.allowed }));
-      entry.mockImplementation((subject = { allowed: true }) => ({ ok: subject.allowed }));
+      guard.mockImplementation((subject = { allowed: true }) => (subject as { allowed: boolean }).allowed);
+      charge.mockImplementation((subject = { allowed: true }) => ({ ok: (subject as { allowed: boolean }).allowed }));
+      entry.mockImplementation((subject = { allowed: true }) => ({ ok: (subject as { allowed: boolean }).allowed }));
       runtime = make();
       const synchronous = await runtime.createInstance({ workflowName: "optional-subject" });
       expect((await runtime.triggerEvent({ workflowInstanceUuid: synchronous.uuid, eventName: "go" })).outcome).toBe(
@@ -788,7 +794,7 @@ describe("durable command execution", () => {
     ["context", "database", true],
   ] as const)(
     "parks without re-running a command that leaves a %s PostgreSQL cannot store (%s, transactional=%s)",
-    async (field, eventName) => {
+    async (field, eventName, _transactional) => {
       charge.mockImplementation((_subject, ctx) => {
         if (field === "context") {
           ctx.context.note = "bad\ud800";

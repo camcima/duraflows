@@ -42,9 +42,9 @@ describe("Kysely type invariance", () => {
   });
 
   it("KyselyTransactionContext.run accepts Transaction<AppDb>", () => {
-    // run<T, DB> — verify it accepts AppDb-typed transactions
+    // run<T, DB>(owner, trx, callback) — verify trx accepts AppDb-typed transactions
     expectTypeOf(KyselyTransactionContext.run<void, AppDb>)
-      .parameter(0)
+      .parameter(1)
       .toMatchTypeOf<Transaction<AppDb>>();
   });
 
