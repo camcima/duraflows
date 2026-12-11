@@ -7,7 +7,7 @@
     "build": "tsc --build",
     "clean": "tsc --build --clean",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --reporter=default --reporter=junit --outputFile=test-report.junit.xml",
     "test:mutation": "stryker run && node scripts/check-mutation-report.mjs",
     "test:mutation:postgres": "node scripts/run-postgres-mutation.mjs",
     "test:watch": "vitest",
@@ -17,9 +17,13 @@
     "format:check": "prettier --check .",
     "release": "release-it",
     "security:secrets": "gitleaks detect --no-banner",
-    "security:audit": "pnpm audit"
+    "security:audit": "pnpm audit",
+    "verify:pack": "node scripts/verify-pack.mjs --attw-profile esm-only --with vitest",
+    "release:tag": "node scripts/release-guard.mjs tag",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.5",
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^10.0.1",
@@ -32,6 +36,7 @@
     "eslint-config-prettier": "^10.1.9",
     "lefthook": "^2.2.4",
     "prettier": "^3.10.2",
+    "publint": "^0.3.25",
     "release-it": "^21.1.3",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",

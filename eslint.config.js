@@ -7,7 +7,32 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   prettier,
   {
-    ignores: ["**/dist/", "**/node_modules/", "**/*.js", "!eslint.config.js"],
+    ignores: [
+      "**/dist/",
+      "**/node_modules/",
+      "**/*.js",
+      "!eslint.config.js",
+      // Byte-copied from the camcima lib-standards templates (same list as
+      // .prettierignore); owned by the standard, the drift check compares them.
+      "scripts/lib/",
+      "scripts/release-guard.mjs",
+      "scripts/release-notes.mjs",
+      "scripts/verify-pack.mjs",
+    ],
+  },
+  {
+    // Node globals for the repo's own tooling scripts and configs, which the
+    // pre-commit hook lints when they are staged.
+    files: ["scripts/**/*.mjs", "*.mjs"],
+    languageOptions: {
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        URL: "readonly",
+        setTimeout: "readonly",
+        clearTimeout: "readonly",
+      },
+    },
   },
   {
     rules: {

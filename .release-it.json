@@ -1,10 +1,10 @@
 {
   "git": {
-    "commit": true,
-    "commitMessage": "chore: release v${version}",
+    "commitMessage": "chore(release): v${version}",
     "tag": false,
     "push": false,
-    "requireUpstream": false
+    "requireUpstream": false,
+    "requireCleanWorkingDir": true
   },
   "github": {
     "release": false
@@ -13,13 +13,66 @@
     "publish": false
   },
   "hooks": {
+    "before:init": ["node scripts/release-guard.mjs prepare", "pnpm run lint", "pnpm test"],
     "before:bump": "pnpm -r exec npm version ${version} --no-git-tag-version --allow-same-version && pnpm --filter @duraflows/pg exec npm pkg set \"peerDependencies.@duraflows/core=^${version}\" && pnpm --filter @duraflows/kysely exec npm pkg set \"peerDependencies.@duraflows/core=^${version}\" && pnpm --filter @duraflows/nestjs exec npm pkg set \"peerDependencies.@duraflows/core=^${version}\"",
-    "after:bump": "pnpm install --lockfile-only"
+    "after:bump": ["pnpm install --lockfile-only", "pnpm run build", "pnpm run verify:pack"]
   },
   "plugins": {
     "@release-it/conventional-changelog": {
-      "preset": "conventionalcommits",
-      "infile": "CHANGELOG.md"
+      "infile": "CHANGELOG.md",
+      "header": "# Changelog",
+      "ignoreRecommendedBump": true,
+      "preset": {
+        "name": "conventionalcommits",
+        "types": [
+          {
+            "type": "feat",
+            "section": "Features"
+          },
+          {
+            "type": "fix",
+            "section": "Bug Fixes"
+          },
+          {
+            "type": "perf",
+            "section": "Performance"
+          },
+          {
+            "type": "revert",
+            "section": "Reverts"
+          },
+          {
+            "type": "docs",
+            "section": "Documentation",
+            "effect": "changelog"
+          },
+          {
+            "type": "refactor",
+            "section": "Refactoring",
+            "effect": "changelog"
+          },
+          {
+            "type": "build",
+            "effect": "hidden"
+          },
+          {
+            "type": "chore",
+            "effect": "hidden"
+          },
+          {
+            "type": "ci",
+            "effect": "hidden"
+          },
+          {
+            "type": "style",
+            "effect": "hidden"
+          },
+          {
+            "type": "test",
+            "effect": "hidden"
+          }
+        ]
+      }
     }
   }
 }
