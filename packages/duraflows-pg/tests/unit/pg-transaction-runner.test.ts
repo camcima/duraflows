@@ -146,6 +146,7 @@ describe('PgTransactionRunner', () => {
 
   it('does not run afterCommit callbacks when COMMIT fails', async () => {
     const { pool, client } = createMocks();
+    // oxlint-disable-next-line typescript/no-misused-promises -- vi.fn() mock implementation; the mocked method itself returns a Promise
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
       if (sql === 'COMMIT') throw new Error('could not serialize access');
       return { rows: [] };
@@ -165,6 +166,7 @@ describe('PgTransactionRunner', () => {
 
   it('rejects when PostgreSQL answers COMMIT with ROLLBACK, without running callbacks', async () => {
     const { pool, client } = createMocks();
+    // oxlint-disable-next-line typescript/no-misused-promises -- vi.fn() mock implementation; the mocked method itself returns a Promise
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) =>
       sql === 'COMMIT' ? { command: 'ROLLBACK', rows: [] } : { rows: [] },
     );
@@ -280,6 +282,7 @@ describe('PgTransactionRunner', () => {
 
   it('rethrows the callback error even when ROLLBACK fails, and still releases the client', async () => {
     const { pool, client } = createMocks();
+    // oxlint-disable-next-line typescript/no-misused-promises -- vi.fn() mock implementation; the mocked method itself returns a Promise
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
       if (sql === 'ROLLBACK') throw new Error('rollback failed');
       return { rows: [] };
@@ -315,6 +318,7 @@ describe('PgTransactionRunner', () => {
   it('evicts the client from the pool when ROLLBACK fails, instead of returning it', async () => {
     const { pool, client } = createMocks();
     const rollbackError = new Error('rollback failed');
+    // oxlint-disable-next-line typescript/no-misused-promises -- vi.fn() mock implementation; the mocked method itself returns a Promise
     (client.query as ReturnType<typeof vi.fn>).mockImplementation(async (sql: string) => {
       if (sql === 'ROLLBACK') throw rollbackError;
       return { rows: [] };

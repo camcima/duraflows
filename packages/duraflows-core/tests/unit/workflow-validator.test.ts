@@ -108,7 +108,7 @@ describe('WorkflowValidator', () => {
       const def: WorkflowDefinition = {
         name: 'inherited-state-names',
         initialState: 'start',
-        states: { start, end: {} } as WorkflowDefinition['states'],
+        states: { start, end: {} },
       };
 
       const result = validator.validate(def);
@@ -135,7 +135,7 @@ describe('WorkflowValidator', () => {
 
   it('returns an error when targetState references a non-existent state', () => {
     const def = validDefinition();
-    def.states['pending']!.events!['approve']!.targetState = 'ghost';
+    def.states['pending'].events!['approve'].targetState = 'ghost';
 
     const result = validator.validate(def);
 
@@ -150,7 +150,7 @@ describe('WorkflowValidator', () => {
 
   it('returns an error when errorState references a non-existent state', () => {
     const def = validDefinition();
-    def.states['pending']!.events!['approve']!.errorState = 'nowhere';
+    def.states['pending'].events!['approve'].errorState = 'nowhere';
 
     const result = validator.validate(def);
 

@@ -9,7 +9,7 @@ const WorkflowCommandDecorator = DiscoveryService.createDecorator<string>();
 export const WORKFLOW_COMMAND_METADATA_KEY = WorkflowCommandDecorator.KEY;
 
 export function WorkflowCommand(name: string): ClassDecorator {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+  // oxlint-disable-next-line typescript/no-unsafe-function-type
   return (target: Function) => {
     // Class decorators apply bottom-up, so with `@WorkflowCommand` written
     // above `@Injectable({ scope })` the class is already injectable here.

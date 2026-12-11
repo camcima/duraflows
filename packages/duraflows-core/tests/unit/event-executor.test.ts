@@ -462,7 +462,7 @@ describe('EventExecutor', () => {
       naughty: {
         name: 'naughty',
         evaluate: (_subject, ctx) => {
-          (ctx.context as Record<string, unknown>).leak = 'should not stick';
+          ctx.context.leak = 'should not stick';
           return true;
         },
       },

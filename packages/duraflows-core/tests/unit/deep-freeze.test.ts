@@ -12,7 +12,7 @@ describe('deepFreeze', () => {
   it('freezes nested objects and arrays', () => {
     const obj = deepFreeze({ nested: { list: [{ x: 1 }] } });
     expect(() => {
-      (obj.nested.list[0] as { x: number }).x = 2;
+      obj.nested.list[0].x = 2;
     }).toThrow(TypeError);
     expect(() => {
       (obj.nested.list as unknown[]).push({});

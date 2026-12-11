@@ -3,11 +3,6 @@ import { describe, it, expect, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import type { DurableWorkflowExecution } from '@duraflows/core';
 import { WorkflowExecutionController } from '../../src/controllers/workflow-execution.controller.js';
-import type {
-  TriggerEventDto,
-  TriggerEventParamsDto,
-  TimeoutProcessQueryDto,
-} from '../../src/controllers/dto/index.js';
 import type { WorkflowService } from '../../src/services/workflow.service.js';
 
 const UUID = '00000000-0000-4000-8000-000000000001';
@@ -69,7 +64,7 @@ function createMocks(execution: DurableWorkflowExecution | null = leasedExecutio
 function expectLeaseTokenOmitted(response: object, source: DurableWorkflowExecution) {
   expect(response).not.toHaveProperty('leaseToken');
   expect(response).toHaveProperty('leaseUntil', LEASE_UNTIL);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructured only to drop it
+  // oxlint-disable-next-line no-unused-vars -- destructured only to drop it
   const { leaseToken, ...rest } = source;
   expect(response).toEqual(rest);
   // The record returned by the runtime may be a shared reference; it must not be mutated.
@@ -81,8 +76,8 @@ describe('WorkflowExecutionController', () => {
   it('enqueue() omits leaseToken and keeps leaseUntil', async () => {
     const { controller, service } = createMocks();
     const response = await controller.enqueue(
-      { workflowInstanceUuid: UUID, eventName: 'go' } as TriggerEventParamsDto,
-      { idempotencyKey: 'key' } as TriggerEventDto,
+      { workflowInstanceUuid: UUID, eventName: 'go' },
+      { idempotencyKey: 'key' },
     );
     expect(service.enqueueEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -97,10 +92,7 @@ describe('WorkflowExecutionController', () => {
   it('enqueue() rejects a missing idempotencyKey', async () => {
     const { controller, service } = createMocks();
     await expect(
-      controller.enqueue(
-        { workflowInstanceUuid: UUID, eventName: 'go' } as TriggerEventParamsDto,
-        {} as TriggerEventDto,
-      ),
+      controller.enqueue({ workflowInstanceUuid: UUID, eventName: 'go' }, {}),
     ).rejects.toThrow('enqueueEvent requires idempotencyKey');
     expect(service.enqueueEvent).not.toHaveBeenCalled();
   });
@@ -133,7 +125,7 @@ describe('WorkflowExecutionController', () => {
 
   it('process() returns the UUID-list summary unchanged', async () => {
     const { controller, service } = createMocks();
-    const response = await controller.process({ limit: 5 } as TimeoutProcessQueryDto);
+    const response = await controller.process({ limit: 5 });
     expect(service.processPendingExecutions).toHaveBeenCalledWith({ limit: 5 });
     expect(response).toBe(await service.processPendingExecutions.mock.results[0].value);
   });

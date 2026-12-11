@@ -40,7 +40,7 @@ describe.each(['sync', 'async'])('NestJS %s durable execution', (mode) => {
   }
   async function enqueue() {
     const created = await request('/workflows', { workflowName: 'durable-http' });
-    const accepted = await request(`/workflows/${created.body.uuid}/executions/go`, {
+    const accepted = await request(`/workflows/${String(created.body.uuid)}/executions/go`, {
       idempotencyKey: 'key',
     });
     expect(accepted.status).toBe(201);

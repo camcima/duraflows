@@ -34,6 +34,7 @@ export class WorkflowExecutionController {
     if (body.idempotencyKey === undefined)
       throw new InvalidArgumentError('enqueueEvent requires idempotencyKey');
     return toDurableExecutionResponse(
+      // oxlint-disable-next-line typescript/no-misused-spread -- request DTOs are plain data holders; only their own properties are wanted, the prototype is irrelevant
       await this.service.enqueueEvent({ ...body, ...params, idempotencyKey: body.idempotencyKey }),
     );
   }

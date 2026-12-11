@@ -11,7 +11,7 @@ export type DurableExecutionResponse = Omit<DurableWorkflowExecution, 'leaseToke
 export function toDurableExecutionResponse(
   execution: DurableWorkflowExecution,
 ): DurableExecutionResponse {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- destructured only to drop it
+  // oxlint-disable-next-line no-unused-vars -- destructured only to drop it
   const { leaseToken, ...response } = execution;
   return response;
 }

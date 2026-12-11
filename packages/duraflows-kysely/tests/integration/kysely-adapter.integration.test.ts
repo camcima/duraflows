@@ -299,7 +299,7 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === '1') {
       );
 
       expect(result.failed.map((f) => f.uuid)).toEqual([instance.uuid]);
-      expect(result.failed[0]!.attempts).toBe(1);
+      expect(result.failed[0].attempts).toBe(1);
       const after = (await runtime.getInstance(instance.uuid))!;
       expect(after.currentState).toBe('start');
       expect(after.timeoutRetry).not.toBeNull();

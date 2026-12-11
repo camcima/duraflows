@@ -39,7 +39,7 @@ export function discoverDecoratedCommands(
 
     // metadata is the string value passed to @WorkflowCommand("name"),
     // or undefined if not set
-    const name = Array.isArray(metadata) ? metadata[0] : metadata;
+    const name: unknown = Array.isArray(metadata) ? metadata[0] : metadata;
     if (typeof name !== 'string') continue;
 
     registrations.push({ name, token: wrapper.token });

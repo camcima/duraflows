@@ -161,6 +161,7 @@ describe('ObserverRegistry', () => {
       name: 'throws-string',
       onEnter: () => {
         // Deliberately not an Error: exercises the String(error) fallback.
+        // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
         throw 'raw-string-not-an-error';
       },
     });

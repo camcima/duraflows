@@ -197,7 +197,7 @@ describe('event idempotency', () => {
           runtime.triggerEvent(
             request(uuid, 'note', {
               [field]: value,
-            } as unknown as Partial<TriggerWorkflowEventInput>),
+            }),
           ),
         ).rejects.toThrow(InvalidArgumentError);
       }

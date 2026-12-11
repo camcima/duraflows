@@ -65,6 +65,7 @@ try {
     );
     for (const { datname } of rows) {
       if (!/^[a-z0-9_]+$/.test(datname) || !datname.startsWith(prefix))
+        // oxlint-disable-next-line no-unsafe-finally -- deliberate: a worker database name outside the expected pattern must abort before DROP DATABASE and override any earlier error.
         throw new Error('Unexpected worker database name');
       await admin.query(`DROP DATABASE "${datname}" WITH (FORCE)`);
     }

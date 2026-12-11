@@ -306,6 +306,7 @@ describe('CommandExecutor', () => {
       cmdThrowBE: {
         bestEffort: true,
         execute: () => {
+          // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
           throw 'something broke';
         },
       },
@@ -430,6 +431,7 @@ describe('CommandExecutor', () => {
       cmdThrowBE: {
         bestEffort: true,
         execute: () => {
+          // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
           throw proxy;
         },
       },
@@ -453,6 +455,7 @@ describe('CommandExecutor', () => {
       cmdThrowBE: {
         bestEffort: true,
         execute: () => {
+          // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
           throw 42n;
         },
       },

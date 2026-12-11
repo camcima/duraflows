@@ -380,6 +380,7 @@ describe('pinned stamping on the timeout and onEnter paths', () => {
     expect((await runtimeV2.getInstance(instance.uuid))!.definitionVersion).toBe(1);
     // Rows written in one transaction share a createdAt, so their order is not guaranteed.
     const history = await runtimeV2.getHistory(instance.uuid);
+    // oxlint-disable-next-line typescript/require-array-sort-compare -- the default string order of the pairs is only used to make the comparison deterministic
     expect(history.map((h) => [h.toState, h.definitionVersion]).sort()).toEqual([
       ['done-v1', 1],
       ['review', 1],

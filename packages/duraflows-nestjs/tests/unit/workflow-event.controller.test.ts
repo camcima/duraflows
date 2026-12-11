@@ -1,7 +1,6 @@
 import 'reflect-metadata';
 import { describe, it, expect, vi } from 'vitest';
 import { WorkflowEventController } from '../../src/controllers/workflow-event.controller.js';
-import type { TriggerEventDto } from '../../src/controllers/dto/index.js';
 import type { WorkflowService } from '../../src/services/workflow.service.js';
 
 function createMocks() {
@@ -23,7 +22,7 @@ describe('WorkflowEventController', () => {
       {
         subject: { amount: 100 },
         triggerMetadata: { actor: 'admin' },
-      } as TriggerEventDto,
+      },
     );
 
     expect(workflowService.triggerEvent).toHaveBeenCalledWith({
@@ -38,10 +37,7 @@ describe('WorkflowEventController', () => {
   it('triggerEvent() passes undefined for optional body fields', async () => {
     const { controller, workflowService } = createMocks();
 
-    await controller.triggerEvent(
-      { workflowInstanceUuid: 'uuid-1', eventName: 'approve' },
-      {} as TriggerEventDto,
-    );
+    await controller.triggerEvent({ workflowInstanceUuid: 'uuid-1', eventName: 'approve' }, {});
 
     expect(workflowService.triggerEvent).toHaveBeenCalledWith({
       workflowInstanceUuid: 'uuid-1',

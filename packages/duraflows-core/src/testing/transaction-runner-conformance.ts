@@ -79,14 +79,18 @@ export function runTransactionRunnerConformance(
 
         await runner.runInTransaction(async () => {
           await store.create(makeInstance());
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           afterCommit(async () => {
             fired.push('first');
           });
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           await runner.runInTransaction(async () => {
+            // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
             afterCommit(async () => {
               fired.push('nested');
             });
           });
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           afterCommit(async () => {
             fired.push('last');
           });
@@ -132,6 +136,7 @@ export function runTransactionRunnerConformance(
 
         await runner.runInTransaction(async () => {
           await store.create(kept);
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           afterCommit(async () => {
             fired.push('outer');
           });
@@ -183,10 +188,13 @@ export function runTransactionRunnerConformance(
         const afterCommit = requireAfterCommit(runner);
         const fired: string[] = [];
 
+        // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
         const value = await runner.runInTransaction(async () => {
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           afterCommit(async () => {
             throw new Error('observer exploded');
           });
+          // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
           afterCommit(async () => {
             fired.push('second');
           });
@@ -220,10 +228,12 @@ export function runTransactionRunnerConformance(
         const order: string[] = [];
         const created = makeInstance();
 
+        // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
         await runner.runInTransaction(async () => {
           afterCommit(async () => {
             await runner.runInTransaction(async () => {
               await store.create(created);
+              // oxlint-disable-next-line typescript/require-await -- AfterCommitCallback and the transaction callback are typed to return a Promise; nothing to await
               afterCommit(async () => {
                 order.push('inner afterCommit');
               });

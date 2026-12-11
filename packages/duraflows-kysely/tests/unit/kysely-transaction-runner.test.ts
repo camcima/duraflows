@@ -251,6 +251,7 @@ describe('KyselyTransactionRunner', () => {
   it('rejects and drops its callbacks when PostgreSQL has already aborted the transaction', async () => {
     const { db, mockTrx } = createMockDb();
     (mockTrx.executeQuery as ReturnType<typeof vi.fn>).mockImplementation(
+      // oxlint-disable-next-line typescript/no-misused-promises -- vi.fn() mock implementation; the mocked method itself returns a Promise
       async (query: { sql: string }) => {
         if (query.sql === 'SELECT 1') {
           throw new Error(

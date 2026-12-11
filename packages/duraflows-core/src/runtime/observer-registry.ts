@@ -37,7 +37,7 @@ export class ObserverRegistry {
         } catch (handlerError: unknown) {
           // The error handler must never break the containment boundary:
           // fall back to the default handler and keep firing observers.
-          defaultObserverErrorHandler(error, { name: observer.name }, event);
+          void defaultObserverErrorHandler(error, { name: observer.name }, event);
           const message =
             handlerError instanceof Error ? handlerError.message : String(handlerError);
           console.warn(

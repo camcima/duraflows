@@ -2,7 +2,6 @@ import 'reflect-metadata';
 import { describe, it, expect, vi } from 'vitest';
 import { NotFoundException } from '@nestjs/common';
 import { WorkflowInstanceController } from '../../src/controllers/workflow-instance.controller.js';
-import type { CreateInstanceDto } from '../../src/controllers/dto/index.js';
 import type { WorkflowService } from '../../src/services/workflow.service.js';
 
 function createMocks() {
@@ -34,7 +33,7 @@ describe('WorkflowInstanceController', () => {
       triggerMetadata: { actor: 'user-1' },
     };
 
-    const result = await controller.createInstance(body as CreateInstanceDto);
+    const result = await controller.createInstance(body);
 
     expect(workflowService.createInstance).toHaveBeenCalledWith({
       workflowName: 'order',
@@ -49,7 +48,7 @@ describe('WorkflowInstanceController', () => {
     const { controller, workflowService } = createMocks();
     const body = { workflowName: 'order' };
 
-    await controller.createInstance(body as CreateInstanceDto);
+    await controller.createInstance(body);
 
     expect(workflowService.createInstance).toHaveBeenCalledWith({
       workflowName: 'order',

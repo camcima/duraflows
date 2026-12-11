@@ -148,6 +148,7 @@ class JournalExecutor extends CommandExecutor {
   ) {
     super(registry);
   }
+  // oxlint-disable-next-line typescript/require-await -- overrides an async base method; a throw must surface as a rejection
   override async execute(
     commands: WorkflowCommandRef[],
     _subject: unknown,
@@ -687,6 +688,7 @@ export class DurableExecutionRunner {
       execution.subject,
       context,
       execution.maxOnEnterDepth,
+      // oxlint-disable-next-line typescript/require-await -- the hop callback is typed to return a Promise; nothing to await
       async (hop) => {
         record({ ...hop, eventName: 'onEnter' }, hop.fromState !== hop.toState);
       },

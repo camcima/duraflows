@@ -262,6 +262,7 @@ describe('processExpiredWorkflows retry scheduling and parking', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const originalUpdate = persistence.instanceStore.update.bind(persistence.instanceStore);
     vi.spyOn(persistence.instanceStore, 'update').mockImplementation(async (i) => {
+      // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
       if (i.timeoutRetry) throw 'connection reset';
       return originalUpdate(i);
     });

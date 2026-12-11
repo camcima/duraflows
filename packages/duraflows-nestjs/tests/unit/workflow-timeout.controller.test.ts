@@ -22,7 +22,7 @@ describe('WorkflowTimeoutController', () => {
   it('processExpired() delegates with parsed limit', async () => {
     const { controller, timeoutService } = createMocks();
 
-    const result = await controller.processExpired({ limit: 50 } as TimeoutProcessQueryDto);
+    const result = await controller.processExpired({ limit: 50 });
 
     expect(timeoutService.processExpiredWorkflows).toHaveBeenCalledWith(50);
     expect(result.processed).toBe(3);
@@ -31,7 +31,7 @@ describe('WorkflowTimeoutController', () => {
   it('processExpired() passes undefined when limit not provided', async () => {
     const { controller, timeoutService } = createMocks();
 
-    await controller.processExpired({} as TimeoutProcessQueryDto);
+    await controller.processExpired({});
 
     expect(timeoutService.processExpiredWorkflows).toHaveBeenCalledWith(undefined);
   });

@@ -1195,6 +1195,7 @@ export function runDatabaseDurableCases(
       const runtime = f.make();
       const instance = await runtime.createInstance({ workflowName: f.name });
       f.first(() => {
+        // oxlint-disable-next-line typescript/only-throw-error -- deliberately non-Error: exercises the non-Error thrown-value path
         throw 'bad\u0000\ud800';
       });
       const e = await runtime.enqueueEvent({

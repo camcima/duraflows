@@ -32,7 +32,7 @@ const MAX_LOGGED_LENGTH = 2000;
 function toLogText(text: string): string {
   const escaped = text.replace(
     // Matching control characters is the point of this expression.
-    // eslint-disable-next-line no-control-regex
+    // oxlint-disable-next-line no-control-regex
     /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g,
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
   );

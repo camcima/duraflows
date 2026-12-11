@@ -74,6 +74,7 @@ export function runIdempotencyStoreConformance(
           expect(await h.store.find(h.instanceUuid, 'key')).toMatchObject({
             result: null,
             fingerprint: 'input',
+            // oxlint-disable-next-line typescript/no-unsafe-assignment -- expect.any() is typed any; asymmetric matcher
             createdAt: expect.any(Date),
           });
           await h.store.complete(h.instanceUuid, 'key', result);
