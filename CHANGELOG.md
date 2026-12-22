@@ -1,5 +1,54 @@
 # Changelog
 
+## [8.2.0](https://github.com/camcima/duraflows/compare/v8.1.0...v8.2.0) (2026-12-22)
+
+Fixes the defects found in an architecture review of 8.1.0: lost database connections, failures inside best-effort commands, context that was silently overwritten or dropped, and guards that a typo could disable. Timeout sweeps and durable workers no longer wait behind a busy instance. There are no breaking API changes and no new migrations, but some behavior changes: read the Notes. **Kysely users have one line to add.**
+
+### Features
+
+All from ([#167](https://github.com/camcima/duraflows/issues/167)) ([09bc27f](https://github.com/camcima/duraflows/commit/09bc27fd94bb9652fcdb1d08e23d6d0b11157e81)), except the last one ([#168](https://github.com/camcima/duraflows/issues/168)) ([c4620d0](https://github.com/camcima/duraflows/commit/c4620d0b88d6e078aad52bde71421ca1a5977666)).
+
+* **core:** commands and guards receive `workflowInstanceUuid`, `workflowName`, `definitionVersion` and `eventName`, and during a timeout `timeout.idempotencyKey` and `timeout.attempt`. The key stays the same when the timeout is retried
+* **core:** version conflicts throw the new `ConcurrentModificationError`, a `WorkflowError`
+* **kysely:** `handlePoolClientErrors(pool)` keeps a lost connection from ending the process
+* **nestjs:** the module accepts `maxOnEnterDepth` and exports `WORKFLOW_DEFINITION_STORE`
+* **core:** stores can implement the optional `tryLockByUuid` and `findDueRefs`; pg and kysely do
+
+### Bug Fixes
+
+All from ([#167](https://github.com/camcima/duraflows/issues/167)) ([09bc27f](https://github.com/camcima/duraflows/commit/09bc27fd94bb9652fcdb1d08e23d6d0b11157e81)).
+
+* **pg:** a connection lost while a command awaits other work no longer ends the process; the call rejects
+* **pg:** migration 002 no longer acts on a `workflow_history` table outside the search path
+* **core:** a failed statement in a best-effort command no longer aborts the whole transition
+* **core:** work that outlives its transaction no longer runs on the finished one's connection
+* **core:** an event that stays in its state keeps what its commands wrote to the context
+* **core:** assigning a new object to `ctx.context` replaces the context; it was ignored
+* **core:** a result or context PostgreSQL cannot store is reported with the command's name
+* **core:** a malformed `guard` fails validation; it left the event unguarded
+* **core:** `retryExecution()` refuses an execution that cannot succeed, and an `onEnter` chain that is too deep parks at once
+* **core:** a migration dry run reports busy instances as failures, like the real run
+* **core:** a failed startup executability check is not repeated by every call
+* **nestjs:** a version conflict returns 409 instead of 500
+
+### Performance
+
+* **core:** timeout sweeps and durable workers pass over an instance another transaction holds instead of waiting for it, and workers read less per execution ([#168](https://github.com/camcima/duraflows/issues/168)) ([c4620d0](https://github.com/camcima/duraflows/commit/c4620d0b88d6e078aad52bde71421ca1a5977666))
+
+### Notes
+
+* **Kysely: call `handlePoolClientErrors(pool)` once** on the `pg.Pool` you give to `PostgresDialect`, before the first query. Kysely does not expose the pool's clients, so without this call a connection lost during a transaction still ends the process. `@duraflows/pg` needs no change.
+* **Events that stay in their state.** An event that succeeds without a `targetState` no longer merges the state's declared `context` again. If you relied on that reset, name the current state as `targetState`. The state's timeout still restarts and its `onEnter` still runs, as before.
+* **Stricter definitions.** A `guard` must be an object with a non-empty `name`, and so must every command reference. This also applies to stored versions: with the default `onUnresolvable: "fail"`, one that is malformed and still has active instances fails `initialize()`. Unknown properties, such as a misspelled `guard`, are logged with `console.warn` unless you pass `onValidationWarning`.
+* **Best-effort commands lose their own writes when they throw.** They now run in a savepoint on the synchronous path, and for `transactional` durable commands. Writes made before returning `{ ok: false }` are still kept.
+* **Await nested workflow calls.** One that is still running when its transaction ends now rejects with a `WorkflowError`.
+* **Durable workers report a locked instance as `skipped`** instead of waiting for it, and the next batch picks it up.
+* **Custom adapters** keep working unchanged. To get the savepoint behavior, nested `runInTransaction` calls must run in savepoints.
+
+### Documentation
+
+* **skills:** cover 8.x errors, HTTP statuses, limits and command scopes ([6502413](https://github.com/camcima/duraflows/commit/6502413d9f56be6742435f5c8b2019359ab151aa))
+
 ## [8.1.0](https://github.com/camcima/duraflows/compare/v8.0.0...v8.1.0) (2026-12-04)
 
 Finishes the security and robustness review begun in 8.0.0: malformed or extreme definitions and settings now fail clearly at startup or construction, the startup check covers queued durable executions, and durable workers stop re-running commands whose results cannot be stored. There are no breaking API changes, but read the Notes. Definitions that hold a `Date` need a one-time step after upgrading.
