@@ -134,7 +134,7 @@ Prevents lost updates when two processes modify the same instance.
 **Requirements:**
 
 - Check that the stored version matches `instance.version - 1`
-- If mismatch, throw `WorkflowError` with a descriptive message
+- If mismatch, throw `ConcurrentModificationError` (a `WorkflowError`)
 - Increment version on success
 - **(v1.0.0) MUST NOT modify `metadata_json`** — metadata is write-once after `create()`. `@duraflows/pg` and `@duraflows/kysely` both omit `metadata_json` from their UPDATE statements; `runInstanceStoreConformance` asserts on this.
 
@@ -150,12 +150,10 @@ WHERE uuid = $1 AND version = $9   -- $9 is instance.version - 1
 **Error on mismatch:**
 
 ```ts
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError } from '@duraflows/core';
 
 if (affectedRows === 0) {
-  throw new WorkflowError(
-    `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${instance.version - 1})`,
-  );
+  throw new ConcurrentModificationError(instance.uuid, instance.version - 1);
 }
 ```
 
@@ -788,7 +786,7 @@ WorkflowModule.forRootAsync({
 
 - [ ] `lockByUuid()` acquires a row-level lock (`FOR UPDATE` or equivalent)
 - [ ] `lockByUuid()` throws if called outside a transaction -- never fall back to a pool connection (`runInstanceStoreConformance` asserts this)
-- [ ] `update()` checks version (optimistic locking) and throws `WorkflowError` on mismatch
+- [ ] `update()` checks version (optimistic locking) and throws `ConcurrentModificationError` (a `WorkflowError`) on mismatch
 - [ ] **(v1.0.0)** `update()` does NOT modify `metadata_json` — metadata is write-once after `create()`
 - [ ] `findExpired()` uses `SKIP LOCKED` or equivalent to avoid blocking concurrent workers
 - [ ] `findExpired()` throws if called outside a transaction (`runInstanceStoreConformance` asserts this)

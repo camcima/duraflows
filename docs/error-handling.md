@@ -39,11 +39,14 @@ class WorkflowError extends Error {
 
 **When thrown** (directly, not as a subclass):
 
-- Optimistic locking failure — the instance was modified concurrently (e.g., `'Optimistic locking failure: workflow instance "..." was modified concurrently (expected version 3)'`)
+- A command that returned something other than an object, returned a result or left a context PostgreSQL cannot store, or assigned a non-object to `ctx.context`
+- A nested workflow call that was still running when its transaction ended (`A nested transaction outlived its transaction ...`)
 - Command not found in registry
 - A COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (its error was caught and swallowed) -- `@duraflows/pg` and `@duraflows/kysely` reject with `"COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed"` for a transaction they own (the runner's, or `transaction()`). Nothing was persisted and no observers fire.
 - `listDefinitionVersions()` or `migrateInstances()` without a `definitionStore`, and `migrateInstances()` without `instanceUuids` when the instance store has no `findInstanceUuids`
 - A timeout deadline outside the JavaScript `Date` range (`Timeout deadline of state "..." is out of range: now (...) + <ms> ms is not a valid Date`), instead of persisting an Invalid Date. Validation already rejects timeout durations above `MAX_TIMEOUT_MS` (1e15 ms), so this only fires for a definition that skipped validation
+
+An instance that changed between being read and being updated throws the subclass `ConcurrentModificationError`, with `workflowInstanceUuid` and `expectedVersion` (`'Optimistic locking failure: workflow instance "..." was modified concurrently (expected version 3)'`). The transaction has rolled back; reload the instance and retry. The NestJS filter answers 409.
 
 A missing instance throws the subclass [`WorkflowInstanceNotFoundError`](#workflowinstancenotfounderror), so an `instanceof WorkflowError` check also catches it:
 
@@ -416,6 +419,8 @@ A command is best-effort when it declares `readonly bestEffort = true` (class fi
 | `{ ok: false, ... }` | Chain aborts (or routes to `errorState`)     | Chain continues; result recorded                                |
 | Throws               | Exception propagates; transaction rolls back | Exception caught; converted to `CommandResult`; chain continues |
 
+A best-effort command that throws loses its own database writes and nothing else. It runs in a savepoint, so a failed SQL statement in it does not abort the transition, even when the command swallows the error. Writes made on the workflow's transaction before a returned `{ ok: false }` are kept. Commands of a durable execution that are not `transactional` run outside any transaction, so there is nothing to undo.
+
 ### Thrown Exception Shape
 
 When a best-effort command throws, the runtime catches the exception and builds a `CommandResult` with a serializable error shape:
@@ -478,6 +483,7 @@ If `WarmCacheCommand.execute()` throws instead of catching, the runtime catches 
 
 ```ts
 import {
+  ConcurrentModificationError,
   WorkflowError,
   WorkflowInstanceNotFoundError,
   InvalidEventError,
@@ -511,8 +517,12 @@ try {
     // onEnter chain too deep -- likely a configuration issue
     return { status: 500, message: err.message };
   }
+  if (err instanceof ConcurrentModificationError) {
+    // The instance changed meanwhile -- reload and retry
+    return { status: 409, message: err.message };
+  }
   if (err instanceof WorkflowError) {
-    // Anything else -- an optimistic-lock conflict, a COMMIT PostgreSQL rolled back,
+    // Anything else -- a COMMIT PostgreSQL rolled back,
     // a definition error -- is not the caller's fault: log it and answer 500 (or rethrow).
     console.error(err, err.cause);
     return { status: 500, message: 'Internal server error' };
@@ -593,10 +603,10 @@ export class MyWorkflowExceptionFilter implements ExceptionFilter {
 
 `retryExecution()` and `cancelExecution()` throw two `InvalidArgumentError` subclasses, so existing `instanceof InvalidArgumentError` handlers keep matching:
 
-| Error                           | Meaning                                                                                                                                                | REST status |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| `DurableExecutionNotFoundError` | No execution has the given UUID (`executionUuid`); message `Durable execution not found`                                                               | 404         |
-| `DurableExecutionStateError`    | The execution's `status` does not allow the action: retrying one that is not parked, or cancelling one that is completed, cancelled or actively leased | 409         |
+| Error                           | Meaning                                                                                                                                                                              | REST status |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| `DurableExecutionNotFoundError` | No execution has the given UUID (`executionUuid`); message `Durable execution not found`                                                                                             | 404         |
+| `DurableExecutionStateError`    | The execution's `status` does not allow the action: retrying one that is not parked or that can no longer succeed, or cancelling one that is completed, cancelled or actively leased | 409         |
 
 Every durable execution operation (`enqueueEvent()`, `getExecution()`, `processPendingExecutions()`, `retryExecution()`, `cancelExecution()`) throws `DurableExecutionNotSupportedError`, a direct `WorkflowError` subclass, when the runtime has no `WorkflowExecutionStore`. `WorkflowExecutionController` is registered whenever `enableControllers` is set, so with a provider that lacks `durableExecution: true` its routes answer **501 Not Implemented** with the fixed message `Durable execution is not enabled on this server`. Releases up to 8.0.0 answered a sanitized 500.
 

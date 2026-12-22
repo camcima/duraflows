@@ -140,7 +140,20 @@ The key contract: when `runInTransaction` is active, `lockByUuid()` and `findExp
 
 **Don't run duraflows calls concurrently on one transaction.** `Promise.all` of two workflow calls sharing one transaction is not supported: their savepoints interleave on the one connection, and row locks don't separate callers that share a transaction anyway. Run them one after another, or in separate transactions.
 
-**Don't start duraflows calls from detached async work inside a transaction.** The active transaction travels with Node's `AsyncLocalStorage`, which also carries it into timers and promises started inside the transaction, even ones that outlive it. A duraflows call made later from such detached work still sees the finished transaction as active and tries to join it, on a connection that has already been released. Start such work after the transaction resolves, or run it in its own transaction.
+**Await every duraflows call you make inside a transaction.** The active transaction travels with Node's `AsyncLocalStorage`, which also carries it into timers and promises that outlive it. A call that starts after the transaction has ended runs in a transaction of its own. A call still running when the transaction ends rejects with `WorkflowError` ("A nested transaction outlived its transaction ..."): the writes it had already made were committed or rolled back with that transaction. A custom adapter built on `ScopedTransactionContext` gets this by calling `close(root)` once the callback settles, before `COMMIT` or `ROLLBACK`.
+
+**Best-effort commands run in savepoints.** On the synchronous path, and for `transactional` commands of a durable execution, the runtime calls a [best-effort command](./error-handling.md#best-effort-commands) inside a nested `runInTransaction`, so a failed statement in it does not abort the transition. This isolation needs a runner that implements nested calls as savepoints.
+
+**Handle lost connections.** `pg` emits an `error` event on a client whose connection drops, and the pool listens for it only while the client is idle. `@duraflows/pg` listens while it holds a client, so the call rejects. Kysely does not expose the client: call `handlePoolClientErrors(pool)` on the pool you give to `PostgresDialect`, or a connection lost while a command awaits something else ends the process. In both cases keep your own `pool.on('error', ...)` handler for idle clients.
+
+```ts
+import { handlePoolClientErrors } from '@duraflows/kysely';
+
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+pool.on('error', (error) => logger.error(error)); // idle clients
+handlePoolClientErrors(pool, (error) => logger.error(error)); // clients in use; the callback is optional
+const db = new Kysely<Database>({ dialect: new PostgresDialect({ pool }) });
+```
 
 **Each nested call is a subtransaction.** Every savepoint is a PostgreSQL subtransaction. A nested `processExpiredWorkflows()` with the default `limit: 100` opens about 100 of them in one transaction, and past the 64 subtransactions PostgreSQL caches per backend this can degrade performance on busy primaries and their replicas. Prefer running sweeps in their own transactions, or pass a smaller `limit` when you nest one.
 
@@ -323,7 +336,7 @@ class PgWorkflowInstanceStore implements WorkflowInstanceStore {
 
 - Uses the transaction-scoped client from `PgTransactionContext` when available; falls back to the pool for non-transactional reads
 - `lockByUuid()` uses `SELECT ... FOR UPDATE` (requires active transaction)
-- `update()` uses optimistic locking: `WHERE uuid = $1 AND version = $expectedVersion`. Throws `WorkflowError` if `rowCount === 0` (concurrent modification)
+- `update()` uses optimistic locking: `WHERE uuid = $1 AND version = $expectedVersion`. Throws `ConcurrentModificationError` if `rowCount === 0`
 - `findExpired(limit, now)` selects due rows (`expires_at < $now`, `timeout_parked_at IS NULL`, `timeout_retry_at` null or `< $now`, plus the redundant `coalesce(timeout_retry_at, expires_at) < $now` so `workflow_instances_timeout_due_idx` is range-scanned), `ORDER BY coalesce(timeout_retry_at, expires_at) FOR UPDATE SKIP LOCKED LIMIT $1` (requires active transaction). The `now` parameter comes from the application clock, not the database's `now()`
 - `countInstances({ workflowName, definitionVersion, excludeStates })` uses `SELECT count(*)::int FROM workflow_instances WHERE workflow_name = $1 AND definition_version = $2 AND NOT (current_state = ANY($3::text[]))`. With an empty `excludeStates` array, `NOT (x = ANY('{}'))` evaluates to `true`, so nothing is excluded
 - `findInstanceUuids({ workflowName, definitionVersion, limit, afterUuid?, states?, excludeStates? })` _(v7.1.0, optional; `states`/`excludeStates` added in v7.2.0)_ uses `SELECT uuid FROM workflow_instances WHERE workflow_name = $1 AND definition_version = $2 AND ($3::uuid IS NULL OR uuid > $3::uuid) AND ($5::text[] IS NULL OR current_state = ANY($5::text[])) AND ($6::text[] IS NULL OR NOT (current_state = ANY($6::text[]))) ORDER BY uuid LIMIT $4`. An empty `states` array binds `$5` to `'{}'`, and `current_state = ANY('{}')` is never true, so every row is filtered out -- matching nothing, as the hint contract requires; an empty `excludeStates` array excludes nothing the same way `countInstances()`'s does. PostgreSQL orders `uuid` the same way as comparing lowercase hex strings, which is what the in-memory and Kysely implementations use, so all three page identically. Backs [`migrateInstances()`](./core-runtime.md#migrateinstances); migration `006`'s index (see [Definition version index](#definition-version-index)) covers this filter
@@ -374,7 +387,7 @@ To use a different database library, implement the three required interfaces and
 ```ts
 import { PrismaClient } from '@prisma/client';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError, WorkflowError } from '@duraflows/core';
 import type {
   WorkflowInstanceStore,
   WorkflowHistoryStore,
@@ -512,9 +525,7 @@ class PrismaWorkflowInstanceStore implements WorkflowInstanceStore {
       },
     });
     if (result.count === 0) {
-      throw new WorkflowError(
-        `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${expectedVersion})`,
-      );
+      throw new ConcurrentModificationError(instance.uuid, expectedVersion);
     }
   }
 
