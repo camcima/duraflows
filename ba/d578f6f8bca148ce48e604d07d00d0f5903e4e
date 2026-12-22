@@ -1,0 +1,43 @@
+package.json
+  s_d2c096b4be754b::t_ee1edba31e24b2 3
+packages/duraflows-core/package.json
+  s_d2c096b4be754b::t_4a7d96e4b6726f 3
+packages/duraflows-kysely/package.json
+  s_d2c096b4be754b::t_b7d573bdf3793c 3,56
+packages/duraflows-nestjs/package.json
+  s_ec2a5898bf694c::t_e666d4732aa6d5 3,60
+packages/duraflows-pg/package.json
+  s_7aabbdb712b073::t_6dbe15f88e7148 3,54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "bad578f6f8bca148ce48e604d07d00d0f5903e4e",
+  "prompts": {},
+  "sessions": {
+    "s_7aabbdb712b073": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "04fcc19e-e71a-4a1d-bcee-7d2c06d80cef",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    },
+    "s_d2c096b4be754b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9095c9f0-ddae-4a89-8dd0-055604a8a294",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    },
+    "s_ec2a5898bf694c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fb6f967-f248-468f-af9d-4ffa48088f5b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
