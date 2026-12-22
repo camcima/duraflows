@@ -1,0 +1,59 @@
+packages/duraflows-pg/src/pg-instance-store.ts
+  s_f2348e161f2e26::t_afb515a8f2d5f1 7
+  s_f2348e161f2e26::t_33bed1c2effbe1 119
+packages/duraflows-pg/tests/unit/pg-definition-store.test.ts
+  s_f2348e161f2e26::t_99ac14b9e1afe6 18-19
+packages/duraflows-pg/tests/unit/pg-transaction-context.test.ts
+  s_f2348e161f2e26::t_a29ac94a89d0ef 9-10
+packages/duraflows-pg/tests/integration/pg-migrations-sequential.integration.test.ts
+  s_f2348e161f2e26::t_d80546034df413 276
+  s_f2348e161f2e26::t_aedc5043b33f6a 277-309
+packages/duraflows-pg/tests/unit/pg-transaction-isolation.test.ts
+  s_f2348e161f2e26::t_88596cb57579eb 10-11
+packages/duraflows-pg/tests/integration/pg-adapter.integration.test.ts
+  s_f2348e161f2e26::t_6d52181ae4a311 140-152
+  s_f2348e161f2e26::t_aef8733e3ca96f 3
+  s_debed398a75817::t_d7519f275bee30 153
+packages/duraflows-pg/tests/unit/pg-history-store.test.ts
+  s_f2348e161f2e26::t_9527868c638722 17-18
+packages/duraflows-pg/src/pg-transaction-context.ts
+  s_f2348e161f2e26::t_10f6b1f993153b 24-25,27-34
+  s_f2348e161f2e26::t_0cd4d55dfe8c6c 43-47
+  s_f2348e161f2e26::t_272b4c6632e8ff 69
+packages/duraflows-pg/tests/unit/pg-instance-store.test.ts
+  s_f2348e161f2e26::t_4f62f5c62ced9e 18-19
+  s_f2348e161f2e26::t_be9605c5920b47 193
+  s_f2348e161f2e26::t_03b9dc404f3400 4
+packages/duraflows-pg/tests/unit/pg-providers.test.ts
+  s_f2348e161f2e26::t_37b27dbc98db2a 19-20
+packages/duraflows-pg/sql/dbmate/002_replace_trigger_with_metadata.sql
+  s_f2348e161f2e26::t_b98f32e603609d 15-19
+packages/duraflows-pg/tests/unit/pg-transaction-runner.test.ts
+  s_f2348e161f2e26::t_592f7a3148dfbe 1
+  s_f2348e161f2e26::t_dac57030291c3a 53-69
+  s_f2348e161f2e26::t_977a4af5a5cc08 12-13,93-94,116-117,442-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c3dde7de8c02a329a7686982424db8329e7a4328",
+  "prompts": {},
+  "sessions": {
+    "s_debed398a75817": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8ff0044e-38bd-41d2-911c-22704b02b84d",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    },
+    "s_f2348e161f2e26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5db9c495-3cf0-4303-a36a-6f050255f9ea",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
