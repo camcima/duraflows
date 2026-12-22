@@ -1,6 +1,6 @@
 {
   "name": "@duraflows/pg",
-  "version": "8.1.0",
+  "version": "8.2.0",
   "description": "PostgreSQL persistence adapter for duraflows using `pg`. Provides transaction runner, workflow instance store, and history store with row-level locking for safe concurrent access.",
   "keywords": [
     "durable",
@@ -51,7 +51,7 @@
     "pg": "^8.23.1"
   },
   "peerDependencies": {
-    "@duraflows/core": "^8.1.0",
+    "@duraflows/core": "^8.2.0",
     "pg": "^8.13.0"
   },
   "engines": {
