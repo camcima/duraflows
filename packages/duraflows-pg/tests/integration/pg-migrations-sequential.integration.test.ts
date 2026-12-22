@@ -273,6 +273,40 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === '1') {
       });
     });
 
+    it('002 ignores a legacy workflow_history table in a schema that is not on the search path', async () => {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('CREATE SCHEMA duraflows_pg_it_legacy');
+        await client.query(
+          'CREATE TABLE duraflows_pg_it_legacy.workflow_history (triggered_by_type text, triggered_by_uuid uuid)',
+        );
+        await client.query(extractUpSql('002_replace_trigger_with_metadata.sql'));
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+
+    it('002 still converts a legacy workflow_history table on the search path', async () => {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('CREATE SCHEMA duraflows_pg_it_legacy');
+        await client.query('SET LOCAL search_path = duraflows_pg_it_legacy');
+        await client.query(
+          'CREATE TABLE workflow_history (triggered_by_type text, triggered_by_uuid uuid)',
+        );
+        await client.query("INSERT INTO workflow_history (triggered_by_type) VALUES ('user')");
+        await client.query(extractUpSql('002_replace_trigger_with_metadata.sql'));
+        const { rows } = await client.query('SELECT * FROM workflow_history');
+        expect(rows).toEqual([{ trigger_metadata_json: { type: 'user', actorUuid: null } }]);
+      } finally {
+        await client.query('ROLLBACK');
+        client.release();
+      }
+    });
+
     it("005's up migration skips columns and indexes that already exist", async () => {
       // Models an operator who added the columns and pre-built both indexes
       // CONCURRENTLY before running the migration: re-applying it must be a no-op.

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { PgWorkflowInstanceStore } from '../../src/pg-instance-store.js';
 import { PgTransactionContext } from '../../src/pg-transaction-context.js';
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError, WorkflowError } from '@duraflows/core';
 import type { Pool, PoolClient } from 'pg';
 import type { WorkflowInstance } from '@duraflows/core';
 
@@ -15,6 +15,8 @@ function createMockClient(queryResult = { rows: [] as Record<string, unknown>[],
   return {
     query: vi.fn().mockResolvedValue(queryResult),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
 }
 
@@ -188,6 +190,7 @@ describe('PgWorkflowInstanceStore', () => {
 
       const updated = { ...sampleInstance, version: 1 };
       await expect(store.update(updated)).rejects.toThrow(WorkflowError);
+      await expect(store.update(updated)).rejects.toThrow(ConcurrentModificationError);
       await expect(store.update(updated)).rejects.toThrow('Optimistic locking failure');
     });
 

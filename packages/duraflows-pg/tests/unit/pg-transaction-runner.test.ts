@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { describe, it, expect, vi } from 'vitest';
 import { WorkflowError } from '@duraflows/core';
 import { PgTransactionRunner } from '../../src/pg-transaction-runner.js';
@@ -8,6 +9,8 @@ function createMocks() {
   const client = {
     query: vi.fn().mockResolvedValue({ rows: [] }),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
 
   const pool = {
@@ -47,6 +50,23 @@ describe('PgTransactionRunner', () => {
     expect(client.release).toHaveBeenCalled();
   });
 
+  it('handles client errors only while it holds the client, and discards a client that had one', async () => {
+    const client = Object.assign(new EventEmitter(), {
+      query: vi.fn().mockResolvedValue({ rows: [] }),
+      release: vi.fn(),
+    });
+    const pool = { connect: vi.fn().mockResolvedValue(client) } as unknown as Pool;
+    const lost = new Error('connection lost');
+
+    await new PgTransactionRunner(pool).runInTransaction(async () => {
+      expect(client.listenerCount('error')).toBe(1);
+      client.emit('error', lost);
+    });
+
+    expect(client.release).toHaveBeenCalledWith(lost);
+    expect(client.listenerCount('error')).toBe(0);
+  });
+
   it('begins, rolls back, releases client, and rethrows on error', async () => {
     const { pool, client } = createMocks();
     const runner = new PgTransactionRunner(pool);
@@ -70,6 +90,8 @@ describe('PgTransactionRunner', () => {
     const existingClient = {
       query: vi.fn().mockResolvedValue({ rows: [] }),
       release: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
     } as unknown as PoolClient;
 
     const result = await PgTransactionContext.run(pool, existingClient, () =>
@@ -91,6 +113,8 @@ describe('PgTransactionRunner', () => {
     const existingClient = {
       query: vi.fn().mockResolvedValue({ rows: [] }),
       release: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
     } as unknown as PoolClient;
 
     await expect(
@@ -415,6 +439,8 @@ describe('PgTransactionRunner timeouts', () => {
     const existingClient = {
       query: vi.fn().mockResolvedValue({ rows: [] }),
       release: vi.fn(),
+      on: vi.fn(),
+      off: vi.fn(),
     } as unknown as PoolClient;
 
     await PgTransactionContext.run(pool, existingClient, () =>

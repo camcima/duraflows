@@ -12,8 +12,11 @@
 DO $$
 BEGIN
   IF EXISTS (
-    SELECT 1 FROM information_schema.columns
-    WHERE table_name = 'workflow_history' AND column_name = 'triggered_by_type'
+    -- to_regclass resolves the name as the statements below do, through search_path;
+    -- information_schema.columns would also match a table in an unrelated schema.
+    SELECT 1 FROM pg_attribute
+    WHERE attrelid = to_regclass('workflow_history')
+      AND attname = 'triggered_by_type' AND NOT attisdropped
   ) THEN
     ALTER TABLE workflow_history ADD COLUMN IF NOT EXISTS trigger_metadata_json jsonb NOT NULL DEFAULT '{}'::jsonb;
     UPDATE workflow_history SET trigger_metadata_json = jsonb_build_object('type', triggered_by_type, 'actorUuid', triggered_by_uuid) WHERE triggered_by_type IS NOT NULL;

@@ -4,7 +4,7 @@ import type {
   WorkflowInstance,
   WorkflowTimeoutRetry,
 } from '@duraflows/core';
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError, WorkflowError } from '@duraflows/core';
 import { PgTransactionContext } from './pg-transaction-context.js';
 
 /** The four timeout-retry column values for `retry`, in column order (`null` ⇒ never failed). */
@@ -116,9 +116,7 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
       ],
     );
     if (result.rowCount === 0) {
-      throw new WorkflowError(
-        `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${expectedVersion})`,
-      );
+      throw new ConcurrentModificationError(instance.uuid, expectedVersion);
     }
   }
 

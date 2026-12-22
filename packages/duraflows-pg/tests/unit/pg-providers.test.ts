@@ -16,6 +16,8 @@ function createConnectablePool(): { pool: Pool; client: PoolClient } {
   const client = {
     query: vi.fn().mockResolvedValue({ rows: [], rowCount: 0 }),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
 
   const pool = {
