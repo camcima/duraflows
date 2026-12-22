@@ -27,9 +27,9 @@ pre-push:
     - name: gitleaks
       # Scan only the commits actually being pushed. `gitleaks git` without a
       # range re-scans the entire history on every push. The range comes from
-      # the upstream ref when there is one and falls back to the last commit
-      # (a fresh branch with no upstream yet). Skipped when gitleaks is not
-      # installed.
+      # the upstream ref when there is one. A fresh branch has none yet, so it
+      # falls back to every commit that is not on origin/main. Skipped when
+      # gitleaks is not installed.
       run: |
         if ! command -v gitleaks >/dev/null 2>&1; then
           echo "gitleaks not installed, skipping secret scan"
@@ -38,5 +38,5 @@ pre-push:
         if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
           gitleaks git --no-banner --redact -v --log-opts="@{u}..HEAD"
         else
-          gitleaks git --no-banner --redact -v --log-opts="-1 HEAD"
+          gitleaks git --no-banner --redact -v --log-opts="origin/main..HEAD"
         fi
