@@ -1,0 +1,48 @@
+packages/duraflows-kysely/src/index.ts
+  s_f2348e161f2e26::t_a971e1735e47a8 105-115
+  s_f2348e161f2e26::t_87e3fb820a394a 17
+packages/duraflows-kysely/README.md
+  s_f2348e161f2e26::t_731fcb31e052eb 31,35-39
+packages/duraflows-kysely/tests/unit/pool-client-errors.test.ts
+  s_f2348e161f2e26::t_2b4c5304009034 1-26
+packages/duraflows-kysely/tests/integration/kysely-adapter.integration.test.ts
+  s_f2348e161f2e26::t_563e29fba6de14 32
+  s_f2348e161f2e26::t_51336bb6762a59 3
+  s_f2348e161f2e26::t_b8e3cc41d95952 139-154
+  s_ec2a5898bf694c::t_eac455ead07f5f 155
+packages/duraflows-kysely/src/kysely-instance-store.ts
+  s_f2348e161f2e26::t_10d2a6dd77619f 7
+  s_f2348e161f2e26::t_20cf493abfb8d7 102
+packages/duraflows-kysely/src/kysely-transaction-context.ts
+  s_f2348e161f2e26::t_b85223af794de7 94-99
+packages/duraflows-kysely/src/pool-client-errors.ts
+  s_f2348e161f2e26::t_d80546034df413 5
+  s_f2348e161f2e26::t_2300694fa05dd7 1-4,6-29
+packages/duraflows-kysely/tests/unit/kysely-instance-store.test.ts
+  s_f2348e161f2e26::t_35e5ea59a022f0 245
+  s_f2348e161f2e26::t_955666f62f967d 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "756816ae22d60806be15ce7cf2f751f608bed499",
+  "prompts": {},
+  "sessions": {
+    "s_ec2a5898bf694c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0fb6f967-f248-468f-af9d-4ffa48088f5b",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    },
+    "s_f2348e161f2e26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5db9c495-3cf0-4303-a36a-6f050255f9ea",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
