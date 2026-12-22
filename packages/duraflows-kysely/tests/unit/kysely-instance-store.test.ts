@@ -168,6 +168,30 @@ describe('KyselyWorkflowInstanceStore', () => {
     });
   });
 
+  describe('tryLockByUuid()', () => {
+    it('throws when called outside a transaction', async () => {
+      const { db } = createMockDb();
+
+      await expect(new KyselyWorkflowInstanceStore(db).tryLockByUuid('uuid')).rejects.toThrow(
+        'tryLockByUuid requires an active transaction',
+      );
+    });
+
+    it('skips a locked row instead of waiting for it', async () => {
+      const { db, calls } = createMockDb([sampleRow]);
+      const trx = db as unknown as Transaction<WorkflowDatabase>;
+
+      const result = await KyselyTransactionContext.run(db, trx, () =>
+        new KyselyWorkflowInstanceStore(db).tryLockByUuid('inst-uuid'),
+      );
+
+      expect(result!.uuid).toBe('inst-uuid');
+      expect(calls.map((c) => c.method)).toEqual(
+        expect.arrayContaining(['forUpdate', 'skipLocked']),
+      );
+    });
+  });
+
   describe('lockByUuid()', () => {
     it('throws when called outside a transaction', async () => {
       const { db } = createMockDb();

@@ -72,12 +72,24 @@ export class PgWorkflowInstanceStore implements WorkflowInstanceStore {
   }
 
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
+    return this.selectForUpdate(uuid, 'lockByUuid', '');
+  }
+
+  async tryLockByUuid(uuid: string): Promise<WorkflowInstance | null> {
+    return this.selectForUpdate(uuid, 'tryLockByUuid', ' SKIP LOCKED');
+  }
+
+  private async selectForUpdate(
+    uuid: string,
+    method: string,
+    waitPolicy: '' | ' SKIP LOCKED',
+  ): Promise<WorkflowInstance | null> {
     const client = PgTransactionContext.getClient(this.pool);
     if (!client) {
-      throw new WorkflowError('lockByUuid requires an active transaction');
+      throw new WorkflowError(`${method} requires an active transaction`);
     }
     const result = await client.query(
-      'SELECT * FROM workflow_instances WHERE uuid = $1 FOR UPDATE',
+      `SELECT * FROM workflow_instances WHERE uuid = $1 FOR UPDATE${waitPolicy}`,
       [uuid],
     );
     const row = result.rows[0] as Record<string, unknown> | undefined;

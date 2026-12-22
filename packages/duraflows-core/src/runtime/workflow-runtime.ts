@@ -76,6 +76,7 @@ import {
   findUnresolvableVersions,
 } from './definition-executability.js';
 import { buildStateEnterEvent } from './state-enter-event.js';
+import { lockUnlessBusy } from './lock-unless-busy.js';
 import { InstanceMigrator } from './instance-migrator.js';
 
 const DEFAULT_MAX_ON_ENTER_DEPTH = 10;
@@ -748,9 +749,9 @@ export class WorkflowRuntime {
       try {
         await this.runWithObservers(async (eventsToFire) => {
           // Re-lock the instance fresh inside this transaction (locks from Step 1 were released).
-          const instance = await this.instanceStore.lockByUuid(staleInstance.uuid);
+          const instance = await lockUnlessBusy(this.instanceStore, staleInstance.uuid);
           if (!instance) {
-            // Instance disappeared (another worker deleted it); skip silently.
+            // Gone, or another transaction is working on it; skip silently.
             return;
           }
 

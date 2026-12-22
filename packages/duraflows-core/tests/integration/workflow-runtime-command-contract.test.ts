@@ -11,6 +11,8 @@ import type {
   WorkflowCommand,
   WorkflowDefinition,
   WorkflowExecutionContext,
+  WorkflowExecutionStore,
+  WorkflowInstanceStore,
   WorkflowRuntimeOptions,
 } from '../../src/index.js';
 import {
@@ -493,5 +495,83 @@ describe('version checks', () => {
       });
       await expect(next.create()).resolves.toEqual(expect.any(String));
     });
+  });
+});
+
+describe('durable worker reads', () => {
+  const definition: WorkflowDefinition = {
+    name: 'reads',
+    initialState: 'a',
+    states: { a: { events: { go: { targetState: 'b', commands: [{ name: 'work' }] } } }, b: {} },
+  };
+
+  it('lists due executions through findDueRefs when the store has it', async () => {
+    const f = setup(definition, { work: () => ({ ok: true }) });
+    const store: WorkflowExecutionStore = f.persistence.executionStore!;
+    const listDue = store.findDue.bind(store);
+    const findDue = vi.spyOn(store, 'findDue');
+    store.findDueRefs = async (limit, now) =>
+      (await listDue(limit, now)).map(({ uuid, workflowInstanceUuid }) => ({
+        uuid,
+        workflowInstanceUuid,
+      }));
+
+    expect((await f.durable(await f.create(), 'go')).status).toBe('completed');
+    expect(findDue).not.toHaveBeenCalled();
+  });
+
+  it('does not read the execution again after its command has been recorded', async () => {
+    const f = setup(definition, { work: () => ({ ok: true }) });
+    const store = f.persistence.executionStore!;
+    await f.runtime.enqueueEvent({
+      workflowInstanceUuid: await f.create(),
+      eventName: 'go',
+      idempotencyKey: 'go',
+    });
+    const update = vi.spyOn(store, 'update');
+    const read = vi.spyOn(store, 'findByUuid');
+
+    expect((await f.runtime.processPendingExecutions()).completed).toHaveLength(1);
+    expect(Math.max(...read.mock.invocationCallOrder)).toBeLessThan(
+      Math.max(...update.mock.invocationCallOrder),
+    );
+  });
+
+  it('claims and sweeps through tryLockByUuid when the store has it', async () => {
+    const f = setup(
+      {
+        name: 'try-lock',
+        initialState: 'a',
+        states: {
+          a: {
+            events: {
+              go: { targetState: 'b' },
+              expire: { targetState: 'b', timeout: { afterHours: 1 } },
+            },
+          },
+          b: {},
+        },
+      },
+      {},
+    );
+    const tryLock = vi.fn(async (_uuid: string) => null);
+    const store: WorkflowInstanceStore = f.persistence.instanceStore;
+    store.tryLockByUuid = tryLock;
+    const queued = await f.create();
+    const execution = await f.runtime.enqueueEvent({
+      workflowInstanceUuid: queued,
+      eventName: 'go',
+      idempotencyKey: 'go',
+    });
+    const expiring = await f.create();
+    f.advance(2 * HOUR);
+
+    expect(await f.runtime.processPendingExecutions()).toMatchObject({
+      processed: 0,
+      skipped: [execution.uuid],
+      failed: [],
+    });
+    expect(await f.runtime.processExpiredWorkflows()).toMatchObject({ processed: 0, failed: [] });
+    expect(tryLock.mock.calls).toEqual([[queued], [expiring]]);
   });
 });

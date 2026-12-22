@@ -5,7 +5,7 @@
  * stays in sync with the interface.
  */
 import { runInstanceStoreConformance } from '../../src/testing/index.js';
-import { createInMemoryPersistence } from '../helpers/in-memory-persistence.js';
+import { createInMemoryPersistence, withTryLock } from '../helpers/in-memory-persistence.js';
 
 // ---------------------------------------------------------------------------
 // Run the shared conformance suite
@@ -15,7 +15,7 @@ runInstanceStoreConformance('InMemoryInstanceStore (core self-test)', {
   setup: async () => {
     const { instanceStore, transactionRunner } = createInMemoryPersistence();
     return {
-      store: instanceStore,
+      store: withTryLock(instanceStore),
       transactionRunner,
       teardown: async () => {
         // In-memory: nothing to tear down

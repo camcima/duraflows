@@ -39,6 +39,14 @@ export interface SnapshotableStore {
   restore(snapshot: unknown): void;
 }
 
+/**
+ * Adds the optional `tryLockByUuid`. The store leaves it out so that the other
+ * tests cover a runtime that has only `lockByUuid`; nothing here holds row locks.
+ */
+export function withTryLock(store: InMemoryInstanceStore): WorkflowInstanceStore {
+  return Object.assign(store, { tryLockByUuid: (uuid: string) => store.lockByUuid(uuid) });
+}
+
 export class InMemoryInstanceStore implements WorkflowInstanceStore, SnapshotableStore {
   executionStore?: WorkflowExecutionStore;
   private instances = new Map<string, WorkflowInstance>();

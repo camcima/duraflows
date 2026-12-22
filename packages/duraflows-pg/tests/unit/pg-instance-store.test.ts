@@ -122,6 +122,29 @@ describe('PgWorkflowInstanceStore', () => {
     });
   });
 
+  describe('tryLockByUuid()', () => {
+    it('throws when called outside a transaction', async () => {
+      const store = new PgWorkflowInstanceStore(createMockPool());
+
+      await expect(store.tryLockByUuid('uuid')).rejects.toThrow(
+        'tryLockByUuid requires an active transaction',
+      );
+    });
+
+    it('skips a locked row instead of waiting for it', async () => {
+      const pool = createMockPool();
+      const txClient = createMockClient({ rows: [sampleRow], rowCount: 1 });
+
+      const result = await PgTransactionContext.run(pool, txClient, () =>
+        new PgWorkflowInstanceStore(pool).tryLockByUuid('inst-uuid'),
+      );
+
+      expect(result!.uuid).toBe('inst-uuid');
+      const sql = (txClient.query as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(sql).toContain('FOR UPDATE SKIP LOCKED');
+    });
+  });
+
   describe('lockByUuid()', () => {
     it('throws when called outside a transaction', async () => {
       const pool = createMockPool();

@@ -128,6 +128,7 @@ export { WorkflowExecutionController } from './controllers/workflow-execution.co
 export type { DurableExecutionResponse } from './controllers/durable-execution.response.js';
 export type {
   EnqueueWorkflowEventInput,
+  DurableExecutionRef,
   DurableWorkflowExecution,
   WorkflowExecutionStore,
   WorkflowCommandCheckpoint,

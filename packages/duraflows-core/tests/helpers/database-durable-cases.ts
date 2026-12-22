@@ -759,8 +759,14 @@ export function runDatabaseDurableCases(
         expect(await store.findByUuid(leased.uuid)).toEqual(leased);
         expect(await readLeaseUntil(leased.uuid)).toEqual(new Date(leased.leaseUntil!));
         expect((await store.findDue(1, f.now())).map((row) => row.uuid)).toEqual([due.uuid]);
+        expect(await store.findDueRefs!(1, f.now())).toEqual([
+          { uuid: due.uuid, workflowInstanceUuid: idle.uuid },
+        ]);
         f.advance(100);
         expect((await store.findDue(1, f.now())).map((row) => row.uuid)).toEqual([leased.uuid]);
+        expect(await store.findDueRefs!(1, f.now())).toEqual([
+          { uuid: leased.uuid, workflowInstanceUuid: busy.uuid },
+        ]);
         await f.p.transactionRunner.runInTransaction(async () => {
           await f.p.instanceStore.lockByUuid(busy.uuid);
           await store.update({

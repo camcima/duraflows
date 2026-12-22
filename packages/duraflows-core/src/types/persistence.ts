@@ -28,6 +28,17 @@ export interface WorkflowInstanceStore {
   lockByUuid(uuid: string): Promise<WorkflowInstance | null>;
 
   /**
+   * Optional. `lockByUuid` without the wait: resolves to `null` when another
+   * transaction holds the row (`FOR UPDATE SKIP LOCKED`) as well as when there
+   * is no such row. Timeout sweeps and durable workers use it to pass over a
+   * busy instance; without it, one slow command holds up the rest of their
+   * batch.
+   *
+   * **Transactional: REQUIRED**, as for `lockByUuid`.
+   */
+  tryLockByUuid?(uuid: string): Promise<WorkflowInstance | null>;
+
+  /**
    * Persist updates to an existing instance's mutable fields (`currentState`,
    * `version`, `context`, `expiresAt`, `lastTransitionAt`, `updatedAt`).
    * `metadata` is immutable and is NOT updated.
