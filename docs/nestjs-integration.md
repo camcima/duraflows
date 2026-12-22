@@ -146,6 +146,7 @@ export class AppModule {}
 | `clock`             | `WorkflowClock`                 | No       | Custom clock. Defaults to `{ now: () => new Date() }`                                                                                                                                                                                                                                                            |
 | `timeoutRetry`      | `WorkflowTimeoutRetryOptions`   | No       | How timeout failures are retried and parked: `{ initialDelayMs?, maxDelayMs?, maxAttempts? }`. See [Retries and parking](./core-runtime.md#retries-and-parking).                                                                                                                                                 |
 | `onUnresolvable`    | `"fail" \| "warn"`              | No       | What module init does when a stored definition version that still has active instances references an unregistered command or guard, or is structurally invalid: `"fail"` (default) fails startup, `"warn"` logs and continues. See [Startup executability check](./core-runtime.md#startup-executability-check). |
+| `maxOnEnterDepth`   | `number`                        | No       | Maximum `onEnter` chain depth per event. Default 10.                                                                                                                                                                                                                                                             |
 | `enableControllers` | `boolean`                       | No       | If `true`, registers REST controllers. Defaults to `false`                                                                                                                                                                                                                                                       |
 
 ### forRootAsync()
@@ -190,14 +191,15 @@ export class AppModule {}
 
 **WorkflowModuleFactoryConfig** (returned by `useFactory`):
 
-| Property         | Type                          | Required | Description                                                                                                                                                      |
-| ---------------- | ----------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `workflows`      | `WorkflowDefinition[]`        | Yes      | Workflow definitions to register                                                                                                                                 |
-| `persistence`    | `WorkflowPersistenceProvider` | Yes      | Persistence implementations                                                                                                                                      |
-| `clock`          | `WorkflowClock`               | No       | Custom clock. Defaults to `{ now: () => new Date() }`                                                                                                            |
-| `observers`      | `WorkflowObserver[]`          | No       | Lifecycle observers. Return them from the factory to compose from injected services.                                                                             |
-| `timeoutRetry`   | `WorkflowTimeoutRetryOptions` | No       | How timeout failures are retried and parked: `{ initialDelayMs?, maxDelayMs?, maxAttempts? }`. See [Retries and parking](./core-runtime.md#retries-and-parking). |
-| `onUnresolvable` | `"fail" \| "warn"`            | No       | See [`WorkflowModuleOptions.onUnresolvable`](#forroot).                                                                                                          |
+| Property          | Type                          | Required | Description                                                                                                                                                      |
+| ----------------- | ----------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workflows`       | `WorkflowDefinition[]`        | Yes      | Workflow definitions to register                                                                                                                                 |
+| `persistence`     | `WorkflowPersistenceProvider` | Yes      | Persistence implementations                                                                                                                                      |
+| `clock`           | `WorkflowClock`               | No       | Custom clock. Defaults to `{ now: () => new Date() }`                                                                                                            |
+| `observers`       | `WorkflowObserver[]`          | No       | Lifecycle observers. Return them from the factory to compose from injected services.                                                                             |
+| `timeoutRetry`    | `WorkflowTimeoutRetryOptions` | No       | How timeout failures are retried and parked: `{ initialDelayMs?, maxDelayMs?, maxAttempts? }`. See [Retries and parking](./core-runtime.md#retries-and-parking). |
+| `onUnresolvable`  | `"fail" \| "warn"`            | No       | See [`WorkflowModuleOptions.onUnresolvable`](#forroot).                                                                                                          |
+| `maxOnEnterDepth` | `number`                      | No       | Maximum `onEnter` chain depth per event. Default 10.                                                                                                             |
 
 #### Breaking change: observers moved into useFactory (v0.6.0)
 
@@ -629,20 +631,21 @@ import type { DurableExecutionResponse } from '@duraflows/nestjs';
 
 All five controllers apply `@UseFilters(WorkflowExceptionFilter)`, which maps domain errors thrown by the runtime to HTTP status codes instead of leaking a generic 500:
 
-| Error class                                              | HTTP status                                                                                                       |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `WorkflowInstanceNotFoundError`                          | 404 Not Found                                                                                                     |
-| `WorkflowNotFoundError`                                  | 404 Not Found (unknown `workflowName`)                                                                            |
-| `DurableExecutionNotFoundError`                          | 404 Not Found (retry/cancel of an unknown execution, matching `GET`)                                              |
-| `InvalidEventError`                                      | 409 Conflict                                                                                                      |
-| `IncompatibleDefinitionError`                            | 409 Conflict (same as `InvalidEventError` -- both mean the instance's state doesn't fit the governing definition) |
-| `IdempotencyConflictError`, `IdempotencyInProgressError` | 409 Conflict                                                                                                      |
-| `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`   | 409 Conflict                                                                                                      |
-| `DurableExecutionStateError`                             | 409 Conflict (retry of a non-parked execution; cancel of a completed or actively leased one)                      |
-| `InvalidArgumentError`                                   | 400 Bad Request                                                                                                   |
-| `DurableExecutionNotSupportedError`                      | 501 Not Implemented (`Durable execution is not enabled on this server`; no execution store configured)            |
-| `IdempotencyNotSupportedError`                           | 501 Not Implemented (`Event idempotency is not enabled on this server`; keyed event, no idempotency store)        |
-| Any other `WorkflowError`                                | 500 Internal Server Error (sanitized message; original cause logged server-side)                                  |
+| Error class                                              | HTTP status                                                                                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `WorkflowInstanceNotFoundError`                          | 404 Not Found                                                                                                                  |
+| `WorkflowNotFoundError`                                  | 404 Not Found (unknown `workflowName`)                                                                                         |
+| `DurableExecutionNotFoundError`                          | 404 Not Found (retry/cancel of an unknown execution, matching `GET`)                                                           |
+| `InvalidEventError`                                      | 409 Conflict                                                                                                                   |
+| `ConcurrentModificationError`                            | 409 Conflict (the instance changed meanwhile; reload and retry)                                                                |
+| `IncompatibleDefinitionError`                            | 409 Conflict (same as `InvalidEventError` -- both mean the instance's state doesn't fit the governing definition)              |
+| `IdempotencyConflictError`, `IdempotencyInProgressError` | 409 Conflict                                                                                                                   |
+| `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`   | 409 Conflict                                                                                                                   |
+| `DurableExecutionStateError`                             | 409 Conflict (retry of an execution that is not parked or can no longer succeed; cancel of a completed or actively leased one) |
+| `InvalidArgumentError`                                   | 400 Bad Request                                                                                                                |
+| `DurableExecutionNotSupportedError`                      | 501 Not Implemented (`Durable execution is not enabled on this server`; no execution store configured)                         |
+| `IdempotencyNotSupportedError`                           | 501 Not Implemented (`Event idempotency is not enabled on this server`; keyed event, no idempotency store)                     |
+| Any other `WorkflowError`                                | 500 Internal Server Error (sanitized message; original cause logged server-side)                                               |
 
 On the 500 path the filter logs the message and the stack's `<name>: <message>` head with control characters (CR, LF, other C0/C1 controls, U+2028/U+2029) escaped as `\uXXXX`, and caps the logged message at 2,000 characters, so error text that carries request data cannot forge log lines in a plain-text logger.
 
@@ -659,6 +662,7 @@ import {
   WORKFLOW_DEFINITION_REGISTRY,
   WORKFLOW_TRANSACTION_RUNNER,
   WORKFLOW_CLOCK,
+  WORKFLOW_DEFINITION_STORE,
 } from '@duraflows/nestjs';
 ```
 

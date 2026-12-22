@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Logger, type ArgumentsHost } from '@nestjs/common';
 import {
+  ConcurrentModificationError,
   WorkflowError,
   WorkflowInstanceNotFoundError,
   InvalidEventError,
@@ -163,6 +164,18 @@ describe('WorkflowExceptionFilter', () => {
       statusCode: 500,
       error: 'Internal Server Error',
       message: 'Internal server error',
+    });
+  });
+
+  it('maps ConcurrentModificationError to 409', () => {
+    const { host, status, send } = mockHost();
+    const error = new ConcurrentModificationError('abc', 3);
+    new WorkflowExceptionFilter().catch(error, host);
+    expect(status).toHaveBeenCalledWith(409);
+    expect(send).toHaveBeenCalledWith({
+      statusCode: 409,
+      error: 'Conflict',
+      message: error.message,
     });
   });
 

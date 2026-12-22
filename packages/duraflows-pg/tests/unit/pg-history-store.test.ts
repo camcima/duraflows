@@ -14,6 +14,8 @@ function createMockClient(queryResult = { rows: [] as Record<string, unknown>[] 
   return {
     query: vi.fn().mockResolvedValue(queryResult),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
 }
 

@@ -20,7 +20,9 @@ export interface InMemoryDefinitionRegistryOptions {
   validationOptions?: WorkflowValidationOptions;
   /**
    * Called once per non-fatal validation warning (e.g. unreachable states)
-   * at registration time. Without it, warnings are computed and discarded.
+   * at registration time. Without it, only unknown properties are reported,
+   * with `console.warn`: a misspelled `guard` would otherwise silently leave
+   * its event unguarded.
    */
   onValidationWarning?: (workflowName: string, warning: ValidationError) => void;
 }
@@ -78,9 +80,13 @@ export class InMemoryDefinitionRegistry implements WorkflowDefinitionRegistry {
           `Invalid definition: ${validation.errors.map((e) => e.message).join('; ')}`,
         );
       }
-      if (this.onValidationWarning) {
-        for (const warning of validation.warnings ?? []) {
+      for (const warning of validation.warnings ?? []) {
+        if (this.onValidationWarning) {
           this.onValidationWarning(frozen.name, warning);
+        } else if (warning.code === 'unknown-property') {
+          console.warn(
+            `[duraflows] Workflow "${frozen.name}": ${warning.message} (${warning.path})`,
+          );
         }
       }
     }

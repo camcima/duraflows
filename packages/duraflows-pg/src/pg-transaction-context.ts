@@ -21,9 +21,17 @@ export async function runOwnedPgTransaction<T>(
 ): Promise<T> {
   const client = await pool.connect();
   const root = pgTransactionScopes.createRoot(client);
-  // Set when ROLLBACK itself fails: the connection's state is unknown, so it is
-  // released with the error, which makes pg destroy it instead of pooling it.
+  // Set when the connection is lost or ROLLBACK itself fails: its state is unknown,
+  // so it is released with the error, which makes pg destroy it instead of pooling it.
   let brokenConnectionError: Error | undefined;
+  // The pool listens for errors only on idle clients. Without a listener here, a
+  // connection lost while the callback awaits something else (a failover during a
+  // command's HTTP call) is an unhandled 'error' event, which ends the process.
+  // The next query on the client rejects, so the caller still learns of it.
+  const onClientError = (error: Error): void => {
+    brokenConnectionError = error;
+  };
+  client.on('error', onClientError);
   let result: T;
   try {
     await client.query('BEGIN');
@@ -32,7 +40,11 @@ export async function runOwnedPgTransaction<T>(
     for (const statement of setupStatements) {
       await client.query(statement);
     }
-    result = await pgTransactionScopes.run(pool, root, () => callback(client));
+    try {
+      result = await pgTransactionScopes.run(pool, root, () => callback(client));
+    } finally {
+      pgTransactionScopes.close(root);
+    }
     const commit = await client.query('COMMIT');
     // After a failed statement whose error was swallowed, PostgreSQL answers
     // COMMIT with a ROLLBACK command tag and no error. Nothing was persisted,
@@ -54,6 +66,7 @@ export async function runOwnedPgTransaction<T>(
     }
     throw error;
   } finally {
+    client.off('error', onClientError);
     client.release(brokenConnectionError);
   }
   await runAfterCommitCallbacks(root.callbacks);

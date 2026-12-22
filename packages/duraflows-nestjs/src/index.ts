@@ -104,6 +104,7 @@ export {
   IdempotencyNotSupportedError,
   WorkflowInstanceNotFoundError,
   InvalidEventError,
+  ConcurrentModificationError,
   IncompatibleDefinitionError,
   MigrationInterruptedError,
   CommandFailureError,

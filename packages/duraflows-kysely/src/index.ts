@@ -14,6 +14,7 @@ import {
 } from './kysely-transaction-runner.js';
 import { kyselyTransactionScopes, runInKyselySavepoint } from './kysely-transaction-context.js';
 
+export { handlePoolClientErrors, type PoolClientEvents } from './pool-client-errors.js';
 export { KyselyTransactionContext } from './kysely-transaction-context.js';
 export { KyselyTransactionRunner } from './kysely-transaction-runner.js';
 export type { KyselyTransactionRunnerOptions } from './kysely-transaction-runner.js';
@@ -101,13 +102,17 @@ export function kyselyWorkflowProvidersFromTransaction<DB extends WorkflowDataba
       // duraflows call they make joins `trx` as a savepoint, and the
       // callbacks it queues drain in the same pass.
       const root = kyselyTransactionScopes.createRoot(boundTrx);
-      const result = await kyselyTransactionScopes.run(narrowed, root, () =>
-        runInKyselySavepoint(narrowed, root, callback),
-      );
-      await kyselyTransactionScopes.run(narrowed, root, () =>
-        runAfterCommitCallbacks(root.callbacks),
-      );
-      return result;
+      try {
+        const result = await kyselyTransactionScopes.run(narrowed, root, () =>
+          runInKyselySavepoint(narrowed, root, callback),
+        );
+        await kyselyTransactionScopes.run(narrowed, root, () =>
+          runAfterCommitCallbacks(root.callbacks),
+        );
+        return result;
+      } finally {
+        kyselyTransactionScopes.close(root);
+      }
     },
     afterCommit(callback) {
       kyselyTransactionScopes.afterCommit(narrowed, callback);

@@ -247,6 +247,140 @@ describe('ScopedTransactionContext', () => {
     expect(callback).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('synchronous'));
   });
+
+  it('runInSavepoint rolls back when the savepoint cannot be released', async () => {
+    const ctx = new ScopedTransactionContext<object, FakeConnection>();
+    const owner = {};
+    const root = ctx.createRoot({ name: 'c' });
+    const statements: string[] = [];
+    const callback = vi.fn(async () => {});
+    let aborted = true;
+    // What PostgreSQL does after a failed statement whose error was swallowed.
+    const execute = async (sql: string): Promise<void> => {
+      statements.push(sql);
+      if (sql.startsWith('ROLLBACK TO')) aborted = false;
+      if (sql.startsWith('RELEASE') && aborted) throw new Error('transaction is aborted');
+    };
+
+    await expect(
+      ctx.run(owner, root, () =>
+        ctx.runInSavepoint(owner, root, async () => ctx.afterCommit(owner, callback), execute),
+      ),
+    ).rejects.toThrow('transaction is aborted');
+    expect(statements).toEqual([
+      'SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+      'ROLLBACK TO SAVEPOINT duraflows_sp_1',
+      'RELEASE SAVEPOINT duraflows_sp_1',
+    ]);
+    expect(root.callbacks).toEqual([]);
+  });
+
+  describe('work that outlives its scope', () => {
+    function deferred() {
+      let resolve!: () => void;
+      const promise = new Promise<void>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+
+    it('sees no transaction once the root is closed', async () => {
+      const ctx = new ScopedTransactionContext<object, FakeConnection>();
+      const owner = {};
+      const root = ctx.createRoot({ name: 'c' });
+      const gate = deferred();
+      const late = ctx.run(owner, root, () => gate.promise.then(() => ctx.current(owner)));
+      ctx.close(root);
+      gate.resolve();
+      expect(await late).toBeUndefined();
+    });
+
+    it('sees no transaction after its savepoint and then the root ended', async () => {
+      const ctx = new ScopedTransactionContext<object, FakeConnection>();
+      const owner = {};
+      const root = ctx.createRoot({ name: 'c' });
+      const gate = deferred();
+      let late: Promise<unknown> | undefined;
+      await ctx.run(owner, root, () =>
+        ctx.runInSavepoint(
+          owner,
+          root,
+          async () => {
+            late = gate.promise.then(() => ctx.current(owner));
+          },
+          recorder().execute,
+        ),
+      );
+      ctx.close(root);
+      gate.resolve();
+      expect(await late).toBeUndefined();
+    });
+
+    it('joins the enclosing scope while that one is still open', async () => {
+      const ctx = new ScopedTransactionContext<object, FakeConnection>();
+      const owner = {};
+      const root = ctx.createRoot({ name: 'c' });
+      const gate = deferred();
+      let late: Promise<unknown> | undefined;
+      await ctx.run(owner, root, () =>
+        ctx.runInSavepoint(
+          owner,
+          root,
+          async () => {
+            late = gate.promise.then(() => ctx.current(owner));
+          },
+          recorder().execute,
+        ),
+      );
+      gate.resolve();
+      expect(await late).toBe(root);
+    });
+
+    it('fails, without touching the connection, inside a savepoint left open when the root closed', async () => {
+      const ctx = new ScopedTransactionContext<object, FakeConnection>();
+      const owner = {};
+      const root = ctx.createRoot({ name: 'c' });
+      const { statements, execute } = recorder();
+      const gate = deferred();
+      const nested = (body: () => void) =>
+        ctx.run(owner, root, () =>
+          ctx.runInSavepoint(
+            owner,
+            root,
+            async () => {
+              await gate.promise;
+              body();
+            },
+            execute,
+          ),
+        );
+      const usesTransaction = nested(() => {
+        ctx.current(owner);
+      });
+      const doesNot = nested(() => {});
+      ctx.close(root);
+      gate.resolve();
+      await expect(usesTransaction).rejects.toThrow(WorkflowError);
+      await expect(usesTransaction).rejects.toThrow('outlived its transaction');
+      await expect(doesNot).rejects.toThrow('outlived its transaction');
+      expect(statements).toEqual(['SAVEPOINT duraflows_sp_1', 'SAVEPOINT duraflows_sp_2']);
+    });
+
+    it.each(['resolves', 'rejects'])('sees no seeded transaction once it %s', async (end) => {
+      const ctx = new ScopedTransactionContext<object, FakeConnection>();
+      const owner = {};
+      const gate = deferred();
+      let late: Promise<unknown> | undefined;
+      const seeded = ctx.runSeeded(owner, { name: 'c' }, async () => {
+        late = gate.promise.then(() => ctx.current(owner));
+        if (end === 'rejects') throw new Error('rolled back');
+      });
+      await seeded.catch(() => {});
+      gate.resolve();
+      expect(await late).toBeUndefined();
+    });
+  });
 });
 
 describe('runAfterCommitCallbacks', () => {

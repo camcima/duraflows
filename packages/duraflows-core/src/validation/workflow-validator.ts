@@ -11,6 +11,8 @@ export { MAX_TIMEOUT_MS } from '../util/duration.js';
 export interface ValidationError {
   path: string;
   message: string;
+  /** `"unknown-property"`: a warning about a property this library ignores, likely a typo. */
+  code?: 'unknown-property';
 }
 
 export interface ValidationResult {
@@ -31,6 +33,42 @@ export interface WorkflowValidationOptions {
  */
 function hasState(definition: WorkflowDefinition, name: string): boolean {
   return Object.hasOwn(definition.states, name);
+}
+
+const KNOWN_PROPERTIES = {
+  workflow: ['name', 'version', 'versionPolicy', 'initialState', 'states'],
+  state: ['context', 'events', 'onEnter', 'metadata'],
+  onEnter: ['targetState', 'errorState', 'commands', 'metadata'],
+  event: ['guard', 'targetState', 'errorState', 'commands', 'timeout', 'metadata'],
+  command: ['name', 'transactional', 'metadata'],
+  guard: ['name', 'metadata'],
+  timeout: ['afterMinutes', 'afterHours', 'afterDays'],
+} as const;
+
+/**
+ * Warns about properties nothing reads. TypeScript catches them in object
+ * literals but not in definitions loaded from JSON, where a misspelled
+ * `guard` leaves its event unguarded.
+ */
+function warnUnknownProperties(
+  value: object,
+  kind: keyof typeof KNOWN_PROPERTIES,
+  path: string,
+  warnings: ValidationError[],
+): void {
+  const known: readonly string[] = KNOWN_PROPERTIES[kind];
+  for (const key of Object.keys(value)) {
+    if (known.includes(key)) continue;
+    warnings.push({
+      path: path === '' ? key : `${path}.${key}`,
+      message: `Unknown property "${key}" is ignored`,
+      code: 'unknown-property',
+    });
+  }
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 /** A plain object: not `null`, not an array, not a primitive. */
@@ -56,7 +94,9 @@ export class WorkflowValidator {
       };
     }
 
-    if (typeof definition.name !== 'string' || definition.name.trim() === '') {
+    warnUnknownProperties(definition, 'workflow', '', warnings);
+
+    if (!isNonEmptyString(definition.name)) {
       errors.push({ path: 'name', message: 'Workflow name must be a non-empty string' });
     }
 
@@ -84,6 +124,7 @@ export class WorkflowValidator {
         errors.push({ path: statePath, message: 'State definition must be an object' });
         continue;
       }
+      warnUnknownProperties(state, 'state', statePath, warnings);
 
       // Validate onEnter
       if (state.onEnter != null && !isRecord(state.onEnter)) {
@@ -91,6 +132,7 @@ export class WorkflowValidator {
       } else if (state.onEnter) {
         const onEnter = state.onEnter as WorkflowOnEnterDefinition;
         const onEnterPath = `${statePath}.onEnter`;
+        warnUnknownProperties(onEnter, 'onEnter', onEnterPath, warnings);
 
         if (onEnter.targetState && !hasState(definition, onEnter.targetState)) {
           errors.push({
@@ -106,7 +148,13 @@ export class WorkflowValidator {
           });
         }
 
-        this.validateCommandRefs(onEnter.commands, `${onEnterPath}.commands`, errors, options);
+        this.validateCommandRefs(
+          onEnter.commands,
+          `${onEnterPath}.commands`,
+          errors,
+          warnings,
+          options,
+        );
       }
 
       if (state.events == null) continue;
@@ -133,6 +181,7 @@ export class WorkflowValidator {
           continue;
         }
         const event = rawEvent as WorkflowEventDefinition;
+        warnUnknownProperties(event, 'event', eventPath, warnings);
 
         // An event must do something: transition state, route on error, or run commands.
         // A completely empty event is a declarative no-op and is rejected.
@@ -161,21 +210,22 @@ export class WorkflowValidator {
           });
         }
 
-        this.validateCommandRefs(event.commands, `${eventPath}.commands`, errors, options);
+        this.validateCommandRefs(
+          event.commands,
+          `${eventPath}.commands`,
+          errors,
+          warnings,
+          options,
+        );
 
-        if (event.guard && options?.knownGuardNames) {
-          if (!options.knownGuardNames.has(event.guard.name)) {
-            errors.push({
-              path: `${eventPath}.guard`,
-              message: `Guard "${event.guard.name}" is not registered`,
-            });
-          }
-        }
+        this.validateGuardRef(event.guard, `${eventPath}.guard`, errors, warnings, options);
 
         if (event.timeout) {
           timeoutCount++;
           const timeoutErrors = this.validateTimeout(event.timeout, `${eventPath}.timeout`);
           errors.push(...timeoutErrors);
+          if (isRecord(event.timeout))
+            warnUnknownProperties(event.timeout, 'timeout', `${eventPath}.timeout`, warnings);
         }
       }
 
@@ -228,11 +278,33 @@ export class WorkflowValidator {
     return { valid: errors.length === 0, errors, warnings };
   }
 
+  /** An event's optional guard. Anything but a usable reference is an error: a guard must fail closed. */
+  private validateGuardRef(
+    guard: unknown,
+    path: string,
+    errors: ValidationError[],
+    warnings: ValidationError[],
+    options: WorkflowValidationOptions | undefined,
+  ): void {
+    if (guard == null) return;
+    if (!isRecord(guard)) {
+      errors.push({ path, message: 'Guard reference must be an object' });
+      return;
+    }
+    warnUnknownProperties(guard, 'guard', path, warnings);
+    if (!isNonEmptyString(guard.name)) {
+      errors.push({ path, message: 'Guard reference must have a non-empty string name' });
+    } else if (options?.knownGuardNames && !options.knownGuardNames.has(guard.name)) {
+      errors.push({ path, message: `Guard "${guard.name}" is not registered` });
+    }
+  }
+
   /** Command references of an event or an onEnter: an optional array of objects. */
   private validateCommandRefs(
     commands: unknown,
     path: string,
     errors: ValidationError[],
+    warnings: ValidationError[],
     options: WorkflowValidationOptions | undefined,
   ): void {
     if (commands == null) return;
@@ -246,15 +318,21 @@ export class WorkflowValidator {
         errors.push({ path: `${path}[${i}]`, message: 'Command reference must be an object' });
         continue;
       }
+      warnUnknownProperties(cmdRef, 'command', `${path}[${i}]`, warnings);
       if (cmdRef.transactional !== undefined && typeof cmdRef.transactional !== 'boolean')
         errors.push({
           path: `${path}[${i}].transactional`,
           message: 'transactional must be a boolean',
         });
-      if (options?.knownCommandNames && !options.knownCommandNames.has(cmdRef.name as string)) {
+      if (!isNonEmptyString(cmdRef.name)) {
         errors.push({
           path: `${path}[${i}]`,
-          message: `Command "${String(cmdRef.name)}" is not registered`,
+          message: 'Command reference must have a non-empty string name',
+        });
+      } else if (options?.knownCommandNames && !options.knownCommandNames.has(cmdRef.name)) {
+        errors.push({
+          path: `${path}[${i}]`,
+          message: `Command "${cmdRef.name}" is not registered`,
         });
       }
     }

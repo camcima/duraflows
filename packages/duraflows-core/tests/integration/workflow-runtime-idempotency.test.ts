@@ -297,7 +297,7 @@ describe('event idempotency', () => {
     expect(work).toHaveBeenCalledTimes(2);
   });
 
-  it('normalizes JSON results once and protects receipts from returned-result mutation', async () => {
+  it('normalizes JSON results when recorded, not on replay, and protects receipts from returned-result mutation', async () => {
     const toJSON = vi.fn(() => 'serialized');
     work.mockResolvedValue({
       ok: true,
@@ -310,12 +310,13 @@ describe('event idempotency', () => {
       metadata: { at: '2026-10-03T00:00:00.000Z', object: 'serialized' },
       error: {},
     });
-    expect(toJSON).toHaveBeenCalledOnce();
+    const serializations = toJSON.mock.calls.length;
     first.commandResults[0].metadata!.at = 'mutated';
     const replay = await runtime.triggerEvent(request(uuid, 'note'));
     expect(replay.commandResults[0].metadata!.at).toBe('2026-10-03T00:00:00.000Z');
     replay.commandResults.length = 0;
     expect((await runtime.triggerEvent(request(uuid, 'note'))).commandResults).toHaveLength(1);
+    expect(toJSON).toHaveBeenCalledTimes(serializations);
   });
 
   it("replays after migration without resolving the instance's current definition", async () => {

@@ -1,5 +1,6 @@
 import { runDatabaseDurableCases } from '../../../duraflows-core/tests/helpers/database-durable-cases.js';
 import { runDatabaseIdempotencyCases } from '../../../duraflows-core/tests/helpers/database-idempotency-cases.js';
+import { runDatabaseTransactionCases } from '../../../duraflows-core/tests/helpers/database-transaction-cases.js';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
@@ -135,6 +136,20 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === '1') {
   );
 
   runDatabaseIdempotencyCases('pg', () => pgWorkflowProviders(pool, { idempotency: true }));
+
+  runDatabaseTransactionCases('pg', ({ max }) => {
+    const own = new Pool({
+      connectionString: databaseUrl,
+      options: '-c search_path=duraflows_pg_it',
+      max,
+    });
+    return {
+      providers: pgWorkflowProviders(own, { durableExecution: true }),
+      sqlInTransaction: (sql) => PgTransactionContext.getClient(own)!.query(sql),
+      sqlOutside: (sql) => pool.query(sql),
+      close: () => own.end(),
+    };
+  });
 
   runInstanceStoreConformance('pg (real PostgreSQL)', {
     setup: async () => ({

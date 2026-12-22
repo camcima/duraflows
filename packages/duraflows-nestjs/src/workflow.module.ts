@@ -85,6 +85,8 @@ export interface WorkflowModuleOptions {
    * `"warn"` logs and continues.
    */
   onUnresolvable?: 'fail' | 'warn';
+  /** Maximum number of chained `onEnter` hops per event. Default 10. */
+  maxOnEnterDepth?: number;
   enableControllers?: boolean;
 }
 
@@ -101,6 +103,8 @@ export interface WorkflowModuleFactoryConfig {
   timeoutRetry?: WorkflowTimeoutRetryOptions;
   /** See {@link WorkflowModuleOptions.onUnresolvable}. */
   onUnresolvable?: 'fail' | 'warn';
+  /** See {@link WorkflowModuleOptions.maxOnEnterDepth}. */
+  maxOnEnterDepth?: number;
 }
 
 export interface WorkflowModuleAsyncOptions<TArgs extends unknown[] = unknown[]> {
@@ -139,6 +143,7 @@ const EXPORTED_TOKENS = [
   WORKFLOW_GUARD_REGISTRY,
   WORKFLOW_TRANSACTION_RUNNER,
   WORKFLOW_CLOCK,
+  WORKFLOW_DEFINITION_STORE,
   WORKFLOW_IDEMPOTENCY_STORE,
   WORKFLOW_EXECUTION_STORE,
 ];
@@ -296,6 +301,7 @@ function buildWorkflowProviders(explicitCommands: WorkflowCommandRegistration[])
           onObserverError: config.onObserverError,
           timeoutRetry: config.timeoutRetry,
           onUnresolvable: config.onUnresolvable,
+          maxOnEnterDepth: config.maxOnEnterDepth,
         }),
       inject: [
         WORKFLOW_MODULE_OPTIONS,

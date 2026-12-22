@@ -8,6 +8,7 @@ import {
   WorkflowTimeoutService,
   WORKFLOW_RUNTIME,
   WORKFLOW_DEFINITION_REGISTRY,
+  WORKFLOW_DEFINITION_STORE,
   WORKFLOW_COMMAND_REGISTRY,
   WorkflowInstanceController,
   WorkflowEventController,
@@ -251,6 +252,18 @@ describe('WorkflowModule.forRoot()', () => {
         imports: [WorkflowModule.forRoot(defaultOptions({ timeoutRetry: { maxAttempts: 0 } }))],
       }).compile(),
     ).rejects.toThrow('timeoutRetry.maxAttempts must be a positive integer, got 0');
+  });
+
+  it('passes maxOnEnterDepth to the runtime: an invalid value fails module setup', async () => {
+    await expect(
+      Test.createTestingModule({
+        imports: [WorkflowModule.forRoot(defaultOptions({ maxOnEnterDepth: 0 }))],
+      }).compile(),
+    ).rejects.toThrow('maxOnEnterDepth must be a positive integer');
+  });
+
+  it('exports WORKFLOW_DEFINITION_STORE to other modules', () => {
+    expect(WorkflowModule.forRoot(defaultOptions()).exports).toContain(WORKFLOW_DEFINITION_STORE);
   });
 
   it('accepts a valid timeoutRetry option', async () => {

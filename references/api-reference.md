@@ -24,7 +24,7 @@
 `runInstanceStoreConformance(label, harness)` — shared conformance suite. Adapter authors run this against their `WorkflowInstanceStore` to verify the persistence contract (locking, optimistic concurrency, expiration). Siblings: `runDefinitionStoreConformance` for a `WorkflowDefinitionStore` and `runTransactionRunnerConformance` for a `WorkflowTransactionRunner` (see [Adapter Conformance](#adapter-conformance-duraflowscoretesting-v100)).
 
 **Errors:**
-`WorkflowError`, `WorkflowDefinitionError`, `InvalidArgumentError`, `WorkflowInstanceNotFoundError`, `InvalidEventError`, `IncompatibleDefinitionError` (v7.0.0), `CommandFailureError`, `OnEnterDepthExceededError`, `MigrationInterruptedError` (v7.2.0)
+`WorkflowError`, `WorkflowDefinitionError`, `InvalidArgumentError`, `WorkflowInstanceNotFoundError`, `InvalidEventError`, `ConcurrentModificationError`, `IncompatibleDefinitionError` (v7.0.0), `CommandFailureError`, `OnEnterDepthExceededError`, `MigrationInterruptedError` (v7.2.0)
 
 ### @duraflows/pg
 
@@ -36,7 +36,7 @@
 
 ### @duraflows/nestjs
 
-`WorkflowModule`, `WorkflowService`, `WorkflowTimeoutService`, `WorkflowCommand` (decorator), `WORKFLOW_RUNTIME`, `WORKFLOW_INSTANCE_STORE`, `WORKFLOW_HISTORY_STORE`, `WORKFLOW_COMMAND_REGISTRY`, `WORKFLOW_DEFINITION_REGISTRY`, `WORKFLOW_GUARD_REGISTRY` (v1.1.0), `WORKFLOW_TRANSACTION_RUNNER`, `WORKFLOW_CLOCK`. Also re-exports the commonly used `@duraflows/core` API -- definition, runtime and persistence types, the error classes (except `InvalidArgumentError`), the runtime, executor, validator, compiler and in-memory registry classes, and the observer + guard types. Import anything else (e.g. `InvalidArgumentError`, `toMermaidDiagram`, `computeDefinitionHash`, `WorkflowDefinitionStore`, `WorkflowRuntimeOptions`, `ScopedTransactionContext`) from `@duraflows/core` directly.
+`WorkflowModule`, `WorkflowService`, `WorkflowTimeoutService`, `WorkflowCommand` (decorator), `WORKFLOW_RUNTIME`, `WORKFLOW_INSTANCE_STORE`, `WORKFLOW_HISTORY_STORE`, `WORKFLOW_COMMAND_REGISTRY`, `WORKFLOW_DEFINITION_REGISTRY`, `WORKFLOW_GUARD_REGISTRY` (v1.1.0), `WORKFLOW_TRANSACTION_RUNNER`, `WORKFLOW_CLOCK`, `WORKFLOW_DEFINITION_STORE`. Also re-exports the commonly used `@duraflows/core` API -- definition, runtime and persistence types, the error classes (except `InvalidArgumentError`), the runtime, executor, validator, compiler and in-memory registry classes, and the observer + guard types. Import anything else (e.g. `InvalidArgumentError`, `toMermaidDiagram`, `computeDefinitionHash`, `WorkflowDefinitionStore`, `WorkflowRuntimeOptions`, `ScopedTransactionContext`) from `@duraflows/core` directly.
 
 ---
 
@@ -155,6 +155,8 @@ interface WorkflowCommand<TSubject = unknown> {
 | Returns `{ ok: true }`  | Chain continues                                    | Chain continues                                                                                               |
 | Returns `{ ok: false }` | Chain stops; routes to `errorState` or throws      | Result recorded; chain continues; aggregate `outcome` stays `success`                                         |
 | Throws                  | Exception propagates; transaction rolls back       | Caught, converted to `{ ok: false, code: "BEST_EFFORT_THROWN", error: { name, message, stack? } }`; continues |
+
+A best-effort command runs in a savepoint (on the synchronous path and for `transactional` durable commands): when it throws, or leaves a failed SQL statement behind, only its own writes are rolled back.
 
 A best-effort `ok: false` does **not** taint the aggregate `outcome` of a `triggerEvent` or onEnter chain — only mandatory failures do. Use `bestEffort` for non-critical side effects (notifications, metrics, analytics) where a flaky provider should not block business state.
 
@@ -677,7 +679,7 @@ interface MigrateInstancesResult {
 
 **Candidates:** `instanceUuids`, de-duplicated and in order, when given (`states`/`excludeStates` still apply per candidate, and a filtered-out UUID counts against `limit`); otherwise `instanceStore.findInstanceUuids`, called with `states`/`excludeStates` as optional hints, paged 100 at a time ascending by UUID, each page after the last UUID seen (`cursor` on the first page), until a page is empty or `limit` candidates have been examined -- a page longer than requested is truncated to it, and a page that isn't strictly ascending past the previous one, or that contains an entry that is not a non-empty string, throws (v7.2.0; see `MigrationInterruptedError`). Within one call, that cursor means a candidate is never revisited. Across calls, passing `cursor` (from the previous result's `nextCursor`) extends the same guarantee -- so a skipped or failed instance is never re-examined: collect `failed` and retry it by `instanceUuids`, and confirm with `listDefinitionVersions()`, since a pass never sees instances created behind the cursor; without it, each call still resets to the lowest UUID -- a migrated instance leaves `fromVersion` for good, but a skipped or failed one stays on it and is re-examined, from the lowest UUID, by the next call with the same input -- with `limit` set and no `cursor`, enough of those sorting first can make a call report no migrations while migratable instances remain further along.
 
-**Dry run:** each candidate is read with `findByUuid` (no lock, no transaction); the same resolution and `transformContext` run, but nothing is written and no observers fire.
+**Dry run:** each candidate is read with `findByUuid` (no lock, no transaction); the same resolution, busy check and `transformContext` run, but nothing is written and no observers fire.
 
 **`MigrationInterruptedError` (v7.2.0):** thrown instead of returning when _listing_ candidates fails -- `findInstanceUuids` rejects, or returns a bad page (see **Candidates** above). Never thrown for a per-instance failure (those land in `result.failed`). `error.result` is the partial `MigrateInstancesResult`, with `nextCursor` set to the last UUID examined (or the input `cursor`, or `null`, if none was examined). `error.cause` is the original error -- test `error.cause instanceof <YourStoreError>`, not `error instanceof`. Resume with `{ ...input, cursor: error.result.nextCursor ?? undefined }`, keeping `error.result`'s `skipped`/`failed` (a resumed call won't examine them again) and capping consecutive retries. See [MigrationInterruptedError](#migrationinterruptederror-v720) under Error Types.
 
@@ -901,6 +903,7 @@ WorkflowModule.forRoot(options: WorkflowModuleOptions)
 | `clock`             | `WorkflowClock`                 | Optional clock override                                                                                                                                                                                                                       |
 | `timeoutRetry`      | `WorkflowTimeoutRetryOptions`   | v6.1.0: how timeout failures are retried and parked (`{ initialDelayMs?, maxDelayMs?, maxAttempts? }`); see [core-runtime.md](../docs/core-runtime.md#retries-and-parking)                                                                    |
 | `onUnresolvable`    | `"fail" \| "warn"`              | v7.0.0: default `"fail"`. What module init does when a stored definition version with active instances references an unregistered command/guard or is structurally invalid; see [Definition Versioning (v7.0.0)](#definition-versioning-v700) |
+| `maxOnEnterDepth`   | `number`                        | Maximum `onEnter` chain depth per event. Default 10.                                                                                                                                                                                          |
 | `enableControllers` | `boolean`                       | Enable REST endpoints                                                                                                                                                                                                                         |
 
 ### WorkflowModule.forRootAsync()
@@ -934,6 +937,7 @@ WorkflowModule.forRootAsync<TArgs extends unknown[] = unknown[]>(
 | `guardRegistry`   | `WorkflowGuardRegistry`       | v1.1.0: prebuilt custom registry. Mutually exclusive with `guards`.                                                                                                        |
 | `timeoutRetry`    | `WorkflowTimeoutRetryOptions` | v6.1.0: how timeout failures are retried and parked (`{ initialDelayMs?, maxDelayMs?, maxAttempts? }`); see [core-runtime.md](../docs/core-runtime.md#retries-and-parking) |
 | `onUnresolvable`  | `"fail" \| "warn"`            | v7.0.0: default `"fail"`. Same as `WorkflowModuleOptions.onUnresolvable` above.                                                                                            |
+| `maxOnEnterDepth` | `number`                      | Maximum `onEnter` chain depth per event. Default 10.                                                                                                                       |
 
 **v1.0.0 BREAKING — observers moved into `useFactory`:**
 
@@ -1024,16 +1028,17 @@ export class MyScheduler {
 
 ### Injection Tokens
 
-| Token                          | Type                             |
-| ------------------------------ | -------------------------------- |
-| `WORKFLOW_RUNTIME`             | `WorkflowRuntime`                |
-| `WORKFLOW_INSTANCE_STORE`      | `WorkflowInstanceStore`          |
-| `WORKFLOW_HISTORY_STORE`       | `WorkflowHistoryStore`           |
-| `WORKFLOW_COMMAND_REGISTRY`    | `WorkflowCommandRegistry`        |
-| `WORKFLOW_DEFINITION_REGISTRY` | `WorkflowDefinitionRegistry`     |
-| `WORKFLOW_GUARD_REGISTRY`      | `WorkflowGuardRegistry` (v1.1.0) |
-| `WORKFLOW_TRANSACTION_RUNNER`  | `WorkflowTransactionRunner`      |
-| `WORKFLOW_CLOCK`               | `WorkflowClock`                  |
+| Token                          | Type                                     |
+| ------------------------------ | ---------------------------------------- |
+| `WORKFLOW_RUNTIME`             | `WorkflowRuntime`                        |
+| `WORKFLOW_INSTANCE_STORE`      | `WorkflowInstanceStore`                  |
+| `WORKFLOW_HISTORY_STORE`       | `WorkflowHistoryStore`                   |
+| `WORKFLOW_COMMAND_REGISTRY`    | `WorkflowCommandRegistry`                |
+| `WORKFLOW_DEFINITION_REGISTRY` | `WorkflowDefinitionRegistry`             |
+| `WORKFLOW_GUARD_REGISTRY`      | `WorkflowGuardRegistry` (v1.1.0)         |
+| `WORKFLOW_TRANSACTION_RUNNER`  | `WorkflowTransactionRunner`              |
+| `WORKFLOW_CLOCK`               | `WorkflowClock`                          |
+| `WORKFLOW_DEFINITION_STORE`    | `WorkflowDefinitionStore` or `undefined` |
 
 ### REST Controllers (enableControllers: true)
 
@@ -1224,7 +1229,7 @@ class WorkflowError extends Error {
 }
 ```
 
-Thrown for: optimistic lock failure, command not in registry, a timeout deadline outside the `Date` range (only reachable for a definition that skipped validation), `listDefinitionVersions`/`migrateInstances` without a `definitionStore`, (v7.1.0) `migrateInstances` called without `instanceUuids` when the instance store has no `findInstanceUuids`, and (pg and kysely adapters, in a transaction they own -- the runner's or `transaction()`) a COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (`COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed`; nothing was persisted and no observers fire). A missing instance throws the subclass `WorkflowInstanceNotFoundError`.
+Thrown for: optimistic lock failure (as the subclass `ConcurrentModificationError`, with `workflowInstanceUuid` and `expectedVersion`; 409 in the NestJS filter), command not in registry, a command whose result or context PostgreSQL cannot store, a timeout deadline outside the `Date` range (only reachable for a definition that skipped validation), `listDefinitionVersions`/`migrateInstances` without a `definitionStore`, (v7.1.0) `migrateInstances` called without `instanceUuids` when the instance store has no `findInstanceUuids`, and (pg and kysely adapters, in a transaction they own -- the runner's or `transaction()`) a COMMIT that PostgreSQL rolled back because an earlier statement in the transaction failed (`COMMIT was rolled back by PostgreSQL because an earlier statement in the transaction failed`; nothing was persisted and no observers fire). A missing instance throws the subclass `WorkflowInstanceNotFoundError`.
 
 ### WorkflowDefinitionError
 

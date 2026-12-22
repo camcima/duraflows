@@ -62,6 +62,7 @@ export {
   WorkflowDefinitionError,
   WorkflowNotFoundError,
   InvalidArgumentError,
+  ConcurrentModificationError,
   IdempotencyConflictError,
   IdempotencyInProgressError,
   IdempotencyNotSupportedError,

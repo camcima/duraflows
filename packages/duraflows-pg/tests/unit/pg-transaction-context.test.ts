@@ -6,6 +6,8 @@ function mockPoolClient(): PoolClient {
   return {
     query: vi.fn(),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
 }
 

@@ -388,6 +388,29 @@ describe('InMemoryDefinitionRegistry onValidationWarning', () => {
   });
 });
 
+describe('InMemoryDefinitionRegistry with an unknown property', () => {
+  const misspelled = {
+    name: 'typo',
+    initialState: 'a',
+    states: { a: { events: { go: { targetState: 'a', gaurd: { name: 'isAdmin' } } } }, orphan: {} },
+  } as WorkflowDefinition;
+
+  it('logs it when no onValidationWarning is given: a misspelled guard must not go unnoticed', async () => {
+    const { WorkflowValidator } = await import('../../src/validation/workflow-validator.js');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      new InMemoryDefinitionRegistry({ validator: new WorkflowValidator() }).register(misspelled);
+      expect(warn.mock.calls).toEqual([
+        [
+          '[duraflows] Workflow "typo": Unknown property "gaurd" is ignored (states.a.events.go.gaurd)',
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
 describe('InMemoryDefinitionRegistry with malformed definitions', () => {
   it.each([
     [

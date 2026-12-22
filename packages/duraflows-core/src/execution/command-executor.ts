@@ -1,9 +1,16 @@
 import type { CommandResult, WorkflowCommand, WorkflowExecutionContext } from '../types/runtime.js';
 import type { WorkflowCommandRef } from '../types/definition.js';
+import type { WorkflowTransactionRunner } from '../types/persistence.js';
 import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
 import { deepFreeze } from '../util/deep-freeze.js';
-import { describeThrown } from '../errors/index.js';
+import { describeThrown, WorkflowError } from '../errors/index.js';
 import { sanitizeDiagnostic } from '../runtime/sanitize-diagnostic.js';
+import {
+  assertCommandResult,
+  contextLeftBy,
+  replaceContents,
+  unstorableOutput,
+} from './command-output.js';
 
 /** A sanitized string property of a thrown value, or undefined when it is absent, not a string, or its getter throws. */
 function readDiagnostic(read: () => unknown): string | undefined {
@@ -46,7 +53,16 @@ export interface CommandExecutionResult {
 }
 
 export class CommandExecutor {
-  constructor(private readonly commandRegistry: WorkflowCommandRegistry) {}
+  /**
+   * With a `transactionRunner`, each best-effort command runs in a nested
+   * transaction (a savepoint), so its failure undoes its own writes and leaves
+   * the enclosing transaction usable: PostgreSQL otherwise aborts the whole
+   * transaction on the first failed statement, caught or not.
+   */
+  constructor(
+    private readonly commandRegistry: WorkflowCommandRegistry,
+    private readonly transactionRunner?: Pick<WorkflowTransactionRunner, 'runInTransaction'>,
+  ) {}
 
   async execute(
     commands: WorkflowCommandRef[],
@@ -59,16 +75,28 @@ export class CommandExecutor {
 
     const commandResults: CommandResult[] = [];
 
-    for (const commandRef of commands) {
+    for (const [index, commandRef] of commands.entries()) {
       const command: WorkflowCommand = this.commandRegistry.get(commandRef.name);
       const commandContext: WorkflowExecutionContext = {
         ...context,
         commandMetadata: deepFreeze(structuredClone(commandRef.metadata ?? {})),
+        ...(context.timeout && {
+          timeout: {
+            ...context.timeout,
+            idempotencyKey: `${context.timeout.idempotencyKey}:${index}`,
+          },
+        }),
       };
       let result: CommandResult;
 
       try {
-        result = await command.execute(subject, commandContext);
+        result =
+          command.bestEffort && this.transactionRunner
+            ? await this.transactionRunner.runInTransaction(async () =>
+                command.execute(subject, commandContext),
+              )
+            : await command.execute(subject, commandContext);
+        assertCommandResult(commandRef.name, result);
       } catch (error: unknown) {
         if (command.bestEffort) {
           const message = sanitizeDiagnostic(describeThrown(error));
@@ -82,6 +110,12 @@ export class CommandExecutor {
           throw error;
         }
       }
+
+      const left = contextLeftBy(commandRef.name, commandContext);
+      const problem = unstorableOutput(`"${commandRef.name}"`, 'context', left);
+      if (problem !== undefined) throw new WorkflowError(problem);
+      // In place: the caller and later onEnter hops hold this same object.
+      if (left !== context.context) replaceContents(context.context, left);
 
       commandResults.push(result);
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { KyselyWorkflowInstanceStore } from '../../src/kysely-instance-store.js';
 import { KyselyTransactionContext } from '../../src/kysely-transaction-context.js';
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError, WorkflowError } from '@duraflows/core';
 import type { Kysely, Transaction } from 'kysely';
 import type { WorkflowDatabase } from '../../src/kysely-database.js';
 import type { WorkflowInstance } from '@duraflows/core';
@@ -242,6 +242,7 @@ describe('KyselyWorkflowInstanceStore', () => {
 
       const updated = { ...sampleInstance, version: 1 };
       await expect(store.update(updated)).rejects.toThrow(WorkflowError);
+      await expect(store.update(updated)).rejects.toThrow(ConcurrentModificationError);
       await expect(store.update(updated)).rejects.toThrow('Optimistic locking failure');
     });
 

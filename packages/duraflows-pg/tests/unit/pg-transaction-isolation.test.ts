@@ -7,6 +7,8 @@ function createMocks() {
   const client = {
     query: vi.fn().mockResolvedValue({ rows: [] }),
     release: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
   } as unknown as PoolClient;
   const pool = {
     connect: vi.fn().mockResolvedValue(client),

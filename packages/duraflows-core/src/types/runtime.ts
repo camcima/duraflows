@@ -23,9 +23,35 @@ export interface WorkflowExecutionContext {
     readonly attempt: number;
     heartbeat(): Promise<void>;
   };
+  /**
+   * Present only while `processExpiredWorkflows` handles a timeout, which it
+   * retries after a failure. `transitionUuid` changes with every attempt, so
+   * pass `idempotencyKey` to external systems instead.
+   */
+  readonly timeout?: {
+    /**
+     * Same on every attempt at this deadline, and different for each command,
+     * onEnter commands included.
+     */
+    readonly idempotencyKey: string;
+    /** 1 on the first attempt. */
+    readonly attempt: number;
+  };
+  /**
+   * The instance the command or guard runs for. The runtime always sets this
+   * and the three fields below; they are optional so that contexts built by
+   * hand in tests keep compiling.
+   */
+  readonly workflowInstanceUuid?: string;
+  readonly workflowName?: string;
+  /** The definition version that governs this transition. */
+  readonly definitionVersion?: number;
+  /** The event being processed, or `"onEnter"` for a state's onEnter commands. */
+  readonly eventName?: string;
   triggerMetadata: Readonly<Record<string, unknown>>;
   /** Injected clock value for this transition. Treat as immutable — do not call Date mutators on it. */
   readonly now: Date;
+  /** Workflow data to persist. Change its properties, or assign a new plain object to replace it. */
   context: Record<string, unknown>;
   metadata: Readonly<Record<string, unknown>>;
   readonly commandMetadata: Readonly<Record<string, unknown>>;

@@ -91,7 +91,12 @@ export async function runOwnedKyselyTransaction<T>(
     await setup(trx);
     const scope = kyselyTransactionScopes.createRoot(trx);
     root = scope;
-    const value = await kyselyTransactionScopes.run(db, scope, () => callback(trx));
+    let value: T;
+    try {
+      value = await kyselyTransactionScopes.run(db, scope, () => callback(trx));
+    } finally {
+      kyselyTransactionScopes.close(scope);
+    }
     await assertNotAborted(trx);
     return value;
   });

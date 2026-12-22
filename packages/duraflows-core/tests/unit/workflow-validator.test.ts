@@ -37,6 +37,77 @@ describe('WorkflowValidator', () => {
     expect(validator.validate(def).valid).toBe(true);
   });
 
+  it.each([
+    ['an empty string', '', 'Guard reference must be an object'],
+    ['false', false, 'Guard reference must be an object'],
+    ['a name instead of a reference', 'isAdmin', 'Guard reference must be an object'],
+    ['a reference without a name', {}, 'Guard reference must have a non-empty string name'],
+    ['a blank name', { name: ' ' }, 'Guard reference must have a non-empty string name'],
+  ])('rejects %s as a guard, which would leave the event unguarded', (_label, guard, message) => {
+    const def = validDefinition();
+    def.states.pending.events!.approve.guard = guard as never;
+    expect(validator.validate(def).errors).toEqual([
+      { path: 'states.pending.events.approve.guard', message },
+    ]);
+  });
+
+  it.each([undefined, null])('accepts a guard of %s as no guard', (guard) => {
+    const def = validDefinition();
+    def.states.pending.events!.approve.guard = guard as never;
+    expect(validator.validate(def).valid).toBe(true);
+  });
+
+  it('rejects a command reference without a name', () => {
+    const def = validDefinition();
+    def.states.pending.events!.approve.commands = [{ nme: 'work' } as never];
+    expect(validator.validate(def).errors).toEqual([
+      {
+        path: 'states.pending.events.approve.commands[0]',
+        message: 'Command reference must have a non-empty string name',
+      },
+    ]);
+  });
+
+  it('warns about properties the library does not know, at every level', () => {
+    const extra = { gaurd: { name: 'isAdmin' } };
+    const def = {
+      ...extra,
+      name: 'typos',
+      initialState: 'a',
+      states: {
+        a: {
+          ...extra,
+          metadata: extra,
+          context: extra,
+          onEnter: { ...extra, commands: [{ ...extra, name: 'work' }] },
+          events: {
+            go: {
+              ...extra,
+              targetState: 'a',
+              guard: { ...extra, name: 'isAdmin' },
+              commands: [{ ...extra, name: 'work' }],
+              timeout: { ...extra, afterHours: 1 },
+            },
+          },
+        },
+      },
+    } as WorkflowDefinition;
+    const result = validator.validate(def);
+    expect(result.valid).toBe(true);
+    expect(result.warnings!.every((w) => w.code === 'unknown-property')).toBe(true);
+    expect(result.warnings!.map((w) => w.path).sort()).toEqual([
+      'gaurd',
+      'states.a.events.go.commands[0].gaurd',
+      'states.a.events.go.gaurd',
+      'states.a.events.go.guard.gaurd',
+      'states.a.events.go.timeout.gaurd',
+      'states.a.gaurd',
+      'states.a.onEnter.commands[0].gaurd',
+      'states.a.onEnter.gaurd',
+    ]);
+    expect(result.warnings![0].message).toBe('Unknown property "gaurd" is ignored');
+  });
+
   it('returns valid:true for a valid definition with states and events', () => {
     const result = validator.validate(validDefinition());
 

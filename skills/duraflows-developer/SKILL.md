@@ -328,6 +328,11 @@ interface WorkflowExecutionContext {
   readonly fromState: string | null; // v1.0.0: state being left (null on initial create)
   readonly toState: string; // v1.0.0: state being entered for this command
   readonly transitionUuid: string; // v1.0.0: shared with the matching observer event
+  readonly workflowInstanceUuid?: string; // this and the next three are always set by the runtime
+  readonly workflowName?: string;
+  readonly definitionVersion?: number;
+  readonly eventName?: string; // "onEnter" for onEnter commands
+  readonly timeout?: { readonly idempotencyKey: string; readonly attempt: number }; // timeout sweeps only; the key is stable across retries
 }
 ```
 
@@ -401,6 +406,8 @@ class SendNotificationCommand implements WorkflowCommand {
 | Returns `{ ok: true }`  | Chain continues                                                     | Chain continues                                                                                                 |
 | Returns `{ ok: false }` | Chain stops; routes to `errorState` or throws `CommandFailureError` | Result recorded; chain continues; aggregate `outcome` stays `success`                                           |
 | Throws                  | Exception propagates; transaction rolls back                        | Caught and recorded as `{ ok: false, code: "BEST_EFFORT_THROWN", error: { name, message, stack? } }`; continues |
+
+A best-effort command runs in a savepoint: when it throws, only its own database writes are rolled back.
 
 **Use bestEffort for:**
 
@@ -491,6 +498,8 @@ During a transition:
 1. Commands execute and may mutate `ctx.context`
 2. Workflow transitions to the new state
 3. New state's `context` values are merged **on top** (state context wins for same keys)
+
+An event that succeeds without a `targetState` stays in its state: step 3 is skipped and the commands' writes are kept.
 
 This means state-defined context acts as "reset" values. If a command writes `paymentStatus = "processing"` and the target state defines `paymentStatus: "confirmed"`, the final value is `"confirmed"`.
 
@@ -722,7 +731,7 @@ In NestJS, pass `timeoutRetry` in `WorkflowModule.forRoot({ ... })` or in the `f
 
 All extend `WorkflowError` which extends `Error`.
 
-**NestJS HTTP mapping (`WorkflowExceptionFilter`).** 404: `WorkflowInstanceNotFoundError`, **(v8.0.0)** `WorkflowNotFoundError` (unknown `workflowName`), `DurableExecutionNotFoundError`. 409: `InvalidEventError`, `IncompatibleDefinitionError`, `IdempotencyConflictError`, `IdempotencyInProgressError`, `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`, **(v8.0.0)** `DurableExecutionStateError`. 400: any other `InvalidArgumentError`. **(v8.1.0)** 501 with a fixed message: `DurableExecutionNotSupportedError` and `IdempotencyNotSupportedError` (a sanitized 500 up to 8.0.0). Any other `WorkflowError`: 500 with a sanitized body; the cause is logged server-side. Up to 7.x an unknown workflow answered 500 and a missing or wrong-state durable execution answered 400, so update clients and tests that assert those statuses.
+**NestJS HTTP mapping (`WorkflowExceptionFilter`).** 404: `WorkflowInstanceNotFoundError`, **(v8.0.0)** `WorkflowNotFoundError` (unknown `workflowName`), `DurableExecutionNotFoundError`. 409: `InvalidEventError`, `ConcurrentModificationError`, `IncompatibleDefinitionError`, `IdempotencyConflictError`, `IdempotencyInProgressError`, `WorkflowInstanceBusyError`, `ExecutionLeaseLostError`, **(v8.0.0)** `DurableExecutionStateError`. 400: any other `InvalidArgumentError`. **(v8.1.0)** 501 with a fixed message: `DurableExecutionNotSupportedError` and `IdempotencyNotSupportedError` (a sanitized 500 up to 8.0.0). Any other `WorkflowError`: 500 with a sanitized body; the cause is logged server-side. Up to 7.x an unknown workflow answered 500 and a missing or wrong-state durable execution answered 400, so update clients and tests that assert those statuses.
 
 ---
 

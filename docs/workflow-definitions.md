@@ -965,6 +965,8 @@ This means state-defined context values take precedence over command writes for 
 
 A state's own `onEnter` commands are different: they run **after** the state has been entered, so its `context` values are already merged and the commands' writes win. If `paid` declares `paymentStatus: "confirmed"` and its `onEnter` command sets `paymentStatus = "reconciled"`, the final value is `"reconciled"`.
 
+An event that succeeds and declares no `targetState` stays in its state without re-entering it: the state's `context` is not merged again, and what the commands wrote is kept. An explicit `targetState` naming the current state is a re-entry and does merge it.
+
 Persisted in `workflow_instances.context_json`.
 
 ### Comparison
@@ -1008,11 +1010,13 @@ The `WorkflowValidator` checks:
 4. Every `targetState` and `errorState` must reference valid state names (in events and `onEnter`)
 5. Events must define at least one of `targetState`, `errorState` or `commands`
 6. At most one event per state may define a `timeout`
-7. Timeout duration fields must be positive finite numbers, and their total at most `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years)
-8. At least one timeout duration field must be defined
-9. All command names referenced in events and `onEnter` must exist in the set of known commands (when `knownCommandNames` validation option is provided)
-10. No cycles in the `onEnter` graph (static DFS-based cycle detection)
-11. The shape is well-formed: the definition, each state, `onEnter`, `events`, each event, each command reference and each `timeout` must be objects, and `commands` must be an array
+7. A `guard` must be an object with a non-empty `name`, and so must every command reference
+8. Unknown properties give a warning with `code: 'unknown-property'`, because a misspelled `guard` leaves its event unguarded. Without an `onValidationWarning` callback, `InMemoryDefinitionRegistry` logs these with `console.warn`
+9. Timeout duration fields must be positive finite numbers, and their total at most `MAX_TIMEOUT_MS` (1e15 ms, about 31,700 years)
+10. At least one timeout duration field must be defined
+11. All command names referenced in events and `onEnter` must exist in the set of known commands (when `knownCommandNames` validation option is provided)
+12. No cycles in the `onEnter` graph (static DFS-based cycle detection)
+13. The shape is well-formed: the definition, each state, `onEnter`, `events`, each event, each command reference and each `timeout` must be objects, and `commands` must be an array
 
 The validator never throws: any input -- including malformed JSON read back
 from a definition store, such as a row without `states` -- produces

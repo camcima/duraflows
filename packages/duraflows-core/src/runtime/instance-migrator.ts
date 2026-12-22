@@ -154,7 +154,7 @@ export class InstanceMigrator {
       for await (const uuid of this.candidates(input, paging)) {
         try {
           const plan = result.dryRun
-            ? this.plan(await this.deps.instanceStore.findByUuid(uuid), input, target)
+            ? await this.dryRun(uuid, input, target)
             : await this.deps.runWithObservers(async (eventsToFire) => {
                 const instance = await this.deps.instanceStore.lockByUuid(uuid);
                 const planned = this.plan(instance, input, target);
@@ -182,6 +182,13 @@ export class InstanceMigrator {
       result.nextCursor = paging.lastExamined;
     }
     return result;
+  }
+
+  /** What migrating `uuid` would do now, busy instances included, from plain reads. */
+  private async dryRun(uuid: string, input: MigrateInstancesInput, target: WorkflowDefinition) {
+    const planned = this.plan(await this.deps.instanceStore.findByUuid(uuid), input, target);
+    if (planned.kind === 'migrate') await this.deps.assertIdle?.(uuid);
+    return planned;
   }
 
   /** Commands and guards the target references that this process hasn't registered. */
