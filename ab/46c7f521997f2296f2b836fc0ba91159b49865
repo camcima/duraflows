@@ -1,0 +1,19 @@
+pnpm-lock.yaml
+  s_f2348e161f2e26::t_dfce2a61f7e83d 3572,4109,4177,4223,4245,4258,4571
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ab46c7f521997f2296f2b836fc0ba91159b49865",
+  "prompts": {},
+  "sessions": {
+    "s_f2348e161f2e26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5db9c495-3cf0-4303-a36a-6f050255f9ea",
+        "model": "unknown"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
