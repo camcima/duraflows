@@ -4,7 +4,7 @@ import type {
   WorkflowInstance,
   WorkflowTimeoutRetry,
 } from '@duraflows/core';
-import { WorkflowError } from '@duraflows/core';
+import { ConcurrentModificationError, WorkflowError } from '@duraflows/core';
 import type {
   WorkflowDatabase,
   WorkflowDatabaseWithExecutions,
@@ -99,9 +99,7 @@ export class KyselyWorkflowInstanceStore implements WorkflowInstanceStore {
 
     const numUpdatedRows = result[0]?.numUpdatedRows ?? BigInt(0);
     if (numUpdatedRows === BigInt(0)) {
-      throw new WorkflowError(
-        `Optimistic locking failure: workflow instance "${instance.uuid}" was modified concurrently (expected version ${expectedVersion})`,
-      );
+      throw new ConcurrentModificationError(instance.uuid, expectedVersion);
     }
   }
 

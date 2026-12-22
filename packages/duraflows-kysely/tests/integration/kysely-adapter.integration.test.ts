@@ -1,5 +1,6 @@
 import { runDatabaseDurableCases } from '../../../duraflows-core/tests/helpers/database-durable-cases.js';
 import { runDatabaseIdempotencyCases } from '../../../duraflows-core/tests/helpers/database-idempotency-cases.js';
+import { runDatabaseTransactionCases } from '../../../duraflows-core/tests/helpers/database-transaction-cases.js';
 import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Kysely, PostgresDialect, sql } from 'kysely';
@@ -28,6 +29,7 @@ import {
   KyselyTransactionContext,
   kyselyWorkflowProviders,
   kyselyWorkflowProvidersFromTransaction,
+  handlePoolClientErrors,
   type WorkflowDatabase,
 } from '@duraflows/kysely';
 
@@ -133,6 +135,23 @@ if (!databaseUrl && process.env.REQUIRE_INTEGRATION_DB === '1') {
   );
 
   runDatabaseIdempotencyCases('kysely', () => kyselyWorkflowProviders(db, { idempotency: true }));
+
+  runDatabaseTransactionCases('kysely', ({ max }) => {
+    const ownPool = new Pool({
+      connectionString: databaseUrl,
+      options: '-c search_path=kysely_it',
+      max,
+    });
+    handlePoolClientErrors(ownPool);
+    const own = new Kysely<WorkflowDatabase>({ dialect: new PostgresDialect({ pool: ownPool }) });
+    return {
+      providers: kyselyWorkflowProviders(own, { durableExecution: true }),
+      sqlInTransaction: (text) =>
+        sql.raw(text).execute(KyselyTransactionContext.getTransaction(own)!),
+      sqlOutside: (text) => pool.query(text),
+      close: () => own.destroy(),
+    };
+  });
 
   it("transaction-bound providers replay and roll receipts back with the caller's transaction", async () => {
     const definitions = new InMemoryDefinitionRegistry();

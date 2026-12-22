@@ -28,13 +28,15 @@ import {
   InMemoryDefinitionRegistry,
   InMemoryCommandRegistry,
 } from '@duraflows/core';
-import { kyselyWorkflowProviders } from '@duraflows/kysely';
+import { handlePoolClientErrors, kyselyWorkflowProviders } from '@duraflows/kysely';
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 
-const db = new Kysely({
-  dialect: new PostgresDialect({ pool: new Pool({ connectionString: process.env.DATABASE_URL }) }),
-});
+const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+pool.on('error', (error) => console.error('Idle PostgreSQL connection lost', error));
+handlePoolClientErrors(pool); // Without it, a connection lost mid-transaction ends the process.
+
+const db = new Kysely({ dialect: new PostgresDialect({ pool }) });
 
 const persistence = kyselyWorkflowProviders(db);
 
