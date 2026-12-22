@@ -103,6 +103,11 @@ describe('KyselyWorkflowExecutionStore', () => {
     predicate(eb);
     expect(eb).toHaveBeenCalledWith('lease_until', '<=', now);
     expect(eb.or).toHaveBeenCalledWith(['expression', 'expression']);
+    await store.findDueRefs(2, now);
+    expect(b.select).toHaveBeenLastCalledWith([
+      'uuid',
+      'workflow_instance_uuid as workflowInstanceUuid',
+    ]);
     await KyselyTransactionContext.run(
       db,
       b as unknown as Transaction<WorkflowDatabase>,

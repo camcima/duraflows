@@ -16,6 +16,7 @@ import type {
 } from '../types/persistence.js';
 import type {
   DurableExecutionOptions,
+  DurableExecutionRef,
   DurableWorkflowExecution,
   EnqueueWorkflowEventInput,
   ProcessPendingExecutionsInput,
@@ -35,6 +36,7 @@ import { deepFreeze } from '../util/deep-freeze.js';
 import { assertPositiveSafeInteger } from '../util/assert.js';
 import { assertIdempotencyIdentifier, assertJsonValue } from '../util/storable-input.js';
 import { buildStateEnterEvent } from './state-enter-event.js';
+import { lockUnlessBusy } from './lock-unless-busy.js';
 import { referencedNames } from './definition-executability.js';
 import {
   CommandFailureError,
@@ -330,7 +332,10 @@ export class DurableExecutionRunner {
       skipped: [],
       failed: [],
     };
-    const candidates = await this.deps.store.findDue(limit, this.deps.clock.now());
+    const { store, clock } = this.deps;
+    const candidates: DurableExecutionRef[] = store.findDueRefs
+      ? await store.findDueRefs(limit, clock.now())
+      : await store.findDue(limit, clock.now());
     for (const candidate of candidates) {
       let claimed: DurableWorkflowExecution | null = null;
       try {
@@ -366,10 +371,11 @@ export class DurableExecutionRunner {
           continue;
         }
         const pending = plan;
+        let status: DurableWorkflowExecution['status'];
         if (pending.ref.transactional) {
-          await this.owned(claimed, async (current, instance, events) => {
+          status = await this.owned(claimed, async (current, instance, events) => {
             const completed = await this.invoke(claimed!, pending);
-            await this.checkpoint(
+            return this.checkpoint(
               (await this.deps.store.findByUuid(current.uuid))!,
               instance,
               completed,
@@ -379,13 +385,12 @@ export class DurableExecutionRunner {
           });
         } else {
           const completed = await this.invoke(claimed, pending);
-          await this.owned(claimed, (current, instance, events) =>
+          status = await this.owned(claimed, (current, instance, events) =>
             this.checkpoint(current, instance, completed, pending, events),
           );
         }
-        const updated = (await this.deps.store.findByUuid(claimed.uuid))!;
-        if (updated.status === 'completed') result.completed.push(claimed.uuid);
-        else if (updated.status === 'parked') result.parked.push(claimed.uuid);
+        if (status === 'completed') result.completed.push(claimed.uuid);
+        else if (status === 'parked') result.parked.push(claimed.uuid);
         else result.progressed.push(claimed.uuid);
       } catch (error) {
         if (error instanceof ExecutionLeaseLostError) {
@@ -488,13 +493,13 @@ export class DurableExecutionRunner {
     }
   }
 
-  private async claim(hint: DurableWorkflowExecution): Promise<DurableWorkflowExecution | null> {
+  private async claim(hint: DurableExecutionRef): Promise<DurableWorkflowExecution | null> {
     return this.deps.transactionRunner.runInTransaction(async () => {
-      const instance = await this.deps.instanceStore.lockByUuid(hint.workflowInstanceUuid);
+      const instance = await lockUnlessBusy(this.deps.instanceStore, hint.workflowInstanceUuid);
+      if (!instance) return null;
       const current = await this.deps.store.findByUuid(hint.uuid);
       const now = this.deps.clock.now();
       if (
-        !instance ||
         !current ||
         !['pending', 'running'].includes(current.status) ||
         new Date(current.availableAt) > now ||
@@ -618,13 +623,14 @@ export class DurableExecutionRunner {
     return result;
   }
 
+  /** Records a command's result and resolves to the execution's status after it. */
   private async checkpoint(
     current: DurableWorkflowExecution,
     instance: WorkflowInstance,
     result: CommandResult,
     pending: PendingCommand,
     events: StateEnterEvent[],
-  ): Promise<void> {
+  ): Promise<DurableWorkflowExecution['status']> {
     if (current.leaseUntil === null || new Date(current.leaseUntil) <= this.deps.clock.now())
       throw new ExecutionLeaseLostError();
     if (!result || typeof result.ok !== 'boolean')
@@ -654,9 +660,10 @@ export class DurableExecutionRunner {
       current.leaseToken = null;
       current.leaseUntil = null;
       await this.save(current);
-      return;
+      return current.status;
     }
     await this.finish(current, instance, plan, events);
+    return current.status;
   }
 
   private context(execution: DurableWorkflowExecution): WorkflowExecutionContext {

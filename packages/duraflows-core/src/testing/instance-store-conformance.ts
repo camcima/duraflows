@@ -99,6 +99,27 @@ export function runInstanceStoreConformance(
       }
     });
 
+    it('tryLockByUuid, when implemented, requires a transaction and returns the instance or null', async (ctx) => {
+      const { store, transactionRunner, teardown } = await harness.setup();
+      try {
+        if (!store.tryLockByUuid) {
+          ctx.skip();
+          return;
+        }
+        const tryLock = store.tryLockByUuid.bind(store);
+        const instance = makeInstance();
+        await transactionRunner.runInTransaction(() => store.create(instance));
+
+        await expect(tryLock(instance.uuid)).rejects.toThrow();
+        await transactionRunner.runInTransaction(async () => {
+          expect((await tryLock(instance.uuid))?.uuid).toBe(instance.uuid);
+          expect(await tryLock('00000000-0000-0000-0000-000000000999')).toBeNull();
+        });
+      } finally {
+        await teardown();
+      }
+    });
+
     it('update persists mutable field changes (currentState, version, context, expiresAt)', async () => {
       const { store, transactionRunner, teardown } = await harness.setup();
       try {

@@ -382,6 +382,7 @@ interface WorkflowInstanceStore {
   create(instance: WorkflowInstance): Promise<void>;
   findByUuid(uuid: string): Promise<WorkflowInstance | null>;
   lockByUuid(uuid: string): Promise<WorkflowInstance | null>; // FOR UPDATE (REQUIRES active transaction)
+  tryLockByUuid?(uuid: string): Promise<WorkflowInstance | null>; // optional; FOR UPDATE SKIP LOCKED, null when the row is locked or missing
   update(instance: WorkflowInstance): Promise<void>; // optimistic locking (checks version); MUST NOT update metadata
   findExpired(limit: number, now: Date): Promise<WorkflowInstance[]>; // due instances, FOR UPDATE SKIP LOCKED (REQUIRES active transaction)
   findParkedTimeouts(options: {
@@ -1349,7 +1350,7 @@ All five operations are exposed by `WorkflowService`. `WorkflowHandle.enqueueEve
 
 A queued command whose result, or the context it leaves, cannot be checkpointed (NUL or an unpaired surrogate, which `jsonb` rejects, or a non-JSON value such as a BigInt) parks the execution at once instead of retrying, with `lastError` like `Command <name> returned a result PostgreSQL cannot store: ...`; the attempt rolls back, including a transactional command's writes. The handler already ran once (at-least-once delivery).
 
-`WorkflowExecutionStore` exposes `create(execution)`, `update(execution)`, `findByUuid(uuid)`, `findByKey(instanceUuid, key)`, `findActive(instanceUuid)` and `findDue(limit, now)`. Runners optionally implement `isTransactionActive(): boolean`; worker processing requires it and rejects active transactions. See the [adapter contract and semantics](../docs/durable-execution.md#custom-persistence-adapters).
+`WorkflowExecutionStore` exposes `create(execution)`, `update(execution)`, `findByUuid(uuid)`, `findByKey(instanceUuid, key)`, `findActive(instanceUuid)` and `findDue(limit, now)`, plus the optional `findDueRefs(limit, now)`: the same rows as `{ uuid, workflowInstanceUuid }` only, so a worker does not load whole journals to list its batch. Runners optionally implement `isTransactionActive(): boolean`; worker processing requires it and rejects active transactions. See the [adapter contract and semantics](../docs/durable-execution.md#custom-persistence-adapters).
 
 Provider factories accept `durableExecution?: boolean` (default false), separate from the runtime's policy object. pg exports `PgWorkflowExecutionStore` and `generateDurableExecutionMigrationSql`; `MigrationSqlOptions.includeDurableExecution?: boolean` enables the optional table in fresh-install SQL. Kysely exports `KyselyWorkflowExecutionStore`, `WorkflowExecutionsTable`, and `WorkflowDatabaseWithExecutions`. NestJS exports `WORKFLOW_EXECUTION_STORE`, `WorkflowExecutionController` and the `DurableExecutionResponse` type.
 

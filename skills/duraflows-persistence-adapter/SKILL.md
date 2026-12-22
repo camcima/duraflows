@@ -30,6 +30,7 @@ interface WorkflowInstanceStore {
   create(instance: WorkflowInstance): Promise<void>;
   findByUuid(uuid: string): Promise<WorkflowInstance | null>;
   lockByUuid(uuid: string): Promise<WorkflowInstance | null>;
+  tryLockByUuid?(uuid: string): Promise<WorkflowInstance | null>; // optional: FOR UPDATE SKIP LOCKED, null when locked or missing
   update(instance: WorkflowInstance): Promise<void>;
   findExpired(limit: number, now: Date): Promise<WorkflowInstance[]>;
   findParkedTimeouts(options: {
@@ -939,7 +940,7 @@ If an outer transaction catches a failed nested call and continues, the runner m
 
 This is additive: existing adapters need no changes unless they run queued commands. Expose `executionStore?: WorkflowExecutionStore` through the provider and implement optional `WorkflowTransactionRunner.isTransactionActive(): boolean` for workers. Enqueue may join application transactions; processing must reject ambient transactions so checkpoints actually commit independently. Transaction-bound providers must report active even between calls.
 
-Implement `create(execution)`, `update(execution)`, `findByUuid(uuid)`, `findByKey(instanceUuid, key)`, `findActive(instanceUuid)`, `findDue(limit, now)`. Insert/update must use the same active connection and instance row lock as the runtime. Require unique UUID, exact opaque `(instanceUuid, key)`, at most one pending/running/parked execution per instance, and optimistic revision updates (`incoming.revision - 1`). Never upsert over an accepted execution. Return independent JSON copies; timestamps inside the record are ISO strings. Reads inside transactions must see their writes.
+Implement `create(execution)`, `update(execution)`, `findByUuid(uuid)`, `findByKey(instanceUuid, key)`, `findActive(instanceUuid)`, `findDue(limit, now)`, and preferably the optional `findDueRefs(limit, now)` (same rows, only `uuid` and `workflowInstanceUuid`). Insert/update must use the same active connection and instance row lock as the runtime. Require unique UUID, exact opaque `(instanceUuid, key)`, at most one pending/running/parked execution per instance, and optimistic revision updates (`incoming.revision - 1`). Never upsert over an accepted execution. Return independent JSON copies; timestamps inside the record are ISO strings. Reads inside transactions must see their writes.
 
 Due scans select pending/running records with `availableAt <= now` and absent/expired `leaseUntil`, ordered by availability then UUID. This scan is a hint; the engine rechecks ownership under the instance lock. Lease tokens and revision fencing must prevent stale checkpoint/finalization writes. Roll back writes and checkpoints together, including nested savepoints; expose committed work to other connections only after commit.
 

@@ -131,6 +131,7 @@ export type {
   EnqueueWorkflowEventInput,
   DurableExecutionOptions,
   WorkflowCommandCheckpoint,
+  DurableExecutionRef,
   DurableWorkflowExecution,
   WorkflowExecutionStore,
   ProcessPendingExecutionsInput,

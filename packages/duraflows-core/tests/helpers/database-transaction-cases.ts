@@ -53,6 +53,7 @@ export function runDatabaseTransactionCases(
                 commands: names.map((name) => ({ name, transactional: true })),
               },
               other: { targetState: 'b', commands: [{ name: 'other' }] },
+              expire: { targetState: 'b', timeout: { afterDays: 1 } },
             },
           },
           b: {},
@@ -70,7 +71,7 @@ export function runDatabaseTransactionCases(
         commandRegistry,
         clock: { now: () => new Date() },
       });
-      return { runtime };
+      return { runtime, db };
     }
     const create = async (runtime: WorkflowRuntime) =>
       (await runtime.createInstance({ workflowName: 'transaction-safety' })).uuid;
@@ -188,6 +189,81 @@ export function runDatabaseTransactionCases(
         runtime.triggerEvent({ workflowInstanceUuid: second, eventName: 'other' }),
       ).rejects.toThrow('unrelated failure');
       expect(await stateOf(runtime, await detached!)).toBe('a');
+    });
+
+    describe('with one instance locked by another transaction', () => {
+      /** The result of `work`, or `'blocked'` if it seems to wait for the lock. */
+      const whileLocked = async <T>(work: Promise<T>) =>
+        Promise.race([work, sleep(1000).then(() => 'blocked' as const)]);
+      const lock = async (db: TransactionCasesDatabase, uuid: string) => {
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        let held!: Promise<void>;
+        await new Promise<void>((resolve, reject) => {
+          held = db.providers.transactionRunner.runInTransaction(async () => {
+            await db.providers.instanceStore.lockByUuid(uuid);
+            resolve();
+            await released;
+          });
+          held.catch(reject);
+        });
+        return async () => {
+          release();
+          await held;
+        };
+      };
+
+      it('a timeout sweep leaves that instance for later and handles the others', async () => {
+        const { runtime, db } = fixture(() => ({}));
+        const busy = await create(runtime);
+        const idle = await create(runtime);
+        // Unlocked while the sweep scans, so that it lists both instances.
+        await db.sqlOutside(
+          `UPDATE workflow_instances SET expires_at = now() - interval '1 hour' WHERE uuid IN ('${busy}', '${idle}')`,
+        );
+        const store = db.providers.instanceStore;
+        const findExpired = store.findExpired.bind(store);
+        const due = await db.providers.transactionRunner.runInTransaction(() =>
+          findExpired(100, new Date()),
+        );
+        expect(due.map((instance) => instance.uuid)).toEqual(expect.arrayContaining([busy, idle]));
+        vi.spyOn(store, 'findExpired').mockResolvedValue(due);
+
+        const release = await lock(db, busy);
+        const sweep = runtime.processExpiredWorkflows();
+        const result = await whileLocked(sweep);
+        await release();
+        await sweep;
+
+        expect(result).toMatchObject({ failed: [] });
+        expect(await stateOf(runtime, idle)).toBe('b');
+        expect(await stateOf(runtime, busy)).toBe('a');
+      });
+
+      it('a durable worker skips that execution and handles the others', async () => {
+        const { runtime, db } = fixture(() => ({}));
+        const enqueue = async (uuid: string) =>
+          (
+            await runtime.enqueueEvent({
+              workflowInstanceUuid: uuid,
+              eventName: 'other',
+              idempotencyKey: 'other',
+            })
+          ).uuid;
+        const busy = await create(runtime);
+        const busyExecution = await enqueue(busy);
+        const idleExecution = await enqueue(await create(runtime));
+
+        const release = await lock(db, busy);
+        const batch = runtime.processPendingExecutions();
+        const result = await whileLocked(batch);
+        await release();
+        await batch;
+
+        expect(result).toMatchObject({ skipped: [busyExecution], completed: [idleExecution] });
+      });
     });
 
     it('a connection lost while a command awaits other work rejects the call', async () => {

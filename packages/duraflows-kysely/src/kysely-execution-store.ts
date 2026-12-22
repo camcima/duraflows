@@ -1,5 +1,9 @@
 import type { Kysely } from 'kysely';
-import type { DurableWorkflowExecution, WorkflowExecutionStore } from '@duraflows/core';
+import type {
+  DurableExecutionRef,
+  DurableWorkflowExecution,
+  WorkflowExecutionStore,
+} from '@duraflows/core';
 import { WorkflowError } from '@duraflows/core';
 import type { WorkflowDatabase, WorkflowDatabaseWithExecutions } from './kysely-database.js';
 import { KyselyTransactionContext } from './kysely-transaction-context.js';
@@ -130,16 +134,22 @@ export class KyselyWorkflowExecutionStore<
     return row?.execution_json ?? null;
   }
   async findDue(limit: number, now: Date): Promise<DurableWorkflowExecution[]> {
-    const rows = await this.executor()
+    const rows = await this.due(limit, now).select('execution_json').execute();
+    return rows.map((row) => row.execution_json);
+  }
+  async findDueRefs(limit: number, now: Date): Promise<DurableExecutionRef[]> {
+    return this.due(limit, now)
+      .select(['uuid', 'workflow_instance_uuid as workflowInstanceUuid'])
+      .execute();
+  }
+  private due(limit: number, now: Date) {
+    return this.executor()
       .selectFrom('workflow_executions')
-      .select('execution_json')
       .where('status', 'in', ['pending', 'running'])
       .where('available_at', '<=', now)
       .where((eb) => eb.or([eb('lease_until', 'is', null), eb('lease_until', '<=', now)]))
       .orderBy('available_at')
       .orderBy('uuid')
-      .limit(limit)
-      .execute();
-    return rows.map((row) => row.execution_json);
+      .limit(limit);
   }
 }

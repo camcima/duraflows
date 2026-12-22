@@ -1,7 +1,16 @@
 import type { Pool, PoolClient } from 'pg';
-import type { DurableWorkflowExecution, WorkflowExecutionStore } from '@duraflows/core';
+import type {
+  DurableExecutionRef,
+  DurableWorkflowExecution,
+  WorkflowExecutionStore,
+} from '@duraflows/core';
 import { WorkflowError } from '@duraflows/core';
 import { PgTransactionContext } from './pg-transaction-context.js';
+
+/** Shared by `findDue` and `findDueRefs`; $1 is now, $2 the limit. */
+const DUE_EXECUTIONS = `WHERE status IN ('pending','running') AND available_at <= $1
+        AND (lease_until IS NULL OR lease_until <= $1)
+      ORDER BY available_at, uuid LIMIT $2`;
 
 export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
   constructor(private readonly pool: Pool) {}
@@ -98,10 +107,17 @@ export class PgWorkflowExecutionStore implements WorkflowExecutionStore {
   async findDue(limit: number, now: Date): Promise<DurableWorkflowExecution[]> {
     const { rows } = await this.executor().query<{ execution_json: DurableWorkflowExecution }>(
       `SELECT execution_json FROM workflow_executions
-      WHERE status IN ('pending','running') AND available_at <= $1 AND (lease_until IS NULL OR lease_until <= $1)
-      ORDER BY available_at, uuid LIMIT $2`,
+      ${DUE_EXECUTIONS}`,
       [now, limit],
     );
     return rows.map((row) => row.execution_json);
+  }
+  async findDueRefs(limit: number, now: Date): Promise<DurableExecutionRef[]> {
+    const { rows } = await this.executor().query<DurableExecutionRef>(
+      `SELECT uuid, workflow_instance_uuid AS "workflowInstanceUuid" FROM workflow_executions
+      ${DUE_EXECUTIONS}`,
+      [now, limit],
+    );
+    return rows;
   }
 }

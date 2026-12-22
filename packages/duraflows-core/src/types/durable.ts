@@ -58,6 +58,8 @@ export interface DurableWorkflowExecution {
   maxOnEnterDepth: number;
 }
 
+export type DurableExecutionRef = Pick<DurableWorkflowExecution, 'uuid' | 'workflowInstanceUuid'>;
+
 export interface ProcessPendingExecutionsInput {
   limit?: number;
 }
@@ -106,4 +108,10 @@ export interface WorkflowExecutionStore {
   findByKey(instanceUuid: string, key: string): Promise<DurableWorkflowExecution | null>;
   findActive(instanceUuid: string): Promise<DurableWorkflowExecution | null>;
   findDue(limit: number, now: Date): Promise<DurableWorkflowExecution[]>;
+  /**
+   * Optional. The same rows in the same order as `findDue`, without their
+   * content. A worker reads each execution again under its lock, so with
+   * `findDue` it loads the whole batch, journals included, only to drop it.
+   */
+  findDueRefs?(limit: number, now: Date): Promise<DurableExecutionRef[]>;
 }

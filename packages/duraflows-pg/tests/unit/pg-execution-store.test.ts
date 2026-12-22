@@ -31,6 +31,10 @@ describe('PgWorkflowExecutionStore', () => {
     expect(await store.findByKey('instance', 'key')).toEqual(e);
     expect(await store.findActive('instance')).toEqual(e);
     expect(await store.findDue(2, new Date())).toEqual([e]);
+    const ref = { uuid: e.uuid, workflowInstanceUuid: e.workflowInstanceUuid };
+    query.mockResolvedValueOnce({ rows: [ref] });
+    expect(await store.findDueRefs(2, new Date())).toEqual([ref]);
+    expect(query.mock.lastCall![0]).not.toContain('execution_json');
     const transactionQuery = vi
       .fn()
       .mockResolvedValue({ rows: [{ execution_json: e }], rowCount: 1 });

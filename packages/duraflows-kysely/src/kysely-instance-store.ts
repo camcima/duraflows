@@ -63,16 +63,28 @@ export class KyselyWorkflowInstanceStore implements WorkflowInstanceStore {
   }
 
   async lockByUuid(uuid: string): Promise<WorkflowInstance | null> {
+    return this.selectForUpdate(uuid, 'lockByUuid', false);
+  }
+
+  async tryLockByUuid(uuid: string): Promise<WorkflowInstance | null> {
+    return this.selectForUpdate(uuid, 'tryLockByUuid', true);
+  }
+
+  private async selectForUpdate(
+    uuid: string,
+    method: string,
+    skipLocked: boolean,
+  ): Promise<WorkflowInstance | null> {
     const trx = KyselyTransactionContext.getTransaction(this.db);
     if (!trx) {
-      throw new WorkflowError('lockByUuid requires an active transaction');
+      throw new WorkflowError(`${method} requires an active transaction`);
     }
-    const row = await trx
+    const query = trx
       .selectFrom('workflow_instances')
       .selectAll()
       .where('uuid', '=', uuid)
-      .forUpdate()
-      .executeTakeFirst();
+      .forUpdate();
+    const row = await (skipLocked ? query.skipLocked() : query).executeTakeFirst();
 
     if (!row) return null;
     return this.mapRow(row);

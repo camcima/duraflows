@@ -19,6 +19,7 @@ import {
   createInMemoryPersistence,
   InMemoryInstanceStore,
   InMemoryTransactionRunner,
+  withTryLock,
   type SnapshotableStore,
 } from '../helpers/in-memory-persistence.js';
 
@@ -123,18 +124,25 @@ describe('conformance kits catch broken adapters', () => {
       runInstanceStoreConformance('lock-free reads', {
         setup: async () => ({
           // Reports "always in a transaction", so it never refuses a lock-free call.
-          store: new InMemoryInstanceStore(() => true),
+          store: withTryLock(new InMemoryInstanceStore(() => true)),
           transactionRunner,
           teardown: async () => {},
         }),
       }),
     );
 
-    const lock = cases.get('lockByUuid and findExpired require an active transaction');
-    expect(lock).toBeDefined();
-    await expect(lock!({ skip })).rejects.toThrow();
+    const locks = [
+      cases.get('lockByUuid and findExpired require an active transaction'),
+      cases.get(
+        'tryLockByUuid, when implemented, requires a transaction and returns the instance or null',
+      ),
+    ];
+    for (const lock of locks) {
+      expect(lock).toBeDefined();
+      await expect(lock!({ skip })).rejects.toThrow();
+    }
     for (const [name, run] of cases)
-      if (run !== lock) await expect(run({ skip }), name).resolves.toBeUndefined();
+      if (!locks.includes(run)) await expect(run({ skip }), name).resolves.toBeUndefined();
   });
 
   it('instance-store kit fails an adapter whose findExpired returns fewer due rows than the limit', async () => {
@@ -145,7 +153,7 @@ describe('conformance kits catch broken adapters', () => {
           const store = new InMemoryInstanceStore((): boolean => transactionRunner.isActive());
           const findExpired = store.findExpired.bind(store);
           store.findExpired = (limit, now, options) => findExpired(limit - 1, now, options);
-          return { store, transactionRunner, teardown: async () => {} };
+          return { store: withTryLock(store), transactionRunner, teardown: async () => {} };
         },
       }),
     );
