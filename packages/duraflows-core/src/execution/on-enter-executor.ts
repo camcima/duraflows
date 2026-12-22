@@ -70,6 +70,13 @@ export class OnEnterExecutor {
         fromState: predecessor,
         toState: currentState,
         transitionUuid: currentEntryUuid,
+        eventName: 'onEnter',
+        ...(context.timeout && {
+          timeout: {
+            ...context.timeout,
+            idempotencyKey: `${context.timeout.idempotencyKey}:onEnter:${depth}`,
+          },
+        }),
       };
 
       const commands = onEnter.commands ?? [];

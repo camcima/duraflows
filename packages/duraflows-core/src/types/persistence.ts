@@ -36,8 +36,8 @@ export interface WorkflowInstanceStore {
    * BEFORE calling this method, so the passed `version` is the NEW value.
    * Adapters must match on the previous version in the WHERE clause
    * (`WHERE version = instance.version - 1`), SET `version` to
-   * `instance.version`, and throw `WorkflowError` if no row is matched
-   * (concurrent modification).
+   * `instance.version`, and throw `ConcurrentModificationError` (a
+   * `WorkflowError`) if no row is matched.
    *
    * Transactional: typically inside the same transaction as `lockByUuid`,
    * history appends, and observer-event queuing.

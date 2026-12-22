@@ -41,7 +41,7 @@ import type {
 } from '../types/runtime.js';
 import { WorkflowCompiler } from '../compilation/workflow-compiler.js';
 import { CommandExecutor } from '../execution/command-executor.js';
-import { EventExecutor } from '../execution/event-executor.js';
+import { EventExecutor, staysInState } from '../execution/event-executor.js';
 import { OnEnterExecutor } from '../execution/on-enter-executor.js';
 import { TimeoutResolver } from '../execution/timeout-resolver.js';
 import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
@@ -79,6 +79,9 @@ import { buildStateEnterEvent } from './state-enter-event.js';
 import { InstanceMigrator } from './instance-migrator.js';
 
 const DEFAULT_MAX_ON_ENTER_DEPTH = 10;
+
+/** How long lazy initialization reuses a failed executability check instead of querying again. */
+const CHECK_FAILURE_COOLDOWN_MS = 5_000;
 
 /**
  * Whether `instance`'s timeout should be processed at `now`: expired, not parked, and any scheduled retry reached.
@@ -161,6 +164,7 @@ export class WorkflowRuntime {
   private readonly idempotencyStore?: WorkflowIdempotencyStore;
   private syncPromise: Promise<void> | null = null;
   private checkPromise: Promise<void> | null = null;
+  private checkFailure: { error: WorkflowDefinitionError; at: number } | null = null;
   private readonly instanceMigrator: InstanceMigrator;
   private readonly compiler: WorkflowCompiler;
   private readonly definitionResolver: DefinitionResolver;
@@ -200,7 +204,7 @@ export class WorkflowRuntime {
       compiler: this.compiler,
       definitionStore: options.definitionStore,
     });
-    const commandExecutor = new CommandExecutor(options.commandRegistry);
+    const commandExecutor = new CommandExecutor(options.commandRegistry, options.transactionRunner);
     this.eventExecutor = new EventExecutor(commandExecutor, options.guardRegistry);
     this.onEnterExecutor = new OnEnterExecutor(commandExecutor);
     this.timeoutResolver = new TimeoutResolver();
@@ -222,7 +226,7 @@ export class WorkflowRuntime {
         clock: this.clock,
         options: options.durableExecution,
         maxOnEnterDepth: this.maxOnEnterDepth,
-        initialize: () => this.initialize(),
+        initialize: () => this.ensureInitialized(),
         resolve: async (instance) => {
           const { definition } = await this.definitionResolver.forInstance(instance);
           await this.ensureSnapshot(definition);
@@ -257,17 +261,34 @@ export class WorkflowRuntime {
    * so registration errors surface at startup. With a definition store, it
    * then checks that every stored version with active instances can still
    * execute (see `onUnresolvable`). The sync and the check are cached
-   * separately; `migrateInstances` waits only for the sync.
+   * separately; `migrateInstances` waits only for the sync. A call to this
+   * method always repeats a failed check; mutating operations reuse the failure
+   * for a few seconds, so a misconfigured process does not query per request.
    */
   async initialize(): Promise<void> {
     await this.ensureSynced();
     if (!this.checkPromise) {
       this.checkPromise = this.checkExecutability().catch((error: unknown) => {
         this.checkPromise = null;
+        // Only a verdict is worth reusing; a store error may be gone on the next call.
+        if (error instanceof WorkflowDefinitionError) {
+          this.checkFailure = { error, at: performance.now() };
+        }
         throw error;
       });
     }
     return this.checkPromise;
+  }
+
+  /** `initialize()` as mutating operations call it: a recent failed check is reused. */
+  private async ensureInitialized(): Promise<void> {
+    if (this.checkFailure) {
+      if (performance.now() - this.checkFailure.at < CHECK_FAILURE_COOLDOWN_MS) {
+        throw this.checkFailure.error;
+      }
+      this.checkFailure = null;
+    }
+    await this.initialize();
   }
 
   /** The definition sync alone, shared by every caller; a failure is not cached. */
@@ -390,7 +411,7 @@ export class WorkflowRuntime {
     for (const field of ['context', 'metadata', 'triggerMetadata'] as const) {
       assertStorableJson(input[field] ?? {}, field);
     }
-    await this.initialize();
+    await this.ensureInitialized();
     const { definition } = this.definitionResolver.forNewInstance(input.workflowName);
 
     const now = this.clock.now();
@@ -428,6 +449,7 @@ export class WorkflowRuntime {
         await this.instanceStore.create(instance);
 
         const executionContext: WorkflowExecutionContext = {
+          ...this.identityOf(instance, definition),
           triggerMetadata: deepFreeze(structuredClone(input.triggerMetadata ?? {})),
           now: this.clock.now(),
           context: { ...instance.context },
@@ -498,7 +520,7 @@ export class WorkflowRuntime {
     input?: ProcessPendingExecutionsInput,
   ): Promise<ProcessPendingExecutionsResult> {
     const runner = this.requireDurable();
-    await this.initialize();
+    await this.ensureInitialized();
     return runner.process(input);
   }
 
@@ -511,7 +533,10 @@ export class WorkflowRuntime {
     return this.requireDurable().control(uuid, 'retry');
   }
   async cancelExecution(uuid: string): Promise<DurableWorkflowExecution> {
-    return this.requireDurable().control(uuid, 'cancel');
+    const cancelled = await this.requireDurable().control(uuid, 'cancel');
+    // The execution may have been what the executability check failed on.
+    this.checkFailure = null;
+    return cancelled;
   }
 
   async triggerEvent(input: TriggerWorkflowEventInput): Promise<WorkflowExecutionResult> {
@@ -522,7 +547,7 @@ export class WorkflowRuntime {
     // the idempotency reservation and the commands; reject what PostgreSQL cannot store up front.
     assertStorableText(input.eventName, 'eventName');
     assertStorableJson(input.triggerMetadata ?? {}, 'triggerMetadata');
-    await this.initialize();
+    await this.ensureInitialized();
 
     return this.runWithObservers(async (eventsToFire) => {
       const instance = await this.instanceStore.lockByUuid(input.workflowInstanceUuid);
@@ -561,6 +586,8 @@ export class WorkflowRuntime {
       const prospectiveToState = eventDef?.targetState ?? instance.currentState;
 
       const executionContext: WorkflowExecutionContext = {
+        ...this.identityOf(instance, definition),
+        eventName: input.eventName,
         triggerMetadata: deepFreeze(structuredClone(input.triggerMetadata ?? {})),
         now: this.clock.now(),
         context: { ...instance.context },
@@ -605,7 +632,9 @@ export class WorkflowRuntime {
         });
       }
 
-      this.applyTransition(instance, definition, eventResult.toState, now, executionContext);
+      this.applyTransition(instance, definition, eventResult.toState, now, executionContext, {
+        applyDeclaredContext: !staysInState(eventDef, eventResult.outcome),
+      });
 
       await this.instanceStore.update(instance);
 
@@ -695,7 +724,7 @@ export class WorkflowRuntime {
   async processExpiredWorkflows(
     input?: ProcessExpiredWorkflowsInput,
   ): Promise<ProcessExpiredWorkflowsResult> {
-    await this.initialize();
+    await this.ensureInitialized();
     const limit = input?.limit ?? 100;
     assertPositiveSafeInteger(limit, 'limit');
     const now = this.clock.now();
@@ -879,6 +908,13 @@ export class WorkflowRuntime {
     const prospectiveToState = timeoutEventDef?.targetState ?? instance.currentState;
 
     const executionContext: WorkflowExecutionContext = {
+      ...this.identityOf(instance, definition),
+      eventName,
+      timeout: {
+        // The deadline survives a failed attempt; the row version does not.
+        idempotencyKey: `${instance.uuid}:${instance.expiresAt!.toISOString()}:${eventName}`,
+        attempt: (instance.timeoutRetry?.attempts ?? 0) + 1,
+      },
       triggerMetadata: deepFreeze({ source: 'timeout' }),
       now: this.clock.now(),
       context: { ...instance.context },
@@ -923,7 +959,9 @@ export class WorkflowRuntime {
     }
 
     const now = this.clock.now();
-    this.applyTransition(instance, definition, result.toState, now, executionContext);
+    this.applyTransition(instance, definition, result.toState, now, executionContext, {
+      applyDeclaredContext: !staysInState(timeoutEventDef, result.outcome),
+    });
 
     await this.instanceStore.update(instance);
 
@@ -972,7 +1010,7 @@ export class WorkflowRuntime {
    * context. Persisting the result is the caller's job — this touches memory only.
    *
    * `applyDeclaredContext: false` persists the commands' context as-is, for an
-   * onEnter chain that ends in the state it was already in.
+   * event or onEnter chain that ends in the state it was already in.
    */
   private applyTransition(
     instance: WorkflowInstance,
@@ -997,6 +1035,18 @@ export class WorkflowRuntime {
 
     instance.expiresAt = this.timeoutResolver.computeDeadline(definition, toState, now);
     instance.timeoutRetry = null;
+  }
+
+  /** The execution-context fields that tell a command or guard which instance it runs for. */
+  private identityOf(
+    instance: WorkflowInstance,
+    definition: WorkflowDefinition,
+  ): Pick<WorkflowExecutionContext, 'workflowInstanceUuid' | 'workflowName' | 'definitionVersion'> {
+    return {
+      workflowInstanceUuid: instance.uuid,
+      workflowName: instance.workflowName,
+      definitionVersion: this.definitionVersionOf(definition),
+    };
   }
 
   /** The version label of a registered definition; omitted means 1. */
@@ -1158,7 +1208,12 @@ export class WorkflowRuntime {
       throw new WorkflowError('migrateInstances requires a definition store');
     }
     await this.ensureSynced();
-    return this.instanceMigrator.migrate(input);
+    try {
+      return await this.instanceMigrator.migrate(input);
+    } finally {
+      // Migrating may have moved the instances the check failed on.
+      this.checkFailure = null;
+    }
   }
 
   /**
@@ -1167,7 +1222,7 @@ export class WorkflowRuntime {
    * An instance without retry state is returned unchanged.
    */
   async rearmTimeout(workflowInstanceUuid: string): Promise<WorkflowInstance> {
-    await this.initialize();
+    await this.ensureInitialized();
     return this.transactionRunner.runInTransaction(async () => {
       const instance = await this.instanceStore.lockByUuid(workflowInstanceUuid);
       await this.assertIdle(workflowInstanceUuid);

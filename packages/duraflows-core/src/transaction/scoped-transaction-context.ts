@@ -17,6 +17,27 @@ export interface TransactionScope<C> {
   readonly callbacks: AfterCommitCallback[];
   /** Shared by every scope of one transaction; numbers its savepoints. */
   readonly root: { nextSavepointId: number };
+  /** The scope this savepoint is nested in; absent on a root. */
+  readonly parent?: TransactionScope<C>;
+  /**
+   * Set once this scope has ended. AsyncLocalStorage carries a scope into
+   * timers and promises that outlive it, so a store alone proves nothing.
+   */
+  closed?: boolean;
+}
+
+/** Whether a scope enclosing `scope` has ended, taking `scope`'s savepoint with it. */
+function isOrphaned(scope: TransactionScope<unknown>): boolean {
+  for (let outer = scope.parent; outer; outer = outer.parent) {
+    if (outer.closed) return true;
+  }
+  return false;
+}
+
+function orphanedError(): WorkflowError {
+  return new WorkflowError(
+    'A nested transaction outlived its transaction, which has already committed or rolled back; await every workflow call made inside a transaction',
+  );
 }
 
 function errorMessage(error: unknown): string {
@@ -56,19 +77,34 @@ export async function runAfterCommitCallbacks(
  *
  * Adapters use it to implement `WorkflowTransactionRunner`: open a root with
  * `createRoot` + `run`, nest with `runInSavepoint`, queue with `afterCommit`,
- * and flush the root's callbacks with `runAfterCommitCallbacks` after COMMIT.
+ * `close` the root before COMMIT or ROLLBACK, and flush its callbacks with
+ * `runAfterCommitCallbacks` after COMMIT.
  */
 export class ScopedTransactionContext<K extends object, C> {
   private readonly storages = new WeakMap<K, AsyncLocalStorage<TransactionScope<C>>>();
 
-  /** The innermost scope active for `owner` on the current async context. */
+  /**
+   * The innermost scope still open for `owner` on the current async context.
+   * Detached work that outlived its transaction sees none, so it starts its
+   * own. Throws `WorkflowError` inside a savepoint that was still running when
+   * its transaction ended: part of that work is already decided, and running
+   * the rest elsewhere would split it.
+   */
   current(owner: K): TransactionScope<C> | undefined {
-    return this.storages.get(owner)?.getStore();
+    let scope = this.storages.get(owner)?.getStore();
+    while (scope?.closed) scope = scope.parent;
+    if (scope && isOrphaned(scope)) throw orphanedError();
+    return scope;
   }
 
   /** A fresh root scope for a transaction on `connection`. */
   createRoot(connection: C): TransactionScope<C> {
     return { connection, callbacks: [], root: { nextSavepointId: 1 } };
+  }
+
+  /** Ends `scope`: work still running on its async context can no longer join it. */
+  close(scope: TransactionScope<C>): void {
+    scope.closed = true;
   }
 
   /** Runs `callback` with `scope` as the active scope for `owner`. */
@@ -89,6 +125,8 @@ export class ScopedTransactionContext<K extends object, C> {
    * Runs `callback` in a savepoint nested in `parent`. On success the savepoint
    * is released and its callbacks move to `parent`; on failure it is rolled
    * back (and released), its callbacks are dropped, and the error is rethrown.
+   * A savepoint that cannot be released (a statement in it failed and the
+   * callback swallowed the error) counts as failed, which leaves `parent` usable.
    * `execute` runs one SQL statement on `parent.connection`.
    */
   async runInSavepoint<T>(
@@ -102,13 +140,22 @@ export class ScopedTransactionContext<K extends object, C> {
       connection: parent.connection,
       callbacks: [],
       root: parent.root,
+      parent,
     };
 
     await execute(`SAVEPOINT ${savepoint}`);
     let result: T;
     try {
-      result = await this.run(owner, child, callback);
+      try {
+        result = await this.run(owner, child, callback);
+      } finally {
+        this.close(child);
+      }
+      if (isOrphaned(child)) throw orphanedError();
+      await execute(`RELEASE SAVEPOINT ${savepoint}`);
     } catch (error) {
+      // The connection may already serve another transaction; leave it alone.
+      if (isOrphaned(child)) throw error;
       try {
         await execute(`ROLLBACK TO SAVEPOINT ${savepoint}`);
         await execute(`RELEASE SAVEPOINT ${savepoint}`);
@@ -120,7 +167,6 @@ export class ScopedTransactionContext<K extends object, C> {
       }
       throw error;
     }
-    await execute(`RELEASE SAVEPOINT ${savepoint}`);
     parent.callbacks.push(...child.callbacks);
     return result;
   }
@@ -133,17 +179,19 @@ export class ScopedTransactionContext<K extends object, C> {
    * duraflows call made from one of them joins that transaction as a
    * savepoint instead of waiting on it from a second connection. Callbacks
    * such a call queues are appended and drained in the same pass. Nothing
-   * runs if `callback` rejects. A synchronous callback cannot be awaited, so
+   * runs if `callback` rejects. The scope ends with the promise. A synchronous callback cannot be awaited, so
    * anything it queued is dropped with a warning.
    */
   runSeeded<T>(owner: K, connection: C, callback: () => T): T {
     const root = this.createRoot(connection);
     const result = this.run(owner, root, callback);
     if (isPromiseLike(result)) {
-      return Promise.resolve(result).then(async (value) => {
-        await this.run(owner, root, () => runAfterCommitCallbacks(root.callbacks));
-        return value;
-      }) as unknown as T;
+      return Promise.resolve(result)
+        .then(async (value) => {
+          await this.run(owner, root, () => runAfterCommitCallbacks(root.callbacks));
+          return value;
+        })
+        .finally(() => this.close(root)) as unknown as T;
     }
     if (root.callbacks.length > 0) {
       console.warn(

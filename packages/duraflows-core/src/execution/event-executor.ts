@@ -15,6 +15,19 @@ export interface EventExecutionResult {
   rejectedBy?: string;
 }
 
+/**
+ * Whether the event leaves the instance in its state without entering it again:
+ * it succeeded and declares no `targetState`. The state's declared context was
+ * applied on entry, so applying it again would overwrite what the commands
+ * wrote. An explicit `targetState` naming the current state is a re-entry.
+ */
+export function staysInState(
+  event: WorkflowEventDefinition | undefined,
+  outcome: EventExecutionResult['outcome'],
+): boolean {
+  return outcome === 'success' && !event?.targetState;
+}
+
 export class EventExecutor {
   constructor(
     private readonly commandExecutor: CommandExecutor,

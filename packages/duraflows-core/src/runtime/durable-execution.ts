@@ -26,20 +26,18 @@ import type { WorkflowCommandRegistry } from '../registry/command-registry.js';
 import type { WorkflowGuardRegistry } from '../registry/guard-registry.js';
 import type { StateEnterEvent } from '../types/observer.js';
 import { CommandExecutor } from '../execution/command-executor.js';
-import { EventExecutor } from '../execution/event-executor.js';
+import { contextLeftBy, replaceContents, unstorableOutput } from '../execution/command-output.js';
+import { EventExecutor, staysInState } from '../execution/event-executor.js';
 import { OnEnterExecutor } from '../execution/on-enter-executor.js';
 import { WorkflowCompiler } from '../compilation/workflow-compiler.js';
 import { TimeoutResolver } from '../execution/timeout-resolver.js';
 import { deepFreeze } from '../util/deep-freeze.js';
 import { assertPositiveSafeInteger } from '../util/assert.js';
-import {
-  assertIdempotencyIdentifier,
-  assertJsonValue,
-  assertStorableJson,
-} from '../util/storable-input.js';
+import { assertIdempotencyIdentifier, assertJsonValue } from '../util/storable-input.js';
 import { buildStateEnterEvent } from './state-enter-event.js';
 import { referencedNames } from './definition-executability.js';
 import {
+  CommandFailureError,
   describeThrown,
   ExecutionLeaseLostError,
   IdempotencyConflictError,
@@ -47,6 +45,7 @@ import {
   DurableExecutionNotFoundError,
   DurableExecutionStateError,
   InvalidEventError,
+  OnEnterDepthExceededError,
   WorkflowError,
   WorkflowInstanceBusyError,
   WorkflowInstanceNotFoundError,
@@ -108,20 +107,18 @@ function assertStorableCheckpoint(
   result: CommandResult,
   context: Record<string, unknown>,
 ): void {
-  for (const [field, value, verb] of [
-    ['result', result, 'returned'],
-    ['context', context, 'left'],
-  ] as const) {
-    try {
-      assertStorableJson(value, field);
-    } catch (error) {
-      throw new UnstorableCheckpointError(
-        sanitizeDiagnostic(
-          `Command ${name} ${verb} a ${field} PostgreSQL cannot store: ${describeThrown(error)}`,
-        ),
-      );
-    }
-  }
+  const problem =
+    unstorableOutput(name, 'result', result) ?? unstorableOutput(name, 'context', context);
+  if (problem !== undefined) throw new UnstorableCheckpointError(problem);
+}
+
+/**
+ * Whether planning failed on what the journal already records (an unrouted
+ * business failure) or on the definition itself. Replay is deterministic, so
+ * every later attempt would fail the same way.
+ */
+function isFinalPlanFailure(error: unknown): error is WorkflowError {
+  return error instanceof CommandFailureError || error instanceof OnEnterDepthExceededError;
 }
 
 function driftDiagnostic(execution: DurableWorkflowExecution, instance: WorkflowInstance): string {
@@ -163,14 +160,7 @@ class JournalExecutor extends CommandExecutor {
           context: snapshot(context.context),
           commandMetadata: deepFreeze(snapshot(ref.metadata ?? {})),
         });
-      for (const key of Object.keys(context.context)) delete context.context[key];
-      for (const [key, value] of Object.entries(snapshot(checkpoint.context)))
-        Object.defineProperty(context.context, key, {
-          value,
-          enumerable: true,
-          configurable: true,
-          writable: true,
-        });
+      replaceContents(context.context, snapshot(checkpoint.context));
       results.push(checkpoint.result);
       if (!checkpoint.result.ok && !this.execution.bestEffortCommands.includes(ref.name))
         return { outcome: 'failure' as const, commandResults: results };
@@ -354,18 +344,28 @@ export class DurableExecutionRunner {
           result.parked.push(claimed.uuid);
           continue;
         }
-        let pending: PendingCommand;
+        let plan: Plan | PendingCommand;
         try {
-          const plan = await this.plan(claimed);
+          plan = await this.plan(claimed);
+        } catch (error) {
+          if (isFinalPlanFailure(error)) {
+            const diagnostic = sanitizeDiagnostic(describeThrown(error));
+            await this.owned(claimed, (current) => this.park(current, diagnostic));
+            result.parked.push(claimed.uuid);
+            continue;
+          }
+          if (!(error instanceof PendingCommand)) throw error;
+          plan = error;
+        }
+        if (!(plan instanceof PendingCommand)) {
+          const finished = plan;
           await this.owned(claimed, (current, instance, events) =>
-            this.finish(current, instance, plan, events),
+            this.finish(current, instance, finished, events),
           );
           result.completed.push(claimed.uuid);
           continue;
-        } catch (error) {
-          if (!(error instanceof PendingCommand)) throw error;
-          pending = error;
         }
+        const pending = plan;
         if (pending.ref.transactional) {
           await this.owned(claimed, async (current, instance, events) => {
             const completed = await this.invoke(claimed!, pending);
@@ -450,6 +450,12 @@ export class DurableExecutionRunner {
             current.status,
             'Only parked executions can be retried',
           );
+        if (await this.failedForGood(current))
+          throw new DurableExecutionStateError(
+            uuid,
+            current.status,
+            'The recorded outcome is final, so this execution cannot succeed on a retry; cancel it to release the instance',
+          );
         current.status = 'pending';
         current.attempts = 0;
         current.availableAt = this.deps.clock.now().toISOString();
@@ -471,6 +477,15 @@ export class DurableExecutionRunner {
       await this.save(current);
       return current;
     });
+  }
+
+  private async failedForGood(execution: DurableWorkflowExecution): Promise<boolean> {
+    try {
+      await this.plan(execution);
+      return false;
+    } catch (error) {
+      return isFinalPlanFailure(error);
+    }
   }
 
   private async claim(hint: DurableWorkflowExecution): Promise<DurableWorkflowExecution | null> {
@@ -576,16 +591,31 @@ export class DurableExecutionRunner {
         },
       },
     };
+    const bestEffort = claim.bestEffortCommands.includes(pending.ref.name);
+    const execute = async () => command.execute(subjectSnapshot(claim.subject), context);
+    let result: CommandResult;
     try {
-      return await command.execute(subjectSnapshot(claim.subject), context);
+      // A transactional command shares its checkpoint's transaction: a savepoint keeps a
+      // best-effort failure from aborting it. Other commands must run outside a transaction.
+      result =
+        bestEffort && pending.ref.transactional
+          ? await this.deps.transactionRunner.runInTransaction(execute)
+          : await execute();
     } catch (error) {
-      if (!claim.bestEffortCommands.includes(pending.ref.name)) throw error;
-      return {
+      if (!bestEffort) throw error;
+      result = {
         ok: false,
         code: 'BEST_EFFORT_THROWN',
         message: sanitizeDiagnostic(describeThrown(error)),
       };
     }
+    // The checkpoint reads the context from `pending`.
+    try {
+      pending.context.context = contextLeftBy(pending.ref.name, context);
+    } catch (error) {
+      throw new UnstorableCheckpointError(describeThrown(error));
+    }
+    return result;
   }
 
   private async checkpoint(
@@ -631,6 +661,10 @@ export class DurableExecutionRunner {
 
   private context(execution: DurableWorkflowExecution): WorkflowExecutionContext {
     return {
+      workflowInstanceUuid: execution.workflowInstanceUuid,
+      workflowName: execution.workflowName,
+      definitionVersion: execution.definition.version ?? 1,
+      eventName: execution.eventName,
       context: snapshot(execution.initialContext),
       metadata: deepFreeze(snapshot(execution.metadata)),
       commandMetadata: deepFreeze({}),
@@ -676,7 +710,7 @@ export class DurableExecutionRunner {
         transitionUuid: context.transitionUuid,
         eventName: execution.eventName,
       },
-      true,
+      !staysInState(event, result.outcome),
     );
     let counter = 1;
     const chain = await new OnEnterExecutor(commands, () =>

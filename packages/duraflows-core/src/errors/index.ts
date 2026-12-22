@@ -58,6 +58,23 @@ export class WorkflowNotFoundError extends WorkflowDefinitionError {
   }
 }
 
+/**
+ * Thrown by an instance store when an update's optimistic version check fails:
+ * the row changed since it was read. The transaction rolls back; reload the
+ * instance and retry. The NestJS filter maps it to 409.
+ */
+export class ConcurrentModificationError extends WorkflowError {
+  constructor(
+    public readonly workflowInstanceUuid: string,
+    public readonly expectedVersion: number,
+  ) {
+    super(
+      `Optimistic locking failure: workflow instance "${workflowInstanceUuid}" was modified concurrently (expected version ${expectedVersion})`,
+    );
+    this.name = 'ConcurrentModificationError';
+  }
+}
+
 export class IdempotencyConflictError extends WorkflowError {
   constructor(public readonly workflowInstanceUuid: string) {
     super(
