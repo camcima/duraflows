@@ -6,6 +6,7 @@ import {
   type ExceptionFilter,
 } from '@nestjs/common';
 import {
+  ConcurrentModificationError,
   WorkflowError,
   WorkflowInstanceNotFoundError,
   InvalidEventError,
@@ -85,8 +86,9 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
       return;
     }
 
-    // Both mean the instance's state doesn't fit the governing definition.
+    // The request conflicts with the instance's (or its execution's) current state.
     if (
+      exception instanceof ConcurrentModificationError ||
       exception instanceof InvalidEventError ||
       exception instanceof IncompatibleDefinitionError ||
       exception instanceof IdempotencyConflictError ||
@@ -126,8 +128,8 @@ export class WorkflowExceptionFilter implements ExceptionFilter {
     }
 
     // The response body is sanitized, so log the real cause here — otherwise
-    // unmapped domain errors (e.g. optimistic-locking conflicts under
-    // concurrency) become undiagnosable silent 500s. `WorkflowError` wraps the
+    // unmapped domain errors (e.g. a command that failed with no
+    // errorState) become undiagnosable silent 500s. `WorkflowError` wraps the
     // originating DI/persistence failure as `cause` (e.g. NestCommandRegistry
     // attaches the container error), so prefer the cause's message and stack —
     // the wrapper alone hides the underlying failure from operators.
