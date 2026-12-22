@@ -1,0 +1,84 @@
+packages/duraflows-core/tests/helpers/database-transaction-cases.ts
+  s_f2348e161f2e26::t_d80546034df413 122-125
+  s_f2348e161f2e26::t_53c7acfc3b57cd 1-121,126-161,166-169,171-175,178-215
+  s_f2348e161f2e26::t_66047f5f721eb7 162-165,170,176-177
+packages/duraflows-core/src/types/runtime.ts
+  s_f2348e161f2e26::t_60a52a6c6145fd 54
+  s_f2348e161f2e26::t_b3f0fb7dd2689f 26-50
+packages/duraflows-core/src/execution/command-output.ts
+  s_f2348e161f2e26::t_015fd14850cad0 1-59,61-62
+  s_f2348e161f2e26::t_d80546034df413 60
+packages/duraflows-core/src/execution/on-enter-executor.ts
+  s_f2348e161f2e26::t_da0b0511e4456a 73-79
+packages/duraflows-core/src/validation/workflow-validator.ts
+  s_f2348e161f2e26::t_d80546034df413 151-157,213-219
+  s_f2348e161f2e26::t_4c186a55d746a5 14-15,38-73,97-99,127,135,184,221,227-228,281-301,307,321,327-332,335
+packages/duraflows-core/src/execution/command-executor.ts
+  s_f2348e161f2e26::t_0400c462b10e54 114-119
+  s_f2348e161f2e26::t_9513d92a427e05 83-88
+  s_f2348e161f2e26::t_9ab64176c00629 6
+  s_f2348e161f2e26::t_9d5c5a571e316e 8-13
+  s_f2348e161f2e26::t_583bb02c7a73bc 78
+  s_f2348e161f2e26::t_ba24d7b48e2d8d 56-65
+  s_f2348e161f2e26::t_69acc3ac757020 3
+  s_f2348e161f2e26::t_e5d724fed4033d 93-99
+packages/duraflows-core/src/types/persistence.ts
+  s_f2348e161f2e26::t_d281a24819be58 39-40
+packages/duraflows-core/src/runtime/instance-migrator.ts
+  s_f2348e161f2e26::t_3950877e1954c6 157
+  s_f2348e161f2e26::t_e6f7178bfadbb7 187-193
+packages/duraflows-core/tests/unit/scoped-transaction-context.test.ts
+  s_f2348e161f2e26::t_b829905f08a6a2 250-383
+packages/duraflows-core/src/errors/index.ts
+  s_f2348e161f2e26::t_30afb46e01cb75 61-77
+packages/duraflows-core/tests/integration/workflow-runtime-command-contract.test.ts
+  s_f2348e161f2e26::t_47bb95a1a35a85 1-497
+packages/duraflows-core/src/registry/definition-registry.ts
+  s_f2348e161f2e26::t_2694c01fffb41b 23-25
+  s_f2348e161f2e26::t_f1f2ae06ac05c9 83-84,86-89
+packages/duraflows-core/tests/unit/registries.test.ts
+  s_f2348e161f2e26::t_7b4b83e43d3275 391-413
+packages/duraflows-core/src/transaction/scoped-transaction-context.ts
+  s_f2348e161f2e26::t_8d983db087849f 20-40
+  s_f2348e161f2e26::t_8bb8ffa617acb8 80-81
+  s_f2348e161f2e26::t_8231696542bf86 107
+  s_f2348e161f2e26::t_b1d7e5f5600d0f 143
+  s_f2348e161f2e26::t_fbbf87cfc7e91a 128-129
+  s_f2348e161f2e26::t_998e788b7daeae 86-92,94-97
+  s_f2348e161f2e26::t_89ca2cd70b2f28 105-106,108-109
+  s_f2348e161f2e26::t_57b332df12236d 189-194
+  s_f2348e161f2e26::t_464202f9ea2e16 149-155,157-158
+  s_f2348e161f2e26::t_f0741b9f868cc5 182
+packages/duraflows-core/src/index.ts
+  s_f2348e161f2e26::t_2fd455b7ff4496 65
+packages/duraflows-core/tests/integration/workflow-runtime-idempotency.test.ts
+  s_f2348e161f2e26::t_822793bb20e9d9 313
+  s_f2348e161f2e26::t_940da61fc0dd28 300
+  s_f2348e161f2e26::t_ef9c40a673a3bd 319
+packages/duraflows-core/src/runtime/durable-execution.ts
+  s_f2348e161f2e26::t_d80546034df413 36
+  s_f2348e161f2e26::t_2145707826933e 29-30,40,48,110-121,163,347,349-361,363,368,453-458,482-490,594-596,598-603,605-606,612-618,664-667,713
+packages/duraflows-core/tests/unit/workflow-validator.test.ts
+  s_f2348e161f2e26::t_029f61768d30c6 40-110
+packages/duraflows-core/src/runtime/workflow-runtime.ts
+  s_f2348e161f2e26::t_b3b1a703616592 44,83-85,167,207,229,264-266,273-276,283-293,414,452,523,536-539,550,589-590,635-637,727,911-917,962-964,1013,1040-1043,1045-1051,1211-1216,1225
+  s_f2348e161f2e26::t_d80546034df413 1044
+packages/duraflows-core/src/execution/event-executor.ts
+  s_f2348e161f2e26::t_289a8a591997f8 18-30
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d98344cc0fa42cf5ffb8c3c6fe6067ce63cd3eeb",
+  "prompts": {},
+  "sessions": {
+    "s_f2348e161f2e26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5db9c495-3cf0-4303-a36a-6f050255f9ea",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Carlos Cima <camcima@users.noreply.github.com>"
+    }
+  }
+}
