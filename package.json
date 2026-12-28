@@ -35,7 +35,7 @@
     "lefthook": "^2.3.3",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.1.2000",
     "publint": "^0.3.25",
     "release-it": "^21.2.0",
     "typescript": "^5.9.3",
