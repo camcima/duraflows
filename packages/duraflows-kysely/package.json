@@ -49,7 +49,7 @@
     "@duraflows/core": "workspace:*",
     "@duraflows/pg": "workspace:*",
     "@types/pg": "^8.23.1",
-    "kysely": "^0.29.9",
+    "kysely": "^0.29.10",
     "pg": "^8.23.1"
   },
   "peerDependencies": {
